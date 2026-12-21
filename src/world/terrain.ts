@@ -41,7 +41,7 @@ const riverCurve = new CatmullRomCurve3(
   [[-38, -1], [-27, 1.5], [-16, 4], [-6, 4.6], [3, 3], [12, -0.5], [22, -3], [38, -5]].map(([x, z]) => new Vector3(x * S, 0, z * S)),
 )
 const allRiver = riverCurve.getSpacedPoints(220)
-/** River samples that are actually on the island (the rest pours off the edge as waterfalls). */
+/** River samples within the island outline. */
 export const river = allRiver.filter((point) => insideMain(point.x, point.z, 0.985))
 
 function nearestOn(points: Vector3[], x: number, z: number) {
@@ -54,7 +54,7 @@ function nearestOn(points: Vector3[], x: number, z: number) {
   return { distance: Math.sqrt(best), index }
 }
 
-export const riverDistance = (x: number, z: number) => nearestOn(river, x, z).distance
+export const riverDistance = (x: number, z: number) => nearestOn(allRiver, x, z).distance
 
 /* ---------- Hill ---------- */
 

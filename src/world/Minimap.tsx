@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
-import { X } from 'lucide-react'
+import { Compass, X } from 'lucide-react'
+import { navigate } from '../router'
 import type { IslandModel } from '../landing/blocks'
 import { places } from './places'
 import type { PlaceId } from './places'
@@ -50,18 +51,26 @@ export default function Minimap({ player, model, expanded, onExpand, onTravel }:
           const built = !!model.places[place.id]
           return (
             <g key={place.id} className={`map-plot${built ? ' built' : ''}`} role="button" aria-label={`Go to ${place.title}`} tabIndex={expanded ? 0 : -1}
-              onClick={(event) => { if (!expanded) return; event.stopPropagation(); onTravel(place.id); onExpand(false) }}
-              onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { onTravel(place.id); onExpand(false) } }}>
+              onClick={() => { if (expanded) onTravel(place.id) }}
+              onKeyDown={(event) => {
+                if (!expanded || (event.key !== 'Enter' && event.key !== ' ')) return
+                event.preventDefault()
+                onTravel(place.id)
+              }}>
               <circle cx={place.x} cy={place.z} r={expanded ? 2.6 : 3.4} style={{ fill: built ? place.color : undefined }} />
               {expanded && <text x={place.x} y={place.id === 'gate' ? place.z + 6.5 : place.z - 4} className="map-label">{place.title}</text>}
               <title>{place.title}</title>
             </g>
           )
         })}
-        <g ref={arrow}><path d="M0 3.2 L-2.4 -2.2 L0 -1 L2.4 -2.2 Z" className="map-player" /></g>
+        <g ref={arrow} pointerEvents="none"><path d="M0 3.2 L-2.4 -2.2 L0 -1 L2.4 -2.2 Z" className="map-player" /></g>
       </svg>
-      <span>{expanded ? 'Island map · click a place to travel' : 'Map · M'}</span>
-      {expanded && <button type="button" className="map-close" aria-label="Close map" onClick={() => onExpand(false)}><X size={18} /></button>}
+      <span>{expanded ? 'Island map · select a place to teleport' : 'Map · M'}</span>
+      {expanded && <>
+        <button type="button" className="map-close" aria-label="Close map" onClick={() => onExpand(false)}><X size={18} /></button>
+        <a className="toy-btn small map-expeditions" href="/atelier/new"
+          onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={16} /> Build an island</a>
+      </>}
     </nav>
   )
 }

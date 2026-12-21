@@ -14,8 +14,11 @@ const outlines = {
 const conditionLabels: Record<Condition, string> = {
   path_ahead: 'path ahead', blocked_ahead: 'blocked ahead', rock_ahead: 'rock ahead', crate_ahead: 'crate ahead',
   laser_ahead: 'laser ahead', apple_ahead: 'item ahead', path_left: 'path to the left', path_right: 'path to the right', carrot_here: 'carrot here',
+  gap_ahead: 'gap ahead',
+  switch_here: 'switch here', mirror_ahead: 'mirror ahead',
 }
-const allConditions = Object.keys(conditionLabels) as Condition[]
+const arenaConditions: Condition[] = ['gap_ahead', 'switch_here', 'mirror_ahead']
+const allConditions = (Object.keys(conditionLabels) as Condition[]).filter((condition) => !arenaConditions.includes(condition))
 const untils: [string, UntilCondition][] = [['at the flag', 'at_flag'], ['no items left', 'no_items']]
 export const functionNames = ['step up', 'my move', 'zigzag']
 
@@ -46,6 +49,11 @@ export function registerCodeBlocks() {
     { type: 'pg_wait', message0: 'wait a beat ⏱', ...statement, style: 'motion_blocks', tooltip: 'Stand still for one step — lasers may switch off.' },
     { type: 'pg_plant', message0: 'plant a flower 🌼', ...statement, style: 'actions_blocks', tooltip: 'Plant a flower on the tile you’re on.' },
     { type: 'pg_harvest', message0: 'harvest 🥕', ...statement, style: 'actions_blocks', tooltip: 'Pull up the carrot you’re standing on.' },
+    { type: 'pg_bridge', message0: 'deploy bridge', ...statement, style: 'actions_blocks', tooltip: 'Bridge the gap directly ahead without moving.' },
+    { type: 'pg_warp', message0: 'warp', ...statement, style: 'motion_blocks', tooltip: 'Travel from this warp pad to its matching partner.' },
+    { type: 'pg_beam', message0: 'fire beam', ...statement, style: 'actions_blocks', tooltip: 'Light the first crystal in a straight line. The beam crosses gaps.' },
+    { type: 'pg_flip_switch', message0: 'flip switch', ...statement, style: 'actions_blocks', tooltip: 'Toggle the switch under you and its matching gates.' },
+    { type: 'pg_rotate_mirror', message0: 'rotate mirror', ...statement, style: 'actions_blocks', tooltip: 'Turn the mirror directly ahead by 90 degrees.' },
     { type: 'pg_say', message0: 'say %1', args0: [{ type: 'field_input', name: 'TEXT', text: 'Got one!' }], ...statement, style: 'actions_blocks', tooltip: 'Show a speech bubble.' },
     {
       type: 'pg_repeat', message0: 'repeat %1 times %2 %3',
@@ -94,6 +102,11 @@ const toolboxEntries: Record<BlockKind, object[]> = {
   wait: [{ kind: 'block', type: 'pg_wait' }],
   plant: [{ kind: 'block', type: 'pg_plant' }],
   harvest: [{ kind: 'block', type: 'pg_harvest' }],
+  bridge: [{ kind: 'block', type: 'pg_bridge' }],
+  warp: [{ kind: 'block', type: 'pg_warp' }],
+  beam: [{ kind: 'block', type: 'pg_beam' }],
+  flipSwitch: [{ kind: 'block', type: 'pg_flip_switch' }],
+  rotateMirror: [{ kind: 'block', type: 'pg_rotate_mirror' }],
   say: [{ kind: 'block', type: 'pg_say' }],
   repeat: [{ kind: 'block', type: 'pg_repeat' }],
   until: [{ kind: 'block', type: 'pg_until' }],
@@ -110,7 +123,7 @@ const toolboxEntries: Record<BlockKind, object[]> = {
   call: [{ kind: 'block', type: 'pg_call', fields: { NAME: functionNames[0] } }],
 }
 const groups: [string, BlockKind[]][] = [
-  ['Move', ['move', 'turn', 'jump', 'wait']], ['Actions', ['plant', 'harvest', 'say']], ['Events', ['onBump', 'onCollect']],
+  ['Move', ['move', 'turn', 'jump', 'wait', 'warp']], ['Actions', ['plant', 'harvest', 'say', 'bridge', 'beam', 'flipSwitch', 'rotateMirror']], ['Events', ['onBump', 'onCollect']],
   ['Variables', ['set', 'change', 'sayCount']], ['Loops', ['repeat', 'until', 'untilCount']], ['Decisions', ['if', 'ifelse', 'ifCount']],
   ['My moves', ['define', 'call']],
 ]
@@ -144,6 +157,11 @@ function list(first: Blockly.Block | null): Node[] {
       case 'pg_wait': nodes.push({ op: 'wait', id }); break
       case 'pg_plant': nodes.push({ op: 'plant', id }); break
       case 'pg_harvest': nodes.push({ op: 'harvest', id }); break
+      case 'pg_bridge': nodes.push({ op: 'bridge', id }); break
+      case 'pg_warp': nodes.push({ op: 'warp', id }); break
+      case 'pg_beam': nodes.push({ op: 'beam', id }); break
+      case 'pg_flip_switch': nodes.push({ op: 'flipSwitch', id }); break
+      case 'pg_rotate_mirror': nodes.push({ op: 'rotateMirror', id }); break
       case 'pg_turn': nodes.push({ op: 'turn', dir: block.getFieldValue('DIR'), id }); break
       case 'pg_say': nodes.push({ op: 'say', text: String(block.getFieldValue('TEXT') ?? ''), id }); break
       case 'pg_say_count': nodes.push({ op: 'sayCount', id }); break
@@ -184,6 +202,8 @@ const py = (name: string) => name.replace(/\W+/g, '_').toLowerCase()
 const pyCondition: Record<Condition, string> = {
   path_ahead: 'path_ahead()', blocked_ahead: 'blocked_ahead()', rock_ahead: 'rock_ahead()', crate_ahead: 'crate_ahead()',
   laser_ahead: 'laser_ahead()', apple_ahead: 'item_ahead()', path_left: 'path_left()', path_right: 'path_right()', carrot_here: 'carrot_here()',
+  gap_ahead: 'gap_ahead()',
+  switch_here: 'switch_here()', mirror_ahead: 'mirror_ahead()',
 }
 
 export type PythonLine = { text: string; id?: string; kind?: 'comment' | 'keyword' }
@@ -201,6 +221,11 @@ export function toPython(program: Program): PythonLine[] {
         case 'wait': emit(depth, 'wait()', node.id); break
         case 'plant': emit(depth, 'plant()', node.id); break
         case 'harvest': emit(depth, 'harvest()', node.id); break
+        case 'bridge': emit(depth, 'deploy_bridge()', node.id); break
+        case 'warp': emit(depth, 'warp()', node.id); break
+        case 'beam': emit(depth, 'fire_beam()', node.id); break
+        case 'flipSwitch': emit(depth, 'flip_switch()', node.id); break
+        case 'rotateMirror': emit(depth, 'rotate_mirror()', node.id); break
         case 'turn': emit(depth, `turn_${node.dir}()`, node.id); break
         case 'say': emit(depth, `say(${JSON.stringify(node.text)})`, node.id); break
         case 'sayCount': emit(depth, 'say(count)', node.id); break

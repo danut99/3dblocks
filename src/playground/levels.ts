@@ -5,21 +5,23 @@ export type Cell =
   | 'firefly' | 'mushroom'
   | 'carrot'
   | 'gift' | 'snowman' | 'ice'
-  | 'star' | 'asteroid'
+  | 'star' | 'asteroid' | 'gap' | 'bridge' | 'portalA' | 'portalB' | 'crystal' | 'litCrystal'
+  | 'switchA' | 'switchB' | 'activeSwitchA' | 'activeSwitchB'
+  | 'gateA' | 'gateB' | 'openGateA' | 'openGateB' | 'mirrorSlash' | 'mirrorBack'
 export type Heading = 0 | 1 | 2 | 3
 export type Pose = { x: number; y: number; heading: Heading }
-export type MapDef = { start: Pose; cells: Record<string, Cell> }
+export type MapDef = { start: Pose; cells: Record<string, Cell>; size?: number }
 export type WorldId = 'meadow' | 'beach' | 'lab' | 'night' | 'farm' | 'snow' | 'space'
 export type BlockKind =
   | 'move' | 'turn' | 'jump' | 'say' | 'wait' | 'plant' | 'harvest'
   | 'repeat' | 'until' | 'if' | 'ifelse'
   | 'onBump' | 'onCollect'
   | 'set' | 'change' | 'ifCount' | 'untilCount' | 'sayCount'
-  | 'define' | 'call'
+  | 'define' | 'call' | 'bridge' | 'warp' | 'beam' | 'flipSwitch' | 'rotateMirror'
 export type Condition =
   | 'path_ahead' | 'blocked_ahead' | 'rock_ahead' | 'crate_ahead' | 'laser_ahead' | 'apple_ahead'
-  | 'path_left' | 'path_right' | 'carrot_here'
-export type Goals = { flag?: boolean; collect?: boolean; plant?: boolean; harvest?: number | 'all'; sayCount?: boolean }
+  | 'path_left' | 'path_right' | 'carrot_here' | 'gap_ahead' | 'switch_here' | 'mirror_ahead'
+export type Goals = { flag?: boolean; collect?: boolean; plant?: boolean; harvest?: number | 'all'; sayCount?: boolean; crystals?: boolean; gates?: boolean }
 
 export type Lesson = {
   id: string
@@ -54,8 +56,9 @@ export const key = (x: number, y: number) => `${x},${y}`
 export const step = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const
 
 export const collectibles: Cell[] = ['apple', 'shell', 'battery', 'firefly', 'gift', 'star']
-export const solid: Cell[] = ['rock', 'tree', 'water', 'crate', 'mushroom', 'snowman', 'asteroid']
-export const tooTall: Cell[] = ['tree', 'mushroom', 'snowman']
+export const solid: Cell[] = ['rock', 'tree', 'water', 'crate', 'mushroom', 'snowman', 'asteroid', 'gap', 'crystal', 'litCrystal',
+  'gateA', 'gateB', 'mirrorSlash', 'mirrorBack']
+export const tooTall: Cell[] = ['tree', 'mushroom', 'snowman', 'crystal', 'litCrystal', 'gateA', 'gateB', 'mirrorSlash', 'mirrorBack']
 /** Lasers blink: on for 2 steps, off for 2. "laserB" is out of phase with "laser". */
 export const laserOn = (cell: Cell | undefined, tick: number) =>
   cell === 'laser' ? tick % 4 < 2 : cell === 'laserB' ? (tick + 2) % 4 < 2 : false
@@ -63,13 +66,15 @@ export const laserOn = (cell: Cell | undefined, tick: number) =>
 const symbols: Record<string, Cell> = {
   R: 'rock', T: 'tree', W: 'water', A: 'apple', F: 'flag', S: 'shell', P: 'spot', B: 'battery', C: 'crate', L: 'laser', l: 'laserB',
   Y: 'firefly', M: 'mushroom', K: 'carrot', G: 'gift', N: 'snowman', I: 'ice', '*': 'star', O: 'asteroid',
+  '~': 'gap', o: 'portalA', u: 'portalB', X: 'crystal',
+  a: 'switchA', b: 'switchB', H: 'gateA', J: 'gateB', m: 'mirrorSlash', n: 'mirrorBack',
 }
 const arrows: Record<string, Heading> = { '^': 0, '>': 1, v: 2, '<': 3 }
 
 /**
- * Maps are 7 rows of text. `.` ground · R rock · T tree · W water · A apple · F flag · S shell · P plant spot ·
+ * Maps use a 7×7 board unless the layout is larger. `.` ground · R rock · T tree · W water · A apple · F flag · S shell · P plant spot ·
  * B battery · C crate · L/l laser (two phases) · Y firefly · M mushroom · K carrot · G gift · N snowman ·
- * I ice · * star · O asteroid · ^ > v < the explorer.
+ * I ice · * star · O asteroid · ~ gap · o/u paired warp pads · X crystal · a/b switches · H/J gates · m/n mirrors · ^ > v < the explorer.
  */
 export function parseMap(rows: string[]): MapDef {
   const cells: Record<string, Cell> = {}
@@ -78,7 +83,8 @@ export function parseMap(rows: string[]): MapDef {
     if (symbols[char]) cells[key(x, y)] = symbols[char]
     if (char in arrows) start = { x, y, heading: arrows[char] }
   }))
-  return { start, cells }
+  const size = Math.max(GRID, rows.length, ...rows.map((row) => row.length))
+  return size > GRID ? { start, cells, size } : { start, cells }
 }
 
 export const courses: Course[] = [
@@ -276,30 +282,23 @@ export const courses: Course[] = [
       },
     ],
   },
-  {
-    id: 'free', world: 'meadow', title: 'Free play', color: '#f0703f', learn: 'Build + code', emoji: '🛠️',
-    summary: 'Design your own level in any world you’ve unlocked — then switch to Code mode and program your explorer to beat it.',
-    lessons: [
-      {
-        id: 'sandbox', title: 'Your own level', concept: 'Everything you learned',
-        intro: ['Pick a world, switch to Build to design a level, then Code to solve it.', 'Every block you’ve learned is unlocked here.'],
-        goals: { flag: true, collect: true },
-        blocks: ['move', 'turn', 'jump', 'wait', 'plant', 'say', 'repeat', 'until', 'if', 'ifelse', 'onBump', 'onCollect', 'define', 'call'],
-        par: 99,
-        hint: 'Place a flag and some items first — then write a program that collects them all.',
-        map: parseMap(['.......', '..A.F..', '.......', '..R.A..', '.......', '...^...', '.......']),
-      },
-    ],
-  },
 ]
+
+export const sandboxLesson: Lesson = {
+  id: 'sandbox', title: 'Your own level', concept: 'Everything you learned',
+  intro: ['Pick a world, switch to Build to design a level, then Code to solve it.'],
+  goals: { flag: true, collect: true },
+  blocks: ['move', 'turn', 'jump', 'wait', 'plant', 'harvest', 'say', 'repeat', 'until', 'if', 'ifelse', 'onBump', 'onCollect', 'set', 'change', 'ifCount', 'untilCount', 'sayCount', 'define', 'call'],
+  par: 99,
+  hint: 'Place a flag and some items first — then write a program that collects them all.',
+  map: parseMap(['.......', '..A.F..', '.......', '..R.A..', '.......', '...^...', '.......']),
+}
 
 export const lessons = courses.flatMap((course) => course.lessons.map((lesson) => ({ ...lesson, course })))
 export type LessonEntry = (typeof lessons)[number]
 export const lessonById = (id: string) => lessons.find((lesson) => lesson.id === id) ?? lessons[0]
-export const SANDBOX = 'sandbox'
-export const courseOf = (id: string) => courses.find((course) => course.lessons.some((lesson) => lesson.id === id)) ?? courses[0]
 
 export function starsFor(lesson: Lesson, blocks: number) {
-  if (lesson.id === SANDBOX) return 3
+  if (lesson.id === sandboxLesson.id) return 3
   return blocks <= lesson.par ? 3 : blocks <= lesson.par + 2 ? 2 : 1
 }

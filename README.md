@@ -9,7 +9,9 @@ The product has two parts:
 | Route | What it is |
 |---|---|
 | `/` | **Sprout Island** — the landing page. A walkable 3D island that explains what Sprout is. Visitors build the island themselves with blocks. |
-| `/meadow` (alias `/playground`) | **The Playground** — interactive coding courses. You program your own explorer on a grid island, and there is a free-play mode with Build and Code. |
+| `/meadow` (aliases `/meadow/courses` and `/playground`) | **Meadow** — browse coding courses and select a lesson. |
+| `/meadow/lessons/:id` | **The Playground** — program your explorer on a grid island. |
+| `/atelier` | **Atelier** — create your own maps and program them with blocks. |
 
 ---
 
@@ -19,7 +21,8 @@ The product has two parts:
 npm install
 npm run dev       # http://localhost:5173
 npm run build     # type-check (tsc) + production build into dist/
-npm run preview   # serve the production build
+npm run preview   # preview the production build locally
+npm start         # serve the built app and project API (default port 4173)
 ```
 
 Tech stack: **React 19**, **TypeScript**, **Vite 6**, **three.js** through **@react-three/fiber**
@@ -51,12 +54,12 @@ The island text and course list live in `src/world/places.ts`.
 |---|---|---|---|
 | 1 | Welcome Gate | Arrival Beach | What Sprout is, and that it is for everyone |
 | 2 | Block Workshop | Learning Quarter | How blocks work (sequences, events) |
-| 3 | Robot Lab | Learning Quarter | What you learn: logic, loops, sensors, debugging |
-| 4 | Quest Arena | Arena Hill | Interactive courses, XP, levels and badges, with a course list |
-| 5 | School House | The Village | For teachers and teams |
-| 6 | Parents’ Café | The Village | Safety, progress reports and pricing |
-| 7 | Showcase Park | North-east | Community: share and remix |
-| 8 | Meadow Portal | Sky islet | Start building, which leads to the Playground |
+| 3 | Atelier | Learning Quarter | Build, save, and share your own projects |
+| 4 | Quest Arena | Arena Hill | Replayable coding puzzles with personal bests |
+| 5 | Clubhause | The Village | Planned private groups and shared challenges for friends, clubs and classes |
+| 6 | Village Café | The Village | Planned public discussions for coding questions, hints and tips |
+| 7 | Showcase Park | North-east | Discover, play, and remix published projects |
+| 8 | Meadow Portal | Sky islet | Browse and resume guided coding courses |
 
 Each place starts as a **construction site** (dashed ring, cones, floating block, 🔒 label). Snapping its block
 into **“when the island wakes up”** builds it with a pop and dust puff. Its full **compound** appears too:
@@ -68,12 +71,12 @@ Label states: 🔒 construction site, **!** built but not yet read, ✓ read.
 
 The editor slides in from the left (**B** key or the *Blocks* button). Toolbox categories:
 
-- **Learn**: Welcome Gate, Block Workshop, Robot Lab, Quest Arena.
-- **Community**: School House, Parents’ Café, Showcase Park, Meadow Portal.
+- **Learn**: Welcome Gate, Block Workshop, Atelier, Quest Arena.
+- **Community**: Clubhause, Village Café, Showcase Park, Meadow Portal.
 - **Life**: invite friends (wandering islanders), release butterflies, set the time (day / sunset / night).
 
 Most place blocks have an option that changes the building: the gate sign text, the workshop paint colour,
-the number of robots, the arena flag colour, the school bell, the café awning, the park fountain and the portal glow.
+the number of prototypes, the arena flag colour, the Clubhause bell, the café awning, the park fountain and the portal glow.
 
 Custom (non-Blockly-looking) UI: an icon rail with progress badges and a "next" sparkle, a **compost bin**
 instead of the trash can, and a **garden-tools dock** with undo, redo, zoom, find-start and tidy.
@@ -83,7 +86,7 @@ instead of the trash can, and a **garden-tools dock** with undo, redo, zoom, fin
 All island geography is pure math, shared by the 3D scene, the minimap and the characters:
 
 - Irregular coastline with a rocky underside, plus a separate **portal islet** reached by a rope **sky bridge**.
-- A **river** across the island with waterfalls off both edges. **Bridges** are generated automatically wherever a path crosses it.
+- A **river** crosses the island. **Bridges** are generated automatically wherever a path crosses it.
 - **Arena Hill** with pine trees, a **lily pond** with a duck, a **beach** with palms, a lighthouse, a windmill, a hot-air balloon, signposts, three plazas (block statue, gazebo, clock tower), a lamp-lit avenue and a running trail.
 - `S` (default `1.3`) scales the whole island.
 - `walkable()`, `heightAt()` and `route()` handle walking. Click-to-walk follows the paths and bridges and never crosses water.
@@ -110,11 +113,13 @@ All island geography is pure math, shared by the 3D scene, the minimap and the c
 
 ---
 
-## 2. The Playground — interactive courses (`/meadow`)
+## 2. Meadow — interactive courses (`/meadow`)
 
-A small floating island with a **7×7 grid**. You create a *new* coder (saved separately from the island
-explorer) and program them with blocks. Every course takes place in its **own world**, with its own look,
-gear for your coder, and a new mechanic, so each step feels new.
+Open Meadow to browse the world map, then start or continue a lesson in the Playground.
+
+A small floating island with a **7×7 grid**. You program your Sprout Island explorer with blocks.
+If you open a course before creating an island explorer, it uses your saved Playground coder or a default explorer.
+Every course takes place in its **own world**, with its own look, gear for your explorer, and a new mechanic.
 
 ### The seven worlds
 
@@ -127,9 +132,8 @@ gear for your coder, and a new mechanic, so each step feels new.
 | 5 | 🌾 Harvest Farm | **Variables**: counting & memory | straw hat | `set` / `change count`, `harvest`, `say count`, a live **count** box on screen |
 | 6 | 🏔️ Snowy Peaks | **Functions**: your own blocks | scarf | `define step up` + call it, **slippery ice** that slides you |
 | 7 | 🚀 Space Station | **Blocks → Python** | space helmet | a live **Python panel** (`main.py`) that highlights the running line |
-| ✦ | 🛠️ Free play | Build + code | — | design your own level in any unlocked world |
 
-The **Worlds** button opens a course map: an archipelago with one island per world, star totals and locks.
+The **Worlds** button opens **Coding Foundations**, with the course map and the selected world's lessons. On small screens, a world picker sits above the lessons.
 Finishing a world shows a **“World complete”** screen with the next world as a teaser (“New world unlocked”).
 
 ### Modes
@@ -138,7 +142,17 @@ Finishing a world shows a **“World complete”** screen with the next world as
   - The coder walks, turns, jumps, slides, waits, plants, harvests, scans, bumps and talks.
   - The block being run is highlighted, and so is the matching line in the Python panel.
   - Controls: Stop, Reset, and speed (1×, 2×, ½×).
-- **Build** (Free play only): pick a world, then place that world’s items (apples, shells, plant spots, batteries, crates, lasers, fireflies, mushrooms, carrots, gifts, ice, snowmen, stars, asteroids) plus a flag and the start tile.
+- **Build** (Atelier projects): pick a world, then place that world’s items (apples, shells, plant spots, batteries, crates, lasers, fireflies, mushrooms, carrots, gifts, ice, snowmen, stars, asteroids) plus a flag and the start tile.
+
+### Projects and challenges
+
+- **Quest Arena** (`/arena`) has six starter challenges and three advanced challenges across three exclusive worlds. The larger maps combine bridges, warp pads, switches, gates, and mirrors that bounce beams. Select a tile to read its current state. Personal bests are saved separately from course stars.
+- **Island Jam** (`/arena/jam`) posts a build brief and keeps submissions open for a limited time. Enter a 3D island saved in Atelier. When voting opens, play the entries and cast one vote per browser. Results appear when voting closes.
+- **Atelier** (`/atelier`) saves named maps and Blockly programs in this browser. The previous Free Play sandbox appears as a draft if it was saved.
+- **Share** creates a playable snapshot. **Publish to Showcase** lists a snapshot in `/showcase`. Visitors can run the program and remix it into their own draft.
+
+The project API runs with `npm run dev`, `npm run preview`, and `npm start`. Project snapshots and Island Jam entries and votes are stored in `.sprout-data/` by default. In production, set `SPROUT_PROJECT_DIR` to a persistent writable directory. Use `PORT` or `HOST` to change the server address.
+
 
 ### Blocks
 
@@ -154,7 +168,7 @@ Finishing a world shows a **“World complete”** screen with the next world as
 
 Each lesson only shows the blocks it teaches.
 
-### Courses & lessons (20 + free play)
+### Courses & lessons (20 lessons)
 
 | World | Lessons |
 |---|---|
@@ -171,7 +185,7 @@ Each lesson has:
 - **stars**: 3 for solving it in the target number of blocks, 2 for up to 2 blocks more, 1 otherwise;
 - in some lessons, a **block limit** that pushes towards loops, events and functions.
 
-Lessons unlock one by one; Free play is always open. Total stars give a rank: Seedling → Sprout → Coder → Builder → Inventor → Wizard → Legend.
+Lessons unlock one by one. Total stars give a rank: Seedling → Sprout → Coder → Builder → Inventor → Wizard → Legend.
 
 ### Adding a lesson
 
@@ -206,7 +220,7 @@ checked headlessly. Every built-in lesson, including all its map variants, has b
 ```
 src/
   main.tsx              entry: fonts, global styles, <Root/>
-  Root.tsx              tiny router: "/" → island, "/meadow" | "/playground" → Playground (lazy)
+  Root.tsx              routes for the island, Meadow course overview, lesson editor, and other activities
   router.ts             navigate() + usePath() (History API)
   models.tsx            shared low-poly models: Robot, Apple, Tree, Rock
   styles.css            base/reset styles only
@@ -220,7 +234,7 @@ src/
   world/                3D island
     World.tsx           canvas, player controller, camera rig, pins tracker, quality tiers, close-up clipping
     terrain.ts          island shape, river, hill, pond, paths, bridges, walkable/height/route
-    Terrain.tsx         ground mesh, water, bridges, scenery, landmarks, plazas
+    IslandTerrain.tsx   ground mesh, water, bridges, scenery, landmarks, plazas
     Buildings.tsx       the 8 buildings, their compounds, and the construction sites
     places.ts           place content (texts, chips, courses, CTAs) and positions
     Avatar.tsx          the explorer character (hats, faces, walk / idle / blink / wave)
@@ -266,14 +280,14 @@ src/
 | Key | Contents |
 |---|---|
 | `sprout.island.v1` | island blocks workspace |
-| `sprout.look` | island explorer look |
+| `sprout.look` | explorer look used on the island and in courses |
 | `sprout.read` | places already read |
 | `sprout.achievements` | unlocked achievements |
 | `sprout.muted` | sound on/off |
-| `sprout.pg.look` | Playground coder look |
+| `sprout.pg.look` | custom Playground coder look and course fallback |
 | `sprout.pg.lesson` | last opened lesson |
 | `sprout.pg.stars` | stars per lesson |
-| `sprout.pg.sandbox.v2` | Free-play level design (world + map) |
+| `sprout.pg.sandbox.v2` | legacy Free Play map, imported into Atelier |
 | `sprout.pg.code.<lessonId>` | blocks workspace per lesson |
 
 Reset everything with `localStorage.clear()` in the browser console, or use the in-app **Reset** buttons.
@@ -288,5 +302,4 @@ Reset everything with `localStorage.clear()` in the browser console, or use the 
 - The phone layout (bottom-sheet drawers, tap to walk) exists but hasn't been fully tested on real devices.
 - Suggested next steps:
   - More lessons per world, and typing real Python in the Space world.
-  - Share and remix Free-play levels.
-  - Accounts and progress sync, a teacher dashboard and real pricing.
+  - Accounts, progress sync, private groups, and public community discussions.

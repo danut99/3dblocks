@@ -3,7 +3,7 @@ import type { Cell, Condition, Goals, Heading, MapDef } from './levels'
 
 export type UntilCondition = 'at_flag' | 'no_items'
 export type Node =
-  | { op: 'move' | 'jump' | 'wait' | 'plant' | 'harvest'; id: string }
+  | { op: 'move' | 'jump' | 'wait' | 'plant' | 'harvest' | 'bridge' | 'warp' | 'beam' | 'flipSwitch' | 'rotateMirror'; id: string }
   | { op: 'turn'; dir: 'left' | 'right'; id: string }
   | { op: 'say'; text: string; id: string }
   | { op: 'sayCount'; id: string }
@@ -24,12 +24,14 @@ export type Program = {
 }
 
 export type World = {
-  x: number; y: number; heading: Heading; cells: Map<string, Cell>
-  total: number; collected: number; spots: number; planted: number; carrots: number; harvested: number
+  x: number; y: number; heading: Heading; cells: Map<string, Cell>; size: number
+  total: number; collected: number; spots: number; planted: number; carrots: number; harvested: number; unlit: number
   count: number; said: string | null; atFlag: boolean; tick: number
 }
 export type Event =
-  | { type: 'move' | 'jump' | 'slide'; id: string; x: number; y: number; tick: number }
+  | { type: 'move' | 'jump' | 'slide' | 'warp' | 'bridge'; id: string; x: number; y: number; tick: number }
+  | { type: 'beam'; id: string; x: number; y: number; lit: boolean; path: { x: number; y: number }[]; tick: number }
+  | { type: 'tiles'; id: string; changes: Record<string, Cell>; tick: number }
   | { type: 'turn'; id: string; heading: Heading; tick: number }
   | { type: 'wait'; id: string; tick: number }
   | { type: 'collect'; id: string; x: number; y: number }
@@ -50,26 +52,34 @@ export function createWorld(map: MapDef): World {
   const cells = new Map(Object.entries(map.cells))
   const values = [...cells.values()]
   return {
-    ...map.start, cells,
+    ...map.start, cells, size: map.size ?? GRID,
     total: values.filter((cell) => collectibles.includes(cell)).length, collected: 0,
     spots: values.filter((cell) => cell === 'spot').length, planted: 0,
     carrots: values.filter((cell) => cell === 'carrot').length, harvested: 0,
+    unlit: values.filter((cell) => cell === 'crystal').length,
     count: 0, said: null, tick: 0,
     atFlag: cells.get(key(map.start.x, map.start.y)) === 'flag',
   }
 }
 
-const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < GRID && y < GRID
+const inside = (world: World, x: number, y: number) => x >= 0 && y >= 0 && x < world.size && y < world.size
 const ahead = (world: World, turn = 0, distance = 1) => {
   const [dx, dy] = step[((world.heading + turn) % 4 + 4) % 4]
   return { x: world.x + dx * distance, y: world.y + dy * distance }
 }
 const cellAt = (world: World, x: number, y: number) => world.cells.get(key(x, y))
 const free = (world: World, x: number, y: number) => {
-  if (!inside(x, y)) return false
+  if (!inside(world, x, y)) return false
   const cell = cellAt(world, x, y)
   return !(cell && solid.includes(cell)) && !laserOn(cell, world.tick)
 }
+
+const switchPairs = [
+  { off: 'switchA', on: 'activeSwitchA', closed: 'gateA', open: 'openGateA' },
+  { off: 'switchB', on: 'activeSwitchB', closed: 'gateB', open: 'openGateB' },
+] as const
+const switchAt = (cell: Cell | undefined) => switchPairs.find(({ off, on }) => cell === off || cell === on)
+const isMirror = (cell: Cell | undefined) => cell === 'mirrorSlash' || cell === 'mirrorBack'
 
 function sense(world: World, cond: Condition) {
   const front = ahead(world)
@@ -82,19 +92,26 @@ function sense(world: World, cond: Condition) {
     case 'laser_ahead': return laserOn(cell, world.tick)
     case 'apple_ahead': return !!cell && collectibles.includes(cell)
     case 'carrot_here': return cellAt(world, world.x, world.y) === 'carrot'
+    case 'gap_ahead': return cell === 'gap'
+    case 'switch_here': return !!switchAt(cellAt(world, world.x, world.y))
+    case 'mirror_ahead': return isMirror(cell)
     case 'path_left': { const p = ahead(world, -1); return free(world, p.x, p.y) }
     case 'path_right': { const p = ahead(world, 1); return free(world, p.x, p.y) }
   }
 }
 
 function bumpMessage(world: World, x: number, y: number) {
-  if (!inside(x, y)) return 'Whoa — that’s the edge of the island!'
+  if (!inside(world, x, y)) return 'Whoa — that’s the edge of the island!'
   const cell = cellAt(world, x, y)
   if (cell === 'laser' || cell === 'laserB') return 'Zap! The laser was on. Wait for it to switch off.'
   if (cell === 'water') return 'Splash! Explorers can’t swim. Try another way.'
   if (cell === 'tree' || cell === 'mushroom' || cell === 'snowman') return 'Bonk! Something tall is in the way.'
   if (cell === 'crate') return 'Clunk! A crate is in the way — try jumping.'
   if (cell === 'asteroid') return 'Crash! An asteroid is in the way.'
+  if (cell === 'gap') return 'There’s a gap ahead. Deploy a bridge first.'
+  if (cell === 'crystal' || cell === 'litCrystal') return 'A crystal blocks that tile.'
+  if (cell === 'gateA' || cell === 'gateB') return 'The gate is closed. Flip its matching switch.'
+  if (isMirror(cell)) return 'A mirror blocks that tile. Walk around it or turn it from the tile in front.'
   return 'Ouch! A rock is in the way.'
 }
 
@@ -106,6 +123,8 @@ export function goalsMet(world: World, goals: Goals) {
   if (goals.harvest === 'all') checks.push(world.harvested === world.carrots)
   else if (typeof goals.harvest === 'number') checks.push(world.harvested === goals.harvest)
   if (goals.sayCount) checks.push(world.said === String(world.harvested))
+  if (goals.crystals) checks.push(world.unlit === 0)
+  if (goals.gates) checks.push(![...world.cells.values()].some((cell) => cell === 'gateA' || cell === 'gateB'))
   return checks.length > 0 && checks.every(Boolean)
 }
 
@@ -129,7 +148,7 @@ export function* execute(program: Program, world: World, goals: Goals): Generato
     return ok
   }
 
-  function* arrive(id: string, x: number, y: number, type: 'move' | 'jump' | 'slide'): Generator<Event, boolean> {
+  function* arrive(id: string, x: number, y: number, type: 'move' | 'jump' | 'slide' | 'warp'): Generator<Event, boolean> {
     world.x = x
     world.y = y
     yield { type, id, x, y, tick: world.tick }
@@ -183,6 +202,86 @@ export function* execute(program: Program, world: World, goals: Goals): Generato
           const ok = free(world, to.x, to.y)
           world.tick++
           if (!(yield* (ok ? arrive(node.id, to.x, to.y, 'jump') : blocked(node.id, to.x, to.y)))) return false
+          break
+        }
+        case 'bridge': {
+          const to = ahead(world)
+          if (cellAt(world, to.x, to.y) !== 'gap') return fail('Face a gap before deploying a bridge.')
+          world.cells.set(key(to.x, to.y), 'bridge')
+          world.tick++
+          yield { type: 'bridge', id: node.id, ...to, tick: world.tick }
+          break
+        }
+        case 'warp': {
+          const here = key(world.x, world.y)
+          const pad = world.cells.get(here)
+          if (pad !== 'portalA' && pad !== 'portalB') return fail('Stand on a warp pad before using Warp.')
+          const partner = [...world.cells].find(([position, cell]) => position !== here && cell === pad)
+          if (!partner) return fail('This pad has no matching partner.')
+          const [x, y] = partner[0].split(',').map(Number)
+          world.tick++
+          if (!(yield* arrive(node.id, x, y, 'warp'))) return false
+          break
+        }
+        case 'flipSwitch': {
+          const here = key(world.x, world.y)
+          const cell = world.cells.get(here)
+          const pair = switchAt(cell)
+          if (!pair) return fail('Stand on a switch before flipping it.')
+          const active = cell === pair.on
+          const changes: Record<string, Cell> = { [here]: active ? pair.off : pair.on }
+          for (const [position, tile] of world.cells) {
+            if (tile === pair.closed || tile === pair.open) changes[position] = active ? pair.closed : pair.open
+          }
+          for (const [position, tile] of Object.entries(changes)) world.cells.set(position, tile)
+          world.tick++
+          yield { type: 'tiles', id: node.id, changes, tick: world.tick }
+          break
+        }
+        case 'rotateMirror': {
+          const to = ahead(world)
+          const cell = cellAt(world, to.x, to.y)
+          if (!isMirror(cell)) return fail('Stand directly in front of a mirror and face it to rotate it.')
+          const position = key(to.x, to.y)
+          const next = cell === 'mirrorSlash' ? 'mirrorBack' : 'mirrorSlash'
+          world.cells.set(position, next)
+          world.tick++
+          yield { type: 'tiles', id: node.id, changes: { [position]: next }, tick: world.tick }
+          break
+        }
+        case 'beam': {
+          let [dx, dy]: [number, number] = [...step[world.heading]]
+          let { x, y } = world
+          const path = [{ x, y }]
+          const reflected = new Set<string>()
+          let hit: Cell | undefined
+          while (inside(world, x + dx, y + dy)) {
+            x += dx
+            y += dy
+            hit = cellAt(world, x, y)
+            if (isMirror(hit)) {
+              const approach = `${x},${y},${dx},${dy}`
+              if (reflected.has(approach)) break
+              reflected.add(approach)
+              path.push({ x, y })
+              const sign = hit === 'mirrorSlash' ? -1 : 1
+              const nextDx = dy * sign
+              dy = dx * sign
+              dx = nextDx
+              continue
+            }
+            if (hit && hit !== 'gap' && solid.includes(hit)) break
+          }
+          path.push({ x, y })
+          const lit = hit === 'crystal'
+          if (lit) {
+            world.cells.set(key(x, y), 'litCrystal')
+            world.unlit--
+          }
+          world.tick++
+          yield { type: 'beam', id: node.id, x, y, lit, path, tick: world.tick }
+          if (!lit && hit !== 'litCrystal') return fail('The beam missed. Face an unlit crystal with a clear line.')
+          if (goalsMet(world, goals)) done = true
           break
         }
         case 'turn':
@@ -282,6 +381,10 @@ export function* execute(program: Program, world: World, goals: Goals): Generato
   if (goals.collect && left > 0) return { success: false, message: `So close! ${left} item${left === 1 ? '' : 's'} still to collect.` }
   const unplanted = world.spots - world.planted
   if (goals.plant && unplanted > 0) return { success: false, message: `${unplanted} spot${unplanted === 1 ? '' : 's'} still need a flower.` }
+  if (goals.crystals && world.unlit > 0) return { success: false, message: `${world.unlit} crystal${world.unlit === 1 ? '' : 's'} still to light.` }
+  if (goals.gates && [...world.cells.values()].some((cell) => cell === 'gateA' || cell === 'gateB')) {
+    return { success: false, message: 'Open all the gates before finishing.' }
+  }
   if (typeof goals.harvest === 'number' && world.harvested !== goals.harvest) {
     return { success: false, message: `The market wanted exactly ${goals.harvest} carrots — you harvested ${world.harvested}.` }
   }

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 
-export function navigate(path: string) {
+export function navigate(path: string, replace = false) {
   if (path === window.location.pathname) return
-  window.history.pushState(null, '', path)
+  if (replace) window.history.replaceState(null, '', path)
+  else window.history.pushState(null, '', path)
   window.dispatchEvent(new PopStateEvent('popstate'))
   window.scrollTo(0, 0)
 }

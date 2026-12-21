@@ -1,15 +1,40 @@
 import { lazy, Suspense } from 'react'
 import LandingBuilder from './landing/LandingBuilder'
+import { expeditionIds } from './expeditions/maps'
+import { arenaChallenges } from './playground/arena'
 import { usePath } from './router'
 
 const Playground = lazy(() => import('./playground/Playground'))
+const Meadow = lazy(() => import('./playground/Meadow'))
+const Atelier = lazy(() => import('./playground/ProjectPages').then(({ Atelier }) => ({ default: Atelier })))
+const Showcase = lazy(() => import('./playground/ProjectPages').then(({ Showcase }) => ({ default: Showcase })))
+const SharedProject = lazy(() => import('./playground/ProjectPages').then(({ SharedProjectPage }) => ({ default: SharedProjectPage })))
+const Arena = lazy(() => import('./playground/ProjectPages').then(({ Arena }) => ({ default: Arena })))
+const Expedition = lazy(() => import('./expeditions/Expedition'))
+const ExpeditionChart = lazy(() => import('./expeditions/Expedition').then(({ ExpeditionChart }) => ({ default: ExpeditionChart })))
 
 export default function Root() {
   const path = usePath().replace(/\/+$/, '')
-  if (path !== '/meadow' && path !== '/playground') return <LandingBuilder />
+  const atelier = /^\/atelier(?:\/([\w-]+))?$/.exec(path)
+  const shared = /^\/projects\/([\w-]+)$/.exec(path)
+  const arena = /^\/arena(?:\/([\w-]+))?$/.exec(path)
+  const jamEntry = /^\/arena\/jam\/play\/([\w-]+)$/.exec(path)
+  const challenge = arenaChallenges.find(({ id }) => id === arena?.[1])
+  const expedition = expeditionIds.find((id) => path === '/expeditions/' + id)
+  const chart = path === '/expeditions'
+  const meadowLesson = /^\/meadow\/lessons\/([\w-]+)$/.exec(path)
+  const meadow = path === '/meadow' || path === '/meadow/courses' || path === '/playground' || meadowLesson
+  if (!meadow && !atelier && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase') return <LandingBuilder />
   return (
     <Suspense fallback={<div className="lp-loading">Growing the playground…</div>}>
-      <Playground />
+      {meadow && <Meadow key={path} lessonId={meadowLesson?.[1]} />}
+      {challenge ? <Playground key={path} activity="arena" challenge={challenge} /> : arena && <Arena jam={arena[1] === 'jam'} />}
+      {atelier && <Atelier key={path} id={atelier[1]} />}
+      {path === '/showcase' && <Showcase />}
+      {shared && <SharedProject key={path} id={shared[1]} />}
+      {jamEntry && <SharedProject key={path} id={jamEntry[1]} jam />}
+      {chart && <ExpeditionChart />}
+      {expedition && <Expedition key={expedition} id={expedition} />}
     </Suspense>
   )
 }

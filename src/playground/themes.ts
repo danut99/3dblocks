@@ -1,8 +1,9 @@
 import type { Gear } from '../world/Avatar'
 import type { WorldId } from './levels'
+import type { ArenaWorld } from './arena'
 
-export type Theme = {
-  id: WorldId
+export type Theme<Id extends WorldId | ArenaWorld = WorldId | ArenaWorld> = {
+  id: Id
   name: string
   tagline: string
   sky: string
@@ -19,7 +20,7 @@ export type Theme = {
   clouds: boolean
 }
 
-export const themes: Record<WorldId, Theme> = {
+export const themes: Record<WorldId, Theme<WorldId>> = {
   meadow: {
     id: 'meadow', name: 'Meadow', tagline: 'Where every explorer takes their first steps.',
     sky: 'linear-gradient(180deg, #8fc4f2 0%, #bfe0f5 45%, #eef5e6 75%, #f7e3c9 100%)', fog: '#dcebf2',
@@ -70,3 +71,29 @@ export const themes: Record<WorldId, Theme> = {
     gear: 'helmet', clouds: false,
   },
 }
+
+export const arenaThemes: Record<ArenaWorld, Theme<ArenaWorld> & { accent: string }> = {
+  'sky-foundry': {
+    id: 'sky-foundry', name: 'Sky Foundry', tagline: 'Bridge the gaps between drifting decks.',
+    accent: '#ffc16a', sky: 'linear-gradient(180deg, #42334d 0%, #a34a55 52%, #ffb86f 100%)', fog: '#e18a65',
+    hemi: ['#ffdaaa', '#8a5872', 1.5], sun: ['#ffc797', 2.8],
+    ground: '#75463d', rim: '#ec904e', cliff: ['#372936', '#593745'], tiles: ['#bf7758', '#9d5645'],
+    plate: '#482f38', water: '#945469', gear: 'goggles', clouds: true,
+  },
+  'mirror-observatory': {
+    id: 'mirror-observatory', name: 'Mirror Observatory', tagline: 'Warp between matching violet and teal pads.',
+    accent: '#c4afff', sky: 'radial-gradient(ellipse at 60% 20%, #414273 0%, #242748 48%, #111329 100%)', fog: '#32365d',
+    hemi: ['#d4d7ff', '#555288', 1.3], sun: ['#ded9ff', 2.2],
+    ground: '#4c4a79', rim: '#8f80e2', cliff: ['#2b2d53', '#3f3965'], tiles: ['#787fb0', '#6a679a'],
+    plate: '#312c55', water: '#344967', gear: 'helmet', clouds: false,
+  },
+  'prism-caverns': {
+    id: 'prism-caverns', name: 'Prism Caverns', tagline: 'Find clear sightlines and light the crystals.',
+    accent: '#78edbc', sky: 'radial-gradient(ellipse at 57% 86%, #285c58 0%, #1c3b4b 44%, #101925 100%)', fog: '#263b4e',
+    hemi: ['#b2ffdb', '#474468', 1.2], sun: ['#c5f7df', 2],
+    ground: '#384957', rim: '#427c79', cliff: ['#1e2b44', '#233d46'], tiles: ['#557b79', '#486366'],
+    plate: '#233443', water: '#315f63', gear: 'lantern', clouds: false,
+  },
+}
+
+export const isArenaWorld = (id: Theme['id']): id is ArenaWorld => Object.hasOwn(arenaThemes, id)

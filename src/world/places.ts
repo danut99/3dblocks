@@ -2,7 +2,10 @@ import { allPathSamples, S } from './terrain'
 
 export type PlaceId = 'gate' | 'workshop' | 'lab' | 'arena' | 'school' | 'cafe' | 'park' | 'portal'
 export type PlaceGroup = 'learn' | 'community'
-export type Cta = { label: string; action: 'meadow' | 'blocks' | 'list' | 'avatar' }
+export type Cta = { label: string } & (
+  | { action: 'meadow' | 'arena' | 'islandJam' | 'atelier' | 'newProject' | 'showcase' }
+  | { action: 'blocks'; place: PlaceId }
+)
 
 export type Place = {
   id: PlaceId
@@ -16,7 +19,6 @@ export type Place = {
   eyebrow: string
   body: string[]
   chips: string[]
-  courses?: { name: string; level: string; text: string }[]
   ctas?: Cta[]
 }
 
@@ -40,74 +42,73 @@ const rawPlaces: Place[] = [
     eyebrow: 'Stop 2 · How blocks work',
     body: [
       'Every block is one instruction. Snap blocks in order and the world runs them from top to bottom — that’s a program.',
-      'You just proved it: the block you snapped built this workshop. Change its colour in the blocks panel and watch the bricks repaint.',
+      'Find the Workshop block in Learn and snap it under “when the island wakes up”. Change its paint colour to repaint the Workshop.',
     ],
     chips: ['Sequences', 'Events', 'Instant feedback'],
-    ctas: [{ label: 'Open the blocks', action: 'blocks' }],
+    ctas: [{ label: 'Show Workshop block', action: 'blocks', place: 'workshop' }],
   },
   {
-    id: 'lab', group: 'learn', title: 'Robot Lab', color: '#2fb6a3', x: -26, z: 10, radius: 3.8,
-    teaser: 'Teach robots to move, see and decide.',
-    eyebrow: 'Stop 3 · What you learn',
+    // Keep the original plot ID so saved island workspaces still build this place.
+    id: 'lab', group: 'learn', title: 'Atelier', color: '#2fb6a3', x: -26, z: 10, radius: 3.8,
+    teaser: 'Build your own playable projects.',
+    eyebrow: 'Stop 3 · Build and code',
     body: [
-      'Give robots abilities — movement, vision, decisions — and watch them come alive. Behind the fun are the ideas every programmer uses.',
-      'Events, conditions, loops, variables and debugging: the same concepts you’ll later write in Python or JavaScript.',
+      'Design a level, give your explorer a program, and test it right away. Save your drafts in My Projects and share a playable copy when it’s ready.',
     ],
-    chips: ['Logic', 'Loops', 'Sensors', 'Debugging'],
+    chips: ['Build', 'Code', 'Share'],
+    ctas: [{ label: 'Open My Projects', action: 'atelier' }, { label: 'New project', action: 'newProject' }],
   },
   {
     id: 'arena', group: 'learn', title: 'Quest Arena', color: '#f2b632', x: -16, z: -14.5, radius: 4,
-    teaser: 'Interactive courses that feel like a game.',
-    eyebrow: 'Stop 4 · Interactive courses',
+    teaser: 'Explore a collection of replayable coding challenges.',
+    eyebrow: 'Stop 4 · Coding challenges',
     body: [
-      'Courses turn into quests: a short lesson, a hands-on challenge, instant feedback. Earn XP, level up and collect badges as you go — from your very first block to real code.',
+      'Explore worlds built for the Arena. Bridge gaps between floating decks, warp between paired pads, or aim beams at crystals. Pick a puzzle and come back anytime to beat your best block count.',
+      'At the Island Jam, build an island in Atelier from a shared brief and vote for your favorite entry when voting opens.',
     ],
-    chips: ['Bite-size lessons', 'XP & levels', 'Badges'],
-    courses: [
-      { name: 'Blocks 101', level: 'Beginner', text: 'Your first program in 10 minutes.' },
-      { name: 'Robots & Sensors', level: 'Beginner', text: 'Events, vision and decisions.' },
-      { name: 'Game Maker', level: 'Intermediate', text: 'Build a playable mini-game.' },
-      { name: 'From Blocks to Python', level: 'Advanced', text: 'Turn your blocks into real code.' },
-    ],
-    ctas: [{ label: 'Try a quest', action: 'meadow' }],
+    chips: ['Replayable', 'Personal best'],
+    ctas: [{ label: 'Browse challenges', action: 'arena' }, { label: 'Island Jam', action: 'islandJam' }],
   },
   {
-    id: 'school', group: 'community', title: 'School House', color: '#e2554f', x: 14, z: 19, radius: 3.8,
-    teaser: 'Everything teachers need to run a class.',
-    eyebrow: 'Stop 5 · For teachers & teams',
+    // Keep the original plot ID so saved island workspaces still build this place.
+    id: 'school', group: 'community', title: 'Clubhause', color: '#e2554f', x: 14, z: 19, radius: 3.8,
+    teaser: 'A meeting place for friends, coding clubs and classes.',
+    eyebrow: 'Stop 5 · Groups & challenges',
     body: [
-      'Bring Sprout to your classroom, club or team. Ready-made lesson plans, a class dashboard and assignments that check themselves — no setup, works on any laptop or Chromebook.',
+      'A meeting place for friends, coding clubs and classrooms to build together.',
+      'Group features are planned. You’ll be able to invite friends or classmates to a private group, pick a shared challenge and see what everyone builds.',
     ],
-    chips: ['Lesson plans', 'Class dashboard', 'Auto-checked tasks'],
+    chips: ['Private groups', 'Shared challenges'],
   },
   {
-    id: 'cafe', group: 'community', title: 'Parents’ Café', color: '#a58bff', x: 25, z: 9, radius: 3.6,
-    teaser: 'Safety, progress and plans — over coffee.',
-    eyebrow: 'Stop 6 · Safety, progress & pricing',
+    id: 'cafe', group: 'community', title: 'Village Café', color: '#a58bff', x: 25, z: 9, radius: 3.6,
+    teaser: 'Ask a coding question or help another explorer.',
+    eyebrow: 'Stop 6 · Community discussions',
     body: [
-      'Safe by design: no ads, no chat with strangers, and you stay in control. Weekly progress reports show exactly what was learned.',
-      'Free to start. Upgrade to Plus anytime to unlock every course and quest.',
+      'Everyone is welcome at the Village Café, from first-time explorers to experienced builders.',
+      'Public discussions are planned. You’ll be able to ask for a hint when you’re stuck, talk through how a block works or share something you’ve learned.',
     ],
-    chips: ['No ads', 'Progress reports', 'Free plan'],
+    chips: ['Coding questions', 'Hints & tips'],
   },
   {
     id: 'park', group: 'community', title: 'Showcase Park', color: '#5aa832', x: 14, z: -18, radius: 3.8,
     teaser: 'Worlds built by the Sprout community.',
     eyebrow: 'Stop 7 · Community',
     body: [
-      'Share what you build, remix other people’s worlds and get featured in the weekly showcase. Learning is better together.',
+      'Play projects published by other Sprout builders. If a level gives you an idea, remix it into your own editable copy in the Atelier.',
     ],
-    chips: ['Share', 'Remix', 'Weekly showcase'],
+    chips: ['Play', 'Remix'],
+    ctas: [{ label: 'Browse projects', action: 'showcase' }],
   },
   {
     id: 'portal', group: 'community', title: 'Meadow Portal', color: '#8fd14f', x: 0, z: -39, radius: 3.6,
-    teaser: 'Step through and start building.',
-    eyebrow: 'Stop 8 · Start building',
+    teaser: 'Step through to learn coding across seven worlds.',
+    eyebrow: 'Stop 8 · Guided courses',
     body: [
-      'Ready? Step through the portal into the Meadow — your own sandbox to place objects, give robots abilities and build your first world.',
+      'Start with First steps, then unlock new worlds as you solve puzzles and build your coding skills.',
     ],
-    chips: ['Free sandbox', 'Save your worlds'],
-    ctas: [{ label: 'Enter the Meadow', action: 'meadow' }],
+    chips: ['Seven worlds', 'Guided lessons'],
+    ctas: [{ label: 'Browse courses', action: 'meadow' }],
   },
 ]
 
@@ -125,4 +126,10 @@ export const facing = (place: Place) => {
     if (d > place.radius - 0.5 && d < best) { best = d; angle = Math.atan2(point.x - place.x, point.z - place.z) }
   }
   return place.id === 'gate' ? 0 : angle
+}
+
+export function placeEntrance(place: Place) {
+  const angle = facing(place)
+  const distance = place.radius + 0.8
+  return { x: place.x + Math.sin(angle) * distance, z: place.z + Math.cos(angle) * distance }
 }

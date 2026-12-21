@@ -1,0 +1,260 @@
+import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, Compass, Flag, Flame, FolderOpen, Grid2X2, Plus, RotateCcw, Sprout, Wind } from 'lucide-react'
+import { navigate } from '../router'
+import { IslandPlay } from '../expeditions/Expedition'
+import { characterLooks, islandTemplate, islandTemplates, isIslandTemplate, playableIsland } from '../expeditions/islandProject'
+import type { IslandTemplateId } from '../expeditions/islandProject'
+import { expeditions } from '../expeditions/maps'
+import Playground from './Playground'
+import IslandJam, { getJamProject } from './IslandJam'
+import { arenaBestKey, arenaChallenges } from './arena'
+import { courses, GRID, key } from './levels'
+import type { Cell, MapDef } from './levels'
+import { createDraft, createIslandDraft, getDrafts, getSharedProject, getShowcase } from './projects'
+import type { IslandSharedProject, SharedProject, ShowcaseEntry } from './projects'
+import { arenaThemes, themes } from './themes'
+import '../expeditions/islandEditor.css'
+
+const IslandEditor = lazy(() => import('../expeditions/IslandEditor'))
+
+function ProjectPage({ title, children }: { title: string; children: ReactNode }) {
+  useEffect(() => { document.title = `Sprout — ${title}` }, [title])
+  return (
+    <div className="lp-app">
+      <main className="reader project-page">
+        <nav className="reader-bar"><a className="toy-btn small" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}><ArrowLeft size={15} /> Back to the island</a><Sprout size={24} /></nav>
+        <div className="project-content">
+          <h1>{title}</h1>
+          {children}
+        </div>
+      </main>
+    </div>
+  )
+}
+
+export function Atelier({ id }: { id?: string }) {
+  const [drafts] = useState(getDrafts)
+  const [error, setError] = useState('')
+  const created = useRef(false)
+  const openNew = (template?: IslandTemplateId, replace = false) => {
+    try {
+      const name = islandTemplates.find((entry) => entry.id === template)?.name
+      const draft = template ? createIslandDraft(template === 'blank-island' ? 'Untitled island' : name!, islandTemplate(template)) : createDraft()
+      navigate(`/atelier/${draft.id}`, replace)
+    }
+    catch { setError('This browser could not save the new project.') }
+  }
+  useEffect(() => {
+    if (isIslandTemplate(id) && !created.current) {
+      created.current = true
+      openNew(id, true)
+    }
+  }, [id])
+
+  const draft = drafts.find((entry) => entry.id === id)
+  if (draft?.version === 2) return <IslandEditor draft={draft} />
+  if (draft?.version === 1) return <Playground activity="atelier" project={draft} />
+  if (id === 'new') return (
+    <ProjectPage title="New project">
+      <p>Start with your own walkable island or remix a story with its characters, objects, and rules already in place.</p>
+      {error && <p role="alert">{error}</p>}
+      <ul className="project-grid island-template-grid">
+        {islandTemplates.map(({ id, name, description }) => {
+          if (!isIslandTemplate(id)) return null
+          const theme = expeditions[id === 'blank-island' ? 'cloudgarden' : id]
+          const Icon = id === 'lantern-marsh' ? Flame : id === 'cloudgarden' ? Wind : Sprout
+          return (
+            <li className="project-card" key={id}>
+              <div className="project-preview island-template-choice" style={{ '--template-sky': theme.palette.sky, '--template-accent': theme.accent } as CSSProperties} aria-hidden="true"><Icon /></div>
+              <div className="project-card-body island-template-body"><div><h2>{name}</h2><p>{description}</p></div>
+                <button className="toy-btn small lime" type="button" onClick={() => openNew(id)}>{id === 'blank-island' ? 'Create empty island' : 'Use ' + name} <ArrowRight size={14} /></button>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      <div className="project-actions">
+        <button className="toy-btn small" type="button" onClick={() => openNew()}><Grid2X2 size={16} /> Create a grid level</button>
+        <a className="toy-btn small" href="/atelier" onClick={(event) => { event.preventDefault(); navigate('/atelier') }}><ArrowLeft size={16} /> My Projects</a>
+      </div>
+    </ProjectPage>
+  )
+  if (id) return (
+    <ProjectPage title="Atelier">
+      <p role={error || !isIslandTemplate(id) ? 'alert' : 'status'}>{error || (isIslandTemplate(id) ? 'Opening a new island…' : 'This project is unavailable on this device.')}</p>
+      <button className="toy-btn" type="button" onClick={() => navigate('/atelier', true)}><FolderOpen size={16} /> My Projects</button>
+    </ProjectPage>
+  )
+  return (
+    <ProjectPage title="My Projects">
+      <div className="project-actions"><button className="toy-btn lime" type="button" onClick={() => navigate('/atelier/new')}><Plus size={18} /> New project</button></div>
+      {error && <p role="alert">{error}</p>}
+      {drafts.length === 0 && <p>Design a level, then use blocks to bring it to life. Your drafts are saved in this browser.</p>}
+      <ul className="project-grid">
+        {drafts.map((entry) => <ProjectCard key={entry.id} entry={entry.version === 1
+          ? { id: entry.id, title: entry.title, world: entry.map.world }
+          : { id: entry.id, title: entry.title, world: entry.map.theme, island: true }} path="/atelier" label="Open" />)}
+      </ul>
+    </ProjectPage>
+  )
+}
+
+function ProjectCard({ entry, path, label }: { entry: ShowcaseEntry; path: string; label: string }) {
+  const href = `${path}/${entry.id}`
+  const theme = entry.island === true ? expeditions[entry.world] : themes[entry.world]
+  const sky = 'palette' in theme ? theme.palette.sky : theme.sky
+  return (
+    <li className="project-card">
+      <div className="project-preview" style={{ background: sky }} aria-hidden="true">{entry.island ? <Sprout size={38} /> : courses.find(({ world }) => world === entry.world)?.emoji ?? '🛠️'}</div>
+      <div className="project-card-body">
+        <div><h2>{entry.title}</h2><p>{entry.island ? '3D island · ' : ''}{theme.name}</p></div>
+        <a className="toy-btn small" href={href} onClick={(event) => { event.preventDefault(); navigate(href) }} aria-label={`${label} ${entry.title}`}>{label} <ArrowRight size={14} /></a>
+      </div>
+    </li>
+  )
+}
+
+export function Showcase() {
+  const [entries, setEntries] = useState<ShowcaseEntry[]>([])
+  const [next, setNext] = useState<string | null>(null)
+  const [before, setBefore] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const request = new AbortController()
+    getShowcase(before, request.signal).then(({ projects, next }) => {
+      setEntries((previous) => before ? [...previous, ...projects] : projects)
+      setNext(next)
+    }).catch(() => {
+      if (!request.signal.aborted) setError('Showcase could not load.')
+    }).finally(() => {
+      if (!request.signal.aborted) setLoading(false)
+    })
+    return () => request.abort()
+  }, [before, retry])
+  return (
+    <ProjectPage title="Showcase Park">
+      <p>Play a project from another Sprout builder, or remix it in the Atelier.</p>
+      <ul className="project-grid">
+        {entries.map((entry) => <ProjectCard key={entry.id} entry={entry} path="/projects" label="Play" />)}
+      </ul>
+      {loading && <p role="status">Loading projects…</p>}
+      {error && <p role="alert">{error}</p>}
+      {!loading && !error && entries.length === 0 && <p>No projects have been published yet. <a href="/atelier" onClick={(event) => { event.preventDefault(); navigate('/atelier') }}>Build one in the Atelier.</a></p>}
+      {error ? <button className="toy-btn" type="button" onClick={() => { setError(''); setLoading(true); setRetry(retry + 1) }}>Try again</button>
+        : next && <button className="toy-btn" type="button" disabled={loading} onClick={() => { setLoading(true); setBefore(next) }}>Load more</button>}
+    </ProjectPage>
+  )
+}
+
+const mapMarks: Partial<Record<Cell, string>> = { portalA: '○', portalB: '⬡', crystal: '◆', flag: '⚑',
+  switchA: '■', switchB: '⬢', gateA: '━', gateB: '━', mirrorSlash: '╱', mirrorBack: '╲' }
+
+function ArenaMap({ map }: { map: MapDef }) {
+  const size = map.size ?? GRID
+  return (
+    <div className="arena-map" aria-hidden="true" style={{ '--board-size': size } as CSSProperties}>
+      {Array.from({ length: size * size }, (_, index) => {
+        const x = index % size
+        const y = Math.floor(index / size)
+        const start = x === map.start.x && y === map.start.y
+        const cell = map.cells[key(x, y)]
+        return <span key={index} data-tile={start ? 'start' : cell ?? 'floor'}>{start ? ['↑', '→', '↓', '←'][map.start.heading] : cell && mapMarks[cell]}</span>
+      })}
+    </div>
+  )
+}
+
+export function Arena({ jam }: { jam: boolean }) {
+  return (
+    <ProjectPage title="Quest Arena">
+      <nav className="project-actions arena-nav" aria-label="Quest Arena">
+        <a className={`toy-btn small${jam ? '' : ' lime'}`} href="/arena" aria-current={jam ? undefined : 'page'}
+          onClick={(event) => { event.preventDefault(); navigate('/arena') }}><Grid2X2 size={16} /> Puzzles</a>
+        <a className={`toy-btn small${jam ? ' lime' : ''}`} href="/arena/jam" aria-current={jam ? 'page' : undefined}
+          onClick={(event) => { event.preventDefault(); navigate('/arena/jam') }}><Flag size={16} /> Island Jam</a>
+      </nav>
+      {jam ? <IslandJam /> : <ArenaPuzzles />}
+    </ProjectPage>
+  )
+}
+
+function ArenaPuzzles() {
+  return (
+    <>
+      <p>Explore three worlds with their own tools and puzzles. When you’re ready, tackle an advanced map that combines several mechanics.</p>
+      <div className="project-actions">
+        <a className="toy-btn small" href="/atelier/new"
+          onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={16} /> Build an island</a>
+      </div>
+      {Object.values(arenaThemes).map((theme) => (
+        <section className="arena-world" key={theme.id} aria-labelledby={`arena-${theme.id}`}>
+          <div className="arena-world-heading" style={{ background: theme.accent }}>
+            <h2 id={`arena-${theme.id}`}>{theme.name}</h2>
+            <p>{theme.tagline}</p>
+          </div>
+          <ul className="project-grid arena-grid">
+            {arenaChallenges.filter(({ world }) => world === theme.id).map((challenge) => {
+              const href = `/arena/${challenge.id}`
+              const best = Number(localStorage.getItem(arenaBestKey(challenge.id)))
+              const details = [challenge.map.size && `${challenge.map.size}×${challenge.map.size} board`,
+                challenge.variants && `${challenge.variants.length + 1} maps`, challenge.limit && `${challenge.limit} blocks max`,
+                best > 0 && `Best: ${best} blocks`].filter(Boolean).join(' · ')
+              return (
+                <li className="project-card arena-card" key={challenge.id}>
+                  <div className="project-preview arena-preview" style={{ background: theme.sky, color: theme.accent }}><ArenaMap map={challenge.map} /></div>
+                  <div className="project-card-body">
+                    <p className="card-eyebrow">{challenge.advanced ? 'Advanced · ' : ''}{challenge.concept}</p>
+                    <h3>{challenge.title}</h3>
+                    <p>{challenge.intro[0]}</p>
+                    {details && <p className="arena-limit">{details}</p>}
+                    <a className="toy-btn small" href={href} onClick={(event) => { event.preventDefault(); navigate(href) }}
+                      style={{ background: theme.accent }} aria-label={`Play ${challenge.title}`}>Play challenge <ArrowRight size={14} /></a>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}
+
+export function SharedProjectPage({ id, jam = false }: { id: string; jam?: boolean }) {
+  const [project, setProject] = useState<SharedProject | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const request = new AbortController()
+    const loadProject = jam ? getJamProject : getSharedProject
+    loadProject(id, request.signal).then(setProject).catch((reason: unknown) => {
+      if (!request.signal.aborted) setError(reason instanceof TypeError ? 'The project could not load. Check your connection.' : (reason as Error).message)
+    })
+    return () => request.abort()
+  }, [id, jam])
+  if (project?.version === 2) return <SharedIsland project={project} jam={jam} />
+  if (project?.version === 1) return <Playground activity="shared" project={project} />
+  return <ProjectPage title={jam ? 'Island Jam' : 'Shared project'}>
+    <p role={error ? 'alert' : 'status'}>{error || 'Opening project…'}</p>
+    {jam && error && <a className="toy-btn small" href="/arena/jam">Back to Island Jam</a>}
+  </ProjectPage>
+}
+
+function SharedIsland({ project, jam }: { project: IslandSharedProject; jam: boolean }) {
+  const [reset, setReset] = useState(0)
+  const [error, setError] = useState('')
+  const map = useMemo(() => playableIsland(project.title, project.map), [project])
+  const remix = () => {
+    try { navigate('/atelier/' + createIslandDraft(project.title.slice(0, 51) + ' (remix)', project.map).id) }
+    catch { setError('This browser could not save the remix.') }
+  }
+  return <IslandPlay key={reset} map={map} project={{ look: characterLooks[project.map.player].look, controls: <>
+    <a className={`toy-btn small${jam ? '' : ' icon'}`} href={jam ? '/arena/jam' : '/showcase'} aria-label={jam ? 'Back to Island Jam' : 'Showcase Park'}
+      onClick={(event) => { event.preventDefault(); navigate(jam ? '/arena/jam' : '/showcase') }}><ArrowLeft size={16} />{jam && 'Island Jam'}</a>
+    <button className="toy-btn small" type="button" onClick={remix}><Plus size={16} /> Remix island</button>
+    <button className="toy-btn small icon" type="button" aria-label="Restart" onClick={() => setReset((count) => count + 1)}><RotateCcw size={16} /></button>
+    {error && <p className="expedition-status" role="alert">{error}</p>}
+  </> }} />
+}

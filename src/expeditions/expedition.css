@@ -1,0 +1,113 @@
+.expedition-chart {
+  position: absolute; inset: 0; overflow: auto; background: #f4eddd;
+}
+.expedition-chart-nav {
+  display: flex; justify-content: space-between; align-items: center; padding: 16px max(16px, calc((100% - 1040px) / 2));
+  border-bottom: 2px solid #1b211d23; background: var(--cream);
+}
+.expedition-chart-content { max-width: 1072px; margin: auto; padding: clamp(32px, 7vw, 78px) 16px 48px; }
+.expedition-chart-content > h1 { font: 900 clamp(42px, 9vw, 84px)/.95 var(--toy); letter-spacing: -.065em; margin-bottom: 16px; }
+.expedition-chart-content > p { font-size: clamp(16px, 2.3vw, 20px); }
+.expedition-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 32px; }
+.expedition-card {
+  background: var(--cream); border: 2.5px solid var(--ink); border-radius: 23px; overflow: hidden;
+  box-shadow: 0 5px 0 var(--ink); display: grid; grid-template-rows: auto 1fr;
+}
+.expedition-cover {
+  min-height: 194px; display: grid; place-items: center; position: relative; overflow: hidden;
+  border-bottom: 2.5px solid var(--ink);
+  background:
+    radial-gradient(ellipse at 16% 98%, #558b73 0 21%, transparent 22%),
+    radial-gradient(ellipse at 85% 105%, #608d84 0 28%, transparent 29%),
+    radial-gradient(ellipse at 42% 115%, #42687c 0 41%, transparent 42%),
+    linear-gradient(170deg, #162449, #495e83 83%);
+}
+.expedition-card[data-world="cloudgarden"] .expedition-cover {
+  background:
+    radial-gradient(ellipse at 10% 110%, #94b693 0 24%, transparent 25%),
+    radial-gradient(ellipse at 85% 107%, #a4c599 0 29%, transparent 30%),
+    radial-gradient(ellipse at 52% 111%, #ede2f3 0 39%, transparent 40%),
+    linear-gradient(155deg, #9dabe3, #efd0df 86%);
+}
+.expedition-cover > div {
+  width: 84px; height: 84px; display: grid; place-items: center; transform: rotate(-8deg);
+  border-radius: 28px; border: 2.5px solid var(--ink); background: var(--quest-accent); box-shadow: 0 5px 0 var(--ink);
+}
+.expedition-card-body { display: grid; gap: 12px; align-content: start; padding: 20px; }
+.expedition-card-body h2 { font: 900 clamp(26px, 4vw, 37px)/1 var(--toy); letter-spacing: -.04em; }
+.expedition-card-body p { line-height: 1.5; }
+.expedition-card-body .toy-btn { justify-self: start; margin-top: 6px; white-space: normal; text-align: center; }
+.expedition-primary { background: var(--quest-accent); }
+.expedition-finished { display: flex; align-items: center; gap: 6px; color: #35654d; font-weight: 800; }
+
+.expedition-play { background: var(--quest-sky); }
+.expedition-stage, .expedition-pins { position: absolute; inset: 0; }
+.expedition-stage canvas { touch-action: none; }
+.expedition-webgl { margin: 150px auto 0; padding: 16px; width: min(390px, calc(100% - 24px)); background: var(--cream); border-radius: 12px; }
+.expedition-hud {
+  position: absolute; z-index: 4; left: 16px; right: 16px; top: max(14px, env(safe-area-inset-top));
+  display: grid; grid-template-columns: 1fr minmax(240px, 480px) 1fr; align-items: start; gap: 12px; pointer-events: none;
+}
+.expedition-hud > * { pointer-events: auto; }
+.expedition-hud > a { justify-self: start; }
+.expedition-journal { justify-self: end; }
+.expedition-goal {
+  padding: 11px 15px 13px; border: 2px solid var(--ink); border-radius: 17px; background: var(--cream);
+  box-shadow: 0 4px 0 var(--ink);
+}
+.expedition-goal h1 { font: 900 clamp(21px, 3vw, 30px)/1 var(--toy); letter-spacing: -.04em; }
+.expedition-goal p { margin-top: 5px; font-size: 13px; line-height: 1.3; }
+.expedition-steps { display: flex; gap: 4px; margin-top: 8px; }
+.expedition-steps span { flex: 1; height: 7px; border: 1.5px solid var(--ink); border-radius: 6px; background: #e2dccf; }
+.expedition-steps [data-done="true"] { background: var(--quest-accent); }
+.expedition-pins { pointer-events: none; z-index: 2; }
+.expedition-pin {
+  position: absolute; top: 0; left: 0; visibility: hidden; display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 9px; border: 2px solid var(--ink); border-radius: 10px; background: var(--cream); box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink); font: 800 13px/1.1 var(--toy); cursor: pointer; pointer-events: auto; white-space: nowrap;
+}
+.expedition-pin:hover, .expedition-pin:focus-visible { background: var(--quest-accent); }
+.expedition-foot {
+  position: absolute; z-index: 3; left: 12px; right: 12px; bottom: max(16px, env(safe-area-inset-bottom));
+  display: grid; justify-items: center; gap: 8px; pointer-events: none;
+}
+.expedition-foot > button { pointer-events: auto; max-width: 100%; }
+.expedition-controls, .expedition-status {
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 9px;
+  background: #202a35ed; color: #fffaf0; font-size: 12px;
+}
+.expedition-status { background: var(--cream); color: var(--ink); }
+.expedition-dialog {
+  position: fixed; inset: auto 16px 20px auto; margin: 0; width: min(420px, calc(100% - 32px));
+  max-height: min(65dvh, 590px); overflow: auto; padding: 17px;
+  background: var(--cream); color: var(--ink); border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: 0 5px 0 var(--ink);
+}
+.expedition-dialog::backdrop { background: #14203349; }
+.expedition-dialog header { display: flex; align-items: start; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.expedition-dialog h2 { font: 900 27px/1.1 var(--toy); letter-spacing: -.035em; }
+.expedition-dialog h3 { margin-bottom: 7px; font: 900 18px/1.2 var(--toy); }
+.expedition-dialog p, .expedition-dialog li, .expedition-dialog dd { line-height: 1.48; font-size: 14px; }
+.expedition-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.expedition-ending { display: grid; justify-items: start; gap: 9px; margin-top: 12px; }
+.expedition-ending strong { font: 900 17px/1.2 var(--toy); }
+.expedition-feedback {
+  margin-top: 10px; padding: 8px 10px; border-radius: 9px; background: color-mix(in srgb, var(--quest-accent) 45%, var(--cream));
+}
+.expedition-checklist { display: grid; gap: 8px; margin: 13px 0 17px; padding: 0; list-style: none; }
+.expedition-checklist li, .expedition-secret { display: flex; align-items: start; gap: 8px; }
+.expedition-checklist svg, .expedition-secret svg { flex-shrink: 0; margin-top: 2px; }
+.expedition-checklist [data-done="true"] { color: #35654d; }
+.expedition-notes { display: grid; gap: 9px; margin: 0; }
+.expedition-notes dt { font-weight: 900; }
+.expedition-notes dd { margin: 2px 0 0; }
+.expedition-secret { margin-top: 12px; margin-bottom: 8px; }
+
+@media (max-width: 640px) {
+  .expedition-chart-grid { grid-template-columns: 1fr; }
+  .expedition-cover { min-height: 140px; }
+  .expedition-hud { grid-template-columns: 1fr 1fr; gap: 8px; left: 10px; right: 10px; }
+  .expedition-goal { grid-row: 2; grid-column: 1 / -1; padding: 8px 11px 10px; }
+  .expedition-journal { grid-row: 1; grid-column: 2; }
+  .expedition-pin { padding: 5px 7px; font-size: 12px; }
+  .expedition-dialog { right: 10px; bottom: 14px; width: calc(100% - 20px); }
+}

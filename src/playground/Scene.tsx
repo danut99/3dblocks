@@ -8,12 +8,15 @@ import Avatar from '../world/Avatar'
 import type { Look, Motion } from '../world/Avatar'
 import { GRID, key, laserOn } from './levels'
 import type { Cell, Heading, Pose, WorldId } from './levels'
+import { isArenaWorld } from './themes'
 import type { Theme } from './themes'
 
 export const TILE = 2
-const HALF = (GRID - 1) / 2
 const R = 12.2
-export const tileToWorld = (x: number, y: number) => ({ x: (x - HALF) * TILE, z: (y - HALF) * TILE })
+export const tileToWorld = (x: number, y: number, size = GRID) => {
+  const half = (size - 1) / 2
+  return { x: (x - half) * TILE, z: (y - half) * TILE }
+}
 const headingAngle = (heading: Heading) => [Math.PI, Math.PI / 2, 0, -Math.PI / 2][heading]
 const ink = '#1b211d'
 
@@ -238,7 +241,48 @@ function Island({ theme }: { theme: Theme }) {
         </>
       )}
       <mesh position-y={-0.02} receiveShadow><boxGeometry args={[GRID * TILE + 0.5, 0.1, GRID * TILE + 0.5]} /><meshStandardMaterial color={theme.plate} /></mesh>
-      <Decor world={theme.id} />
+      {!isArenaWorld(theme.id) && <Decor world={theme.id} />}
+    </group>
+  )
+}
+
+function ArenaScenery({ theme }: { theme: Theme }) {
+  if (theme.id === 'sky-foundry') return (
+    <group>
+      {[-9, 9].map((x) => (
+        <group key={x} position={[x, -2.6, -2.5]}>
+          <mesh rotation-z={Math.PI / 2}><cylinderGeometry args={[1.8, 1.8, 4.5, 12]} /><meshStandardMaterial color="#462f3a" metalness={0.45} roughness={0.55} /></mesh>
+          <mesh rotation-y={Math.PI / 2}><torusGeometry args={[1.82, 0.12, 8, 28]} /><meshStandardMaterial color="#ffad6b" emissive="#ef904e" emissiveIntensity={0.4} /></mesh>
+          <Box at={[0, -0.5, 2.1]} size={[1.1, 0.3, 5.3]} color="#693e43" rotation={[0.24, 0, 0]} />
+          <Box at={[0, 0.2, 1.8]} size={[0.15, 0.14, 3.2]} color="#ffc77b" emissive={0.8} />
+        </group>
+      ))}
+      <mesh position={[-22, 8, -38]}><sphereGeometry args={[4.5, 24, 16]} /><meshBasicMaterial color="#fff0b0" fog={false} /></mesh>
+    </group>
+  )
+  if (theme.id === 'mirror-observatory') return (
+    <group>
+      <Starfield />
+      <group position={[0, -3, -9]} rotation={[-0.65, 0.15, 0.2]}>
+        {[4.8, 5.8, 6.9].map((radius, index) => (
+          <mesh key={radius} rotation-y={index * 0.43}>
+            <torusGeometry args={[radius, 0.095, 8, 64]} />
+            <meshStandardMaterial color={index === 1 ? '#77dacf' : '#a990f4'} emissive={index === 1 ? '#77dacf' : '#a990f4'} emissiveIntensity={0.55} />
+          </mesh>
+        ))}
+        <mesh><sphereGeometry args={[1.25, 16, 12]} /><meshBasicMaterial color="#cac9ff" /></mesh>
+      </group>
+    </group>
+  )
+  return (
+    <group>
+      {ring(12, 10.1, 42).map((p, index) => (
+        <group key={index} position={[p.x, -3.2, p.z]} rotation-y={p.a}>
+          <mesh position-y={-0.8}><dodecahedronGeometry args={[1.8 * p.s, 0]} /><meshStandardMaterial color={theme.cliff[index % 2]} flatShading /></mesh>
+          <mesh position-y={0.65} rotation-z={0.22}><octahedronGeometry args={[0.8 * p.s, 0]} /><meshStandardMaterial color="#396e73" emissive="#4da891" emissiveIntensity={0.28} flatShading /></mesh>
+        </group>
+      ))}
+      <Particles count={42} color="#87e9bc" size={0.09} spread={24} height={9} fall={0.12} glow seed={42} />
     </group>
   )
 }
@@ -317,20 +361,22 @@ function Starfield() {
 /* ---------- Tiles ---------- */
 
 const tileColor = new Color()
-function Tiles({ cells, theme }: { cells: Record<string, Cell>; theme: Theme }) {
+function Tiles({ cells, theme, size }: { cells: Record<string, Cell>; theme: Theme; size: number }) {
   const ref = useRef<InstancedMesh>(null)
   useLayoutEffect(() => {
     const mesh = ref.current
     if (!mesh) return
     const dummy = new Object3D()
-    for (let y = 0; y < GRID; y++) {
-      for (let x = 0; x < GRID; x++) {
-        const i = y * GRID + x
-        const p = tileToWorld(x, y)
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = y * size + x
+        const p = tileToWorld(x, y, size)
         const cell = cells[key(x, y)]
         const low = cell === 'water'
-        dummy.position.set(p.x, low ? 0.01 : 0.05, p.z)
-        dummy.scale.set(1, low ? 0.4 : 1, 1)
+        const platform = isArenaWorld(theme.id)
+        dummy.position.set(p.x, platform ? -0.10 : low ? 0.01 : 0.05, p.z)
+        if (cell === 'gap' || cell === 'bridge') dummy.scale.setScalar(0)
+        else dummy.scale.set(1, low ? 0.4 : platform ? 2 : 1, 1)
         dummy.updateMatrix()
         mesh.setMatrixAt(i, dummy.matrix)
         const base = theme.tiles[(x + y) % 2]
@@ -339,9 +385,9 @@ function Tiles({ cells, theme }: { cells: Record<string, Cell>; theme: Theme }) 
     }
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  }, [cells, theme])
+  }, [cells, theme, size])
   return (
-    <instancedMesh key={theme.id} ref={ref} args={[undefined, undefined, GRID * GRID]} receiveShadow>
+    <instancedMesh key={`${theme.id}-${size}`} ref={ref} args={[undefined, undefined, size * size]} receiveShadow>
       <boxGeometry args={[TILE - 0.08, 0.3, TILE - 0.08]} />
       <meshStandardMaterial roughness={theme.id === 'lab' || theme.id === 'space' ? 0.45 : 0.9} metalness={theme.id === 'space' ? 0.3 : 0} />
     </instancedMesh>
@@ -360,14 +406,14 @@ function Bob({ seed, children, spin = 0.8, height = 0.25 }: { seed: number; chil
   return <group ref={ref}>{children}</group>
 }
 
-function Flag({ glow, world }: { glow: boolean; world: WorldId }) {
+function Flag({ glow, world }: { glow: boolean; world: Theme['id'] }) {
   const cloth = useRef<Mesh>(null)
   const light = useRef<Mesh>(null)
   useFrame(({ clock }) => {
     if (cloth.current) cloth.current.rotation.y = Math.sin(clock.elapsedTime * 3) * 0.3
     if (light.current) light.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 4) * 0.2)
   })
-  if (world === 'space') return (
+  if (world === 'space' || isArenaWorld(world)) return (
     <group>
       <mesh position-y={0.15}><cylinderGeometry args={[0.8, 0.85, 0.12, 24]} /><meshStandardMaterial color={glow ? '#c5ef5a' : '#cfd6f5'} emissive={glow ? '#8fd14f' : '#7fb6ff'} emissiveIntensity={0.5} /></mesh>
       <mesh position-y={1.1}><cylinderGeometry args={[0.08, 0.12, 1.8, 8]} /><meshStandardMaterial color="#e6e9f5" /></mesh>
@@ -402,9 +448,70 @@ function Laser({ on }: { on: boolean }) {
   )
 }
 
-function Item({ cell, x, y, world, tick, flagGlow }: { cell: Cell; x: number; y: number; world: WorldId; tick: number; flagGlow: boolean }) {
+function Item({ cell, x, y, world, tick, flagGlow }: { cell: Cell; x: number; y: number; world: Theme['id']; tick: number; flagGlow: boolean }) {
   const seed = x * 7 + y
   switch (cell) {
+    case 'bridge': return (
+      <group>
+        <Box at={[0, -0.11, 0]} size={[1.96, 0.23, 1.96]} color="#643a3f" />
+        {[-0.62, -0.21, 0.21, 0.62].map((z) => <Box key={z} at={[0, -0.015, z]} size={[1.89, 0.14, 0.32]} color="#f0aa68" />)}
+        {[-0.82, 0.82].map((x) => <Box key={x} at={[x, 0.055, 0]} size={[0.10, 0.08, 1.9]} color="#ffdb8d" emissive={0.5} />)}
+      </group>
+    )
+    case 'switchA': case 'switchB': case 'activeSwitchA': case 'activeSwitchB': {
+      const active = cell === 'activeSwitchA' || cell === 'activeSwitchB'
+      const amber = cell === 'switchA' || cell === 'activeSwitchA'
+      const color = amber ? '#ffba6f' : '#6ce0da'
+      const sides = amber ? 4 : 6
+      return (
+        <group>
+          <mesh position-y={0.04}><cylinderGeometry args={[0.64, 0.7, 0.09, sides]} /><meshStandardMaterial color="#353241" /></mesh>
+          <mesh position-y={active ? 0.08 : 0.16}><cylinderGeometry args={[0.48, 0.5, 0.12, sides]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={active ? 1 : 0.15} /></mesh>
+        </group>
+      )
+    }
+    case 'gateA': case 'gateB': case 'openGateA': case 'openGateB': {
+      const open = cell === 'openGateA' || cell === 'openGateB'
+      const color = cell === 'gateA' || cell === 'openGateA' ? '#ffba6f' : '#6ce0da'
+      return (
+        <group>
+          {[-0.78, 0.78].map((px) => <Box key={px} at={[px, 0.85, 0]} size={[0.15, 1.7, 0.28]} color={color} emissive={open ? 0.55 : 0.2} />)}
+          <Box at={[0, 0.08, 0]} size={[1.8, 0.16, 0.38]} color={color} emissive={open ? 0.5 : 0} />
+          {!open && <Box at={[0, 0.87, 0]} size={[1.42, 1.45, 0.24]} color="#4d465f" />}
+          {!open && <Box at={[0, 0.88, 0.13]} size={[0.68, 0.11, 0.035]} color={color} emissive={0.7} />}
+        </group>
+      )
+    }
+    case 'mirrorSlash': case 'mirrorBack': return (
+      <group rotation-y={cell === 'mirrorSlash' ? Math.PI / 4 : -Math.PI / 4}>
+        <Box at={[0, 0.13, 0]} size={[1.45, 0.26, 0.62]} color="#38485c" />
+        <Box at={[0, 0.9, 0]} size={[1.59, 1.35, 0.2]} color="#3a5469" />
+        <mesh position-y={0.9}><boxGeometry args={[1.4, 1.16, 0.23]} /><meshStandardMaterial color="#b4e1f4" metalness={0.32} roughness={0.2} emissive="#86d9ed" emissiveIntensity={0.38} /></mesh>
+      </group>
+    )
+    case 'portalA': case 'portalB': {
+      const violet = cell === 'portalA'
+      const color = violet ? '#c29aff' : '#59efd0'
+      return (
+        <group>
+          <mesh position-y={0.07}><cylinderGeometry args={[0.71, 0.79, 0.16, violet ? 24 : 6]} /><meshStandardMaterial color="#2a2549" /></mesh>
+          <mesh position-y={0.18} rotation-x={Math.PI / 2}><torusGeometry args={[0.55, 0.055, 8, violet ? 36 : 6]} /><meshBasicMaterial color={color} /></mesh>
+          <mesh position-y={1.04} rotation-y={Math.PI / 5}><torusGeometry args={[0.66, 0.055, 8, violet ? 36 : 6]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.2} /></mesh>
+        </group>
+      )
+    }
+    case 'crystal': case 'litCrystal': {
+      const lit = cell === 'litCrystal'
+      const color = lit ? '#9dfff0' : '#975eaa'
+      return (
+        <group>
+          <mesh position-y={0.09}><cylinderGeometry args={[0.64, 0.78, 0.16, 6]} /><meshStandardMaterial color="#314757" /></mesh>
+          <mesh position-y={0.98} scale={[0.62, 1.36, 0.62]} rotation-y={seed}><octahedronGeometry args={[0.74, 0]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={lit ? 1.4 : 0.14} flatShading /></mesh>
+          <mesh position-y={0.19} rotation-x={Math.PI / 2}><torusGeometry args={[0.54, 0.035, 8, 6]} /><meshBasicMaterial color={lit ? '#76ffd2' : '#6b607f'} /></mesh>
+          {lit && <pointLight position-y={0.85} color={color} intensity={3} distance={4.5} />}
+        </group>
+      )
+    }
     case 'rock': return <Rock scale={1.5} rotation={x + y} light={(x + y) % 2 === 0} />
     case 'tree':
       if (world === 'beach') return <Palm scale={0.75} rotation={seed} />
@@ -502,13 +609,13 @@ function Flower({ seed }: { seed: number }) {
   )
 }
 
-function Items({ cells, world, tick, flagGlow }: { cells: Record<string, Cell>; world: WorldId; tick: number; flagGlow: boolean }) {
+function Items({ cells, world, tick, flagGlow, size }: { cells: Record<string, Cell>; world: Theme['id']; tick: number; flagGlow: boolean; size: number }) {
   return (
     <>
       {Object.entries(cells).map(([k, cell]) => {
-        if (cell === 'water' || cell === 'ice') return null
+        if (cell === 'water' || cell === 'ice' || cell === 'gap') return null
         const [x, y] = k.split(',').map(Number)
-        const p = tileToWorld(x, y)
+        const p = tileToWorld(x, y, size)
         return (
           <group key={`${k}:${cell}`} position={[p.x, 0.2, p.z]}>
             <Item cell={cell} x={x} y={y} world={world} tick={tick} flagGlow={flagGlow} />
@@ -516,6 +623,22 @@ function Items({ cells, world, tick, flagGlow }: { cells: Record<string, Cell>; 
         )
       })}
     </>
+  )
+}
+
+type Tile = { x: number; y: number }
+
+function CrystalBeam({ from, to, size }: { from: Tile; to: Tile; size: number }) {
+  const start = tileToWorld(from.x, from.y, size)
+  const end = tileToWorld(to.x, to.y, size)
+  const length = Math.hypot(end.x - start.x, end.z - start.z)
+  if (!length) return null
+  const angle = -Math.atan2(end.z - start.z, end.x - start.x)
+  return (
+    <group position={[(start.x + end.x) / 2, 1.1, (start.z + end.z) / 2]} rotation-y={angle}>
+      <mesh><boxGeometry args={[length, 0.085, 0.085]} /><meshBasicMaterial color="#d7fff4" toneMapped={false} /></mesh>
+      <mesh><boxGeometry args={[length, 0.24, 0.24]} /><meshBasicMaterial color="#43ffd8" opacity={0.34} transparent depthWrite={false} /></mesh>
+    </group>
   )
 }
 
@@ -555,7 +678,7 @@ const cone = (() => {
   return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(vertices, 3)).setIndex(indexes)
 })()
 
-function Explorer({ actor, look, head, theme }: { actor: RefObject<Actor>; look: Look; head: RefObject<Vector3>; theme: Theme }) {
+function Explorer({ actor, look, head, theme, size }: { actor: RefObject<Actor>; look: Look; head: RefObject<Vector3>; theme: Theme; size: number }) {
   const root = useRef<Group>(null)
   const scanner = useRef<Mesh>(null)
   const motion = useRef<Motion>({ moving: false, wave: 0 })
@@ -565,7 +688,7 @@ function Explorer({ actor, look, head, theme }: { actor: RefObject<Actor>; look:
     const g = root.current
     if (!a || !g) return
     const now = clock.elapsedTime
-    const target = tileToWorld(a.x, a.y)
+    const target = tileToWorld(a.x, a.y, size)
     const angle = headingAngle(a.heading)
     const s = anim.current
     if (s.stamp !== a.stamp) {
@@ -614,16 +737,18 @@ function Explorer({ actor, look, head, theme }: { actor: RefObject<Actor>; look:
 
 /* ---------- Build cursor ---------- */
 
-function BuildCursor({ active, onCell, start }: { active: boolean; onCell: (x: number, y: number) => void; start: Pose }) {
+function BuildCursor({ active, onCell, start, size, markStart }: {
+  active: boolean; onCell: (x: number, y: number) => void; start: Pose; size: number; markStart: boolean
+}) {
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
-  const size = GRID * TILE
+  const width = size * TILE
   const cell = (point: Vector3) => {
-    const x = Math.floor(point.x / TILE + GRID / 2)
-    const y = Math.floor(point.z / TILE + GRID / 2)
-    return x >= 0 && y >= 0 && x < GRID && y < GRID ? { x, y } : null
+    const x = Math.floor(point.x / TILE + size / 2)
+    const y = Math.floor(point.z / TILE + size / 2)
+    return x >= 0 && y >= 0 && x < size && y < size ? { x, y } : null
   }
-  const at = hover ? tileToWorld(hover.x, hover.y) : null
-  const s = tileToWorld(start.x, start.y)
+  const at = hover ? tileToWorld(hover.x, hover.y, size) : null
+  const s = tileToWorld(start.x, start.y, size)
   if (!active) return null
   return (
     <>
@@ -631,7 +756,7 @@ function BuildCursor({ active, onCell, start }: { active: boolean; onCell: (x: n
         onPointerMove={(event) => { event.stopPropagation(); setHover(cell(event.point)) }}
         onPointerOut={() => setHover(null)}
         onClick={(event) => { event.stopPropagation(); const c = cell(event.point); if (c) onCell(c.x, c.y) }}>
-        <planeGeometry args={[size, size]} />
+        <planeGeometry args={[width, width]} />
       </mesh>
       {at && (
         <mesh rotation-x={-Math.PI / 2} position={[at.x, 0.23, at.z]}>
@@ -639,17 +764,19 @@ function BuildCursor({ active, onCell, start }: { active: boolean; onCell: (x: n
           <meshBasicMaterial color={ink} />
         </mesh>
       )}
-      <mesh rotation={[-Math.PI / 2, 0, -headingAngle(start.heading) + Math.PI]} position={[s.x, 0.22, s.z]}>
+      {markStart && <mesh rotation={[-Math.PI / 2, 0, -headingAngle(start.heading) + Math.PI]} position={[s.x, 0.22, s.z]}>
         <circleGeometry args={[0.85, 3]} />
         <meshBasicMaterial color="#f2b632" transparent opacity={0.6} />
-      </mesh>
+      </mesh>}
     </>
   )
 }
 
 /* ---------- Camera & overlays ---------- */
 
-function Rig({ orbit, drawerWidth }: { orbit: RefObject<Orbit>; drawerWidth: number }) {
+function Rig({ orbit, drawerWidth, detailsWidth, boardSize }: {
+  orbit: RefObject<Orbit>; drawerWidth: number; detailsWidth: number; boardSize: number
+}) {
   const { camera, gl, size } = useThree()
   const look = useRef(new Vector3())
   const key = useRef('')
@@ -687,14 +814,17 @@ function Rig({ orbit, drawerWidth }: { orbit: RefObject<Orbit>; drawerWidth: num
   useFrame((_, delta) => {
     const o = orbit.current ?? { yaw: 0, pitch: 0, zoom: 1 }
     const perspective = camera as PerspectiveCamera
-    const k = `${size.width}x${size.height}:${drawerWidth}`
+    const offset = (drawerWidth - detailsWidth) / 2
+    const k = `${size.width}x${size.height}:${offset}`
     if (k !== key.current) {
       key.current = k
-      if (drawerWidth > 0) perspective.setViewOffset(size.width, size.height, -drawerWidth / 2, 0, size.width, size.height)
+      if (offset) perspective.setViewOffset(size.width, size.height, -offset, 0, size.width, size.height)
       else perspective.clearViewOffset()
       perspective.updateProjectionMatrix()
     }
-    const distance = 28 * o.zoom
+    const available = size.width - drawerWidth - detailsWidth
+    const fit = detailsWidth ? MathUtils.clamp(size.width * 0.51 / available, 1, 1.45) : 1
+    const distance = 28 * o.zoom * boardSize / GRID * fit
     const elevation = 0.82 + o.pitch
     const desired = new Vector3(
       target.x + Math.sin(o.yaw) * Math.cos(elevation) * distance,
@@ -722,27 +852,30 @@ function BubbleTracker({ head, bubble }: { head: RefObject<Vector3>; bubble: Ref
   return null
 }
 
-export default function PlaygroundScene({ theme, cells, actor, look, orbit, drawerWidth, building, start, flagGlow, bursts, bubble, tick, onCell }: {
-  theme: Theme; cells: Record<string, Cell>; actor: RefObject<Actor>; look: Look; orbit: RefObject<Orbit>; drawerWidth: number
+export default function PlaygroundScene({ theme, cells, actor, look, orbit, drawerWidth, detailsWidth, building, start, flagGlow, bursts, beam, bubble, tick, onCell, size, inspect }: {
+  theme: Theme; cells: Record<string, Cell>; actor: RefObject<Actor>; look: Look; orbit: RefObject<Orbit>; drawerWidth: number; detailsWidth: number
   building: boolean; start: Pose; flagGlow: boolean; bursts: { id: number; x: number; y: number; color: string }[]
-  bubble: RefObject<HTMLElement | null>; tick: number; onCell: (x: number, y: number) => void
+  beam: Tile[] | null; bubble: RefObject<HTMLElement | null>; tick: number; onCell: (x: number, y: number) => void
+  size: number; inspect?: (x: number, y: number) => void
 }) {
   const head = useRef(new Vector3())
+  const shadow = Math.max(16, size * 2)
   return (
     <Canvas shadows={{ type: PCFShadowMap }} camera={{ fov: 38, position: [0, 30, 30], near: 0.5, far: 400 }} dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }}>
       <fog attach="fog" args={[theme.fog, 70, 160]} />
       <hemisphereLight args={theme.hemi} />
       <ambientLight intensity={theme.id === 'night' ? 0.15 : 0.35} />
       <directionalLight position={[-10, 22, 12]} intensity={theme.sun[1]} color={theme.sun[0]} castShadow shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-16} shadow-camera-right={16} shadow-camera-top={16} shadow-camera-bottom={-16} shadow-bias={-0.0005} shadow-normalBias={0.04} />
-      <Island key={theme.id} theme={theme} />
+        shadow-camera-left={-shadow} shadow-camera-right={shadow} shadow-camera-top={shadow} shadow-camera-bottom={-shadow} shadow-bias={-0.0005} shadow-normalBias={0.04} />
+      {isArenaWorld(theme.id) ? <group scale={size / GRID}><ArenaScenery key={theme.id} theme={theme} /></group> : <Island key={theme.id} theme={theme} />}
       {theme.clouds && <Clouds />}
-      <Tiles cells={cells} theme={theme} />
-      <Items cells={cells} world={theme.id} tick={tick} flagGlow={flagGlow} />
-      {bursts.map((b) => <Burst key={b.id} at={tileToWorld(b.x, b.y)} color={b.color} />)}
-      <Explorer actor={actor} look={look} head={head} theme={theme} />
-      <BuildCursor active={building} onCell={onCell} start={start} />
-      <Rig orbit={orbit} drawerWidth={drawerWidth} />
+      <Tiles cells={cells} theme={theme} size={size} />
+      <Items cells={cells} world={theme.id} tick={tick} flagGlow={flagGlow} size={size} />
+      {beam?.slice(1).map((to, index) => <CrystalBeam key={index} from={beam[index]} to={to} size={size} />)}
+      {bursts.map((b) => <Burst key={b.id} at={tileToWorld(b.x, b.y, size)} color={b.color} />)}
+      <Explorer actor={actor} look={look} head={head} theme={theme} size={size} />
+      <BuildCursor active={building || !!inspect} onCell={inspect ?? onCell} start={start} size={size} markStart={building} />
+      <Rig orbit={orbit} drawerWidth={drawerWidth} detailsWidth={detailsWidth} boardSize={size} />
       <BubbleTracker head={head} bubble={bubble} />
     </Canvas>
   )

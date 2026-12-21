@@ -3,12 +3,13 @@ import type { ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
 import type { ThreeElements } from '@react-three/fiber'
 import { DoubleSide, Object3D } from 'three'
-import type { CanvasTexture, Group, InstancedMesh, Mesh, MeshStandardMaterial } from 'three'
+import type { CanvasTexture, Group, InstancedMesh, Mesh } from 'three'
 import type { PlaceOptions } from '../landing/blocks'
 import { paints } from '../landing/blocks'
 import { ObjectModel, Tree } from '../models'
 import { cream, fonts, ink, pill, useCanvasTexture } from './labels'
 import type { Place } from './places'
+import { placeById } from './places'
 
 const wood = '#8a5a3a'
 const rainbow = ['#f0703f', '#f2b632', '#8fd14f', '#4f8ff0', '#a58bff', '#ff6fa5']
@@ -84,13 +85,14 @@ function Flag({ at, color, height = 1.6 }: { at: [number, number, number]; color
 }
 
 /** Dust puff the moment a building appears. */
-function Puff({ color }: { color: string }) {
+function Puff({ color, onComplete }: { color: string; onComplete?: () => void }) {
   const group = useRef<Group>(null)
   const time = useRef(0)
   const bits = useMemo(() => Array.from({ length: 14 }, (_, i) => ({ angle: (i / 14) * Math.PI * 2, speed: 2 + (i % 3) })), [])
   useFrame((_, dt) => {
-    if (!group.current) return
-    time.current += dt
+    if (!group.current || time.current >= 1) return
+    // Share Grow's frame cap so the dust clears after the building and its grounds finish growing.
+    time.current = Math.min(1, time.current + Math.min(dt, 0.05))
     const t = time.current
     group.current.visible = t < 1
     group.current.children.forEach((child, i) => {
@@ -98,6 +100,7 @@ function Puff({ color }: { color: string }) {
       child.position.set(Math.cos(bit.angle) * t * bit.speed, 0.3 + t * 1.2 - t * t, Math.sin(bit.angle) * t * bit.speed)
       child.scale.setScalar(Math.max(0.001, 0.35 * (1 - t)))
     })
+    if (t === 1) onComplete?.()
   })
   return (
     <group ref={group}>
@@ -180,17 +183,13 @@ function Workshop({ options }: { options: PlaceOptions }) {
   )
 }
 
-/* ---------- Robot Lab ---------- */
+/* ---------- Atelier ---------- */
 
-function Lab({ options }: { options: PlaceOptions }) {
-  const dish = useRef<Group>(null)
-  const beacon = useRef<MeshStandardMaterial>(null)
-  const bots = useRef<Group>(null)
+function Atelier({ options }: { options: PlaceOptions }) {
   const count = Math.max(1, Math.min(3, options.count || 2))
+  const bots = useRef<Group>(null)
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
-    if (dish.current) dish.current.rotation.y = t * 0.6
-    if (beacon.current) beacon.current.emissiveIntensity = (t % 1.2) < 0.6 ? 1.4 : 0.1
     bots.current?.children.forEach((bot, i) => {
       const a = t * 0.7 + (i * Math.PI * 2) / count
       bot.position.set(Math.sin(a) * 1.6, Math.abs(Math.sin(t * 7 + i)) * 0.05, 2.9 + Math.cos(a) * 0.7)
@@ -203,14 +202,7 @@ function Lab({ options }: { options: PlaceOptions }) {
       <mesh position-y={1.35}><cylinderGeometry args={[2.13, 2.13, 0.22, 24]} /><meshStandardMaterial color="#2fb6a3" /></mesh>
       <mesh position-y={1.6}><sphereGeometry args={[2, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color="#7fe3d4" transparent opacity={0.55} roughness={0.1} /></mesh>
       <Box at={[0, 0.7, 2.12]} size={[1, 1.4, 0.12]} color={ink} />
-      <group position={[0.8, 3.3, 0]}>
-        <mesh position-y={0.3}><cylinderGeometry args={[0.04, 0.04, 0.9, 6]} /><meshStandardMaterial color={ink} /></mesh>
-        <mesh position-y={0.8}><sphereGeometry args={[0.14, 12, 10]} /><meshStandardMaterial ref={beacon} color="#ff6f61" emissive="#ff3b2f" /></mesh>
-      </group>
-      <group ref={dish} position={[-1, 3.2, 0]}>
-        <mesh rotation-x={-0.9}><coneGeometry args={[0.55, 0.3, 16, 1, true]} /><meshStandardMaterial color="#f4efe0" side={DoubleSide} /></mesh>
-      </group>
-      <SignText text="ROBOT LAB" at={[0, 1.95, 1.95]} width={2.2} color="#2fb6a3" textColor="#fff" rotation={[-0.2, 0, 0]} />
+      <SignText text="ATELIER" at={[0, 2, 1.95]} width={2.25} color="#2fb6a3" textColor="#fff" rotation={[-0.2, 0, 0]} />
       <group ref={bots}>
         {Array.from({ length: count }, (_, i) => <group key={i} scale={0.42}><ObjectModel kind="robot" /></group>)}
       </group>
@@ -266,22 +258,20 @@ function Arena({ options }: { options: PlaceOptions }) {
   )
 }
 
-/* ---------- School House ---------- */
+/* ---------- Clubhause ---------- */
 
-function School({ options }: { options: PlaceOptions }) {
+function Clubhause({ options }: { options: PlaceOptions }) {
   const bell = useRef<Group>(null)
-  const chalk = useCanvasTexture(800, 520, 'chalk', (ctx, w, h) => {
+  const chalk = useCanvasTexture(800, 520, 'clubhause-chalk', (ctx, w, h) => {
     ctx.fillStyle = '#2f4a3a'; ctx.fillRect(0, 0, w, h)
     ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 24; ctx.strokeRect(0, 0, w, h)
-    ctx.fillStyle = '#fbf6e9'
-    ctx.font = `700 64px ${fonts.mono}`
-    ctx.fillText('if  ready', 60, 150)
-    ctx.fillText('  → learn()', 60, 260)
     ctx.fillStyle = '#c5ef5a'
-    ctx.fillText('repeat ×3', 60, 380)
-    ctx.fillStyle = '#f2b632'
-    ctx.font = `900 70px ${fonts.display}`
-    ctx.fillText('A+', 620, 450)
+    ctx.font = `900 72px ${fonts.display}`
+    ctx.fillText('Group challenge', 60, 145, w - 120)
+    ctx.fillStyle = '#fbf6e9'
+    ctx.font = `700 60px ${fonts.mono}`
+    ctx.fillText('Build a map with', 60, 285, w - 120)
+    ctx.fillText('a hidden bridge.', 60, 375, w - 120)
   })
   useFrame(({ clock }) => { if (bell.current) bell.current.rotation.z = options.flag ? Math.sin(clock.elapsedTime * 4) * 0.5 : 0 })
   return (
@@ -293,6 +283,7 @@ function School({ options }: { options: PlaceOptions }) {
       </mesh>
       <Box at={[0, 0.8, 1.41]} size={[0.9, 1.6, 0.05]} color={cream} />
       {[-1.3, 1.3].map((x) => <Box key={x} at={[x, 1.3, 1.41]} size={[0.8, 0.8, 0.05]} color="#9fd8ff" emissive={0.25} />)}
+      <SignText text={placeById.school.title.toUpperCase()} at={[0, 2, 1.48]} width={2.1} />
       <group position={[0, 3.6, 0.6]}>
         <Box at={[0, 0, 0]} size={[0.8, 0.8, 0.8]} color={cream} />
         <mesh position-y={0.75} castShadow><coneGeometry args={[0.7, 0.7, 4]} /><meshStandardMaterial color="#3b3f4a" flatShading /></mesh>
@@ -308,7 +299,7 @@ function School({ options }: { options: PlaceOptions }) {
   )
 }
 
-/* ---------- Parents' Café ---------- */
+/* ---------- Village Café ---------- */
 
 function Cafe({ options }: { options: PlaceOptions }) {
   const stripe = paints[options.color] ?? paints.coral
@@ -320,7 +311,7 @@ function Cafe({ options }: { options: PlaceOptions }) {
         <Box key={i} at={[-1.53 + i * 0.51, 1.85, 1.55]} size={[0.51, 0.08, 0.9]} rotation={[0.45, 0, 0]} color={i % 2 ? '#fffaf0' : stripe} />
       ))}
       <Box at={[0, 0.8, 1.21]} size={[2.4, 1.1, 0.05]} color="#9fd8ff" emissive={0.3} />
-      <SignText text="CAFÉ" at={[0, 2.5, 1]} width={1.6} color={stripe} />
+      <SignText text={placeById.cafe.title.toUpperCase()} at={[0, 2.44, 1]} width={2.45} color={stripe} />
       {[[-2, 2.6], [0, 3.2], [2, 2.6]].map(([x, z], i) => (
         <group key={i} position={[x, 0, z]}>
           <mesh position-y={0.4}><cylinderGeometry args={[0.04, 0.04, 0.8, 6]} /><meshStandardMaterial color={ink} /></mesh>
@@ -588,7 +579,7 @@ function WorkshopCompound({ options }: { options: PlaceOptions }) {
   )
 }
 
-function LabCompound() {
+function AtelierCompound() {
   return (
     <group>
       {[-1, 0, 1].map((i) => (
@@ -609,7 +600,7 @@ function LabCompound() {
   )
 }
 
-function ArenaCompound({ options }: { options: PlaceOptions }) {
+function ArenaCompound({ options, onIslandJam }: { options: PlaceOptions; onIslandJam?: () => void }) {
   const flag = paints[options.color] ?? paints.sun
   return (
     <group>
@@ -620,11 +611,15 @@ function ArenaCompound({ options }: { options: PlaceOptions }) {
       <group position={[0, 0, -5.4]}>
         {[0, 1, 2].map((i) => <Box key={i} at={[0, 0.25 + i * 0.4, -i * 0.5]} size={[5, 0.4, 0.6]} color={i % 2 ? flag : cream} />)}
       </group>
+      <group position={[2.8, 0, 3.6]} rotation-y={-0.18} onClick={onIslandJam && ((event) => { event.stopPropagation(); onIslandJam() })}>
+        {[-0.74, 0.74].map((x) => <Box key={x} at={[x, 0.65, 0]} size={[0.1, 1.3, 0.14]} color={wood} />)}
+        <SignText text="ISLAND JAM" at={[0, 1.34, 0.07]} width={2.2} color="#c5ef5a" />
+      </group>
     </group>
   )
 }
 
-function SchoolCompound() {
+function ClubhauseCompound() {
   const swings = useRef<Group>(null)
   useFrame(({ clock }) => {
     swings.current?.children.forEach((seat, i) => { seat.rotation.x = Math.sin(clock.elapsedTime * 2 + i * 1.3) * 0.5 })
@@ -717,15 +712,15 @@ function PortalCompound({ options }: { options: PlaceOptions }) {
   )
 }
 
-const compounds: Partial<Record<Place['id'], (props: { options: PlaceOptions }) => ReactNode>> = {
-  gate: () => <GateCompound />, workshop: WorkshopCompound, lab: () => <LabCompound />, arena: ArenaCompound,
-  school: () => <SchoolCompound />, cafe: CafeCompound, park: () => <ParkCompound />, portal: PortalCompound,
+const compounds: Partial<Record<Place['id'], (props: { options: PlaceOptions; onIslandJam?: () => void }) => ReactNode>> = {
+  gate: () => <GateCompound />, workshop: WorkshopCompound, lab: () => <AtelierCompound />, arena: ArenaCompound,
+  school: () => <ClubhauseCompound />, cafe: CafeCompound, park: () => <ParkCompound />, portal: PortalCompound,
 }
 
-const buildings = { gate: Gate, workshop: Workshop, lab: Lab, arena: Arena, school: School, cafe: Cafe, park: Park, portal: Portal }
+const buildings = { gate: Gate, workshop: Workshop, lab: Atelier, arena: Arena, school: Clubhause, cafe: Cafe, park: Park, portal: Portal }
 
-export function PlaceSite({ place, options, blockId, highlighted }: {
-  place: Place; options?: PlaceOptions; blockId?: string; highlighted: boolean
+export function PlaceSite({ place, options, blockId, highlighted, onBuildComplete, onIslandJam }: {
+  place: Place; options?: PlaceOptions; blockId?: string; highlighted: boolean; onBuildComplete?: () => void; onIslandJam?: () => void
 }) {
   const Building = buildings[place.id]
   const Compound = compounds[place.id]
@@ -736,8 +731,8 @@ export function PlaceSite({ place, options, blockId, highlighted }: {
       {options ? (
         <group key={blockId}>
           <Grow><Building options={options} /></Grow>
-          {Compound && <Grow delay={0.25}><Compound options={options} /></Grow>}
-          <Puff color={place.color} />
+          {Compound && <Grow delay={0.25}><Compound options={options} onIslandJam={onIslandJam} /></Grow>}
+          <Puff color={place.color} onComplete={onBuildComplete} />
         </group>
       ) : <ConstructionSite place={place} />}
     </>

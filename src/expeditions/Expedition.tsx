@@ -1,0 +1,280 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, BookOpen, Check, Compass, Flame, Footprints, Lock, MapPin, Sparkles, Sprout, Wind, X } from 'lucide-react'
+import { navigate } from '../router'
+import { defaultLook } from '../world/Avatar'
+import type { Look } from '../world/Avatar'
+import { sfx } from '../world/sfx'
+import type { Point } from '../world/terrain'
+import ExpeditionScene, { walkKeys } from './ExpeditionScene'
+import type { Walker } from './ExpeditionScene'
+import { complete, distance, expeditionIds, expeditionPath, expeditions, interactive, loadDiscoveries, makeGround, reach, walkRoute } from './maps'
+import type { Expedition as ExpeditionMap, ExpeditionId, Site } from './maps'
+import './expedition.css'
+
+function Link({ href, children, className = 'toy-btn small' }: { href: string; children: ReactNode; className?: string }) {
+  const follow = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    navigate(href)
+  }
+  return <a className={className} href={href} onClick={follow}>{children}</a>
+}
+
+function mapStyle(map: ExpeditionMap): CSSProperties {
+  return { '--quest-accent': map.accent, '--quest-sky': map.palette.sky } as CSSProperties
+}
+
+export function ExpeditionChart() {
+  useEffect(() => { document.title = 'Sprout — Expeditions' }, [])
+  return (
+    <div className="lp-app">
+      <main className="expedition-chart">
+        <nav className="expedition-chart-nav"><Link href="/"><ArrowLeft size={16} /> Sprout Island</Link><Sprout size={24} /></nav>
+        <div className="expedition-chart-content">
+          <h1>Island templates</h1>
+          <p>Try a story, then make an editable copy in the Atelier.</p>
+          <div className="expedition-chart-grid">
+            {expeditionIds.map((id) => {
+              const map = expeditions[id]
+              const found = loadDiscoveries(map)
+              const finished = map.goals.every((goal) => complete(goal.sites, found))
+              const Icon = id === 'lantern-marsh' ? Flame : Wind
+              return (
+                <article key={id} className="expedition-card" data-world={id} style={mapStyle(map)}>
+                  <div className="expedition-cover" aria-hidden="true"><div><Icon size={44} strokeWidth={1.7} /></div></div>
+                  <div className="expedition-card-body">
+                    <h2>{map.name}</h2>
+                    <p>{map.invitation}</p>
+                    {finished && <p className="expedition-finished"><Check size={16} /> Story complete</p>}
+                    <Link href={'/atelier/' + id} className="toy-btn expedition-primary">Use as a template <ArrowRight size={16} /></Link>
+                    <Link href={expeditionPath(id)}>{finished ? 'Revisit demo' : found.length ? 'Continue demo' : 'Play demo'}</Link>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function loadLook(): Look {
+  try { return { ...defaultLook, ...JSON.parse(localStorage.getItem('sprout.look') ?? '{}') } } catch { return defaultLook }
+}
+
+function StoryDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+  return (
+    <dialog ref={ref} className="expedition-dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); onClose() }}>
+      <header><h2>{title}</h2><button className="toy-btn icon small" type="button" onClick={onClose} aria-label="Close"><X size={17} /></button></header>
+      {children}
+    </dialog>
+  )
+}
+
+export default function Expedition({ id }: { id: ExpeditionId }) {
+  return <IslandPlay map={expeditions[id]} />
+}
+
+export function IslandPlay({ map, project }: {
+  map: ExpeditionMap
+  project?: { look: Look; controls: ReactNode }
+}) {
+  const { id } = map
+  const [look] = useState(() => project?.look ?? loadLook())
+  const [found, setFound] = useState(() => project ? [] : loadDiscoveries(map))
+  const [angles, setAngles] = useState<Record<string, number>>({})
+  const [journal, setJournal] = useState(false)
+  const [reading, setReading] = useState<Site | null>(null)
+  const [near, setNear] = useState<Site | null>(null)
+  const [feedback, setFeedback] = useState('')
+  const [status, setStatus] = useState('')
+  const [saveError, setSaveError] = useState(false)
+  const walker = useRef<Walker>({ ...map.spawn, heading: Math.PI })
+  const waypoints = useRef<Point[]>([])
+  const keys = useRef(new Set<string>())
+  const pins = useRef(new Map<string, HTMLButtonElement>())
+  const pending = useRef<Site | null>(null)
+  const ground = useMemo(() => makeGround(map, found), [map, found])
+  const paused = journal || !!reading
+  const finished = map.goals.length > 0 && map.goals.every(({ sites }) => complete(sites, found))
+  const nextGoal = map.goals.find(({ sites }) => !complete(sites, found))
+  const secret = map.sites.find((site) => site.kind === 'secret')
+  const secretFound = map.sites.filter((site) => site.kind === 'secret').every((site) => found.includes(site.id))
+  const nextMap = expeditions[map.next]
+
+  useEffect(() => { document.title = 'Sprout — ' + map.name }, [map.name])
+  useEffect(() => {
+    if (project) return
+    try { localStorage.setItem('sprout.expedition.' + map.id, JSON.stringify(found)); setSaveError(false) }
+    catch { setSaveError(true) }
+  }, [map.id, found, project])
+
+  function examine(site: Site) {
+    pending.current = null
+    waypoints.current = []
+    keys.current.clear()
+    setStatus('')
+    setFeedback('')
+    setReading(site)
+    sfx.open()
+  }
+
+  function move(target: Point, site?: Site) {
+    setStatus('')
+    pending.current = null
+    if (site && distance(walker.current, site) < reach) return examine(site)
+    const path = walkRoute(walker.current, target, ground)
+    if (!path) {
+      waypoints.current = []
+      setStatus(ground(target) ? 'There’s no open crossing to that spot yet.' : '')
+      return
+    }
+    pending.current = site ?? null
+    waypoints.current = path
+  }
+
+  function arrive(site: Site | null) {
+    setNear(site)
+    if (site && pending.current?.id === site.id) examine(site)
+  }
+
+  useEffect(() => {
+    const held = keys.current
+    function down(event: KeyboardEvent) {
+      if (paused || event.ctrlKey || event.metaKey || event.altKey) return
+      if (walkKeys[event.code]) {
+        event.preventDefault()
+        held.add(event.code)
+        pending.current = null
+        setStatus('')
+      } else if (event.code === 'KeyE' && near && !event.repeat) {
+        event.preventDefault()
+        examine(near)
+      } else if (event.code === 'KeyJ' && !event.repeat) {
+        event.preventDefault()
+        openJournal()
+      }
+    }
+    const up = (event: KeyboardEvent) => held.delete(event.code)
+    const clear = () => held.clear()
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', clear)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', clear)
+    }
+  }, [near, paused])
+
+  function openJournal() {
+    keys.current.clear()
+    pending.current = null
+    waypoints.current = []
+    setJournal(true)
+    sfx.open()
+  }
+
+  function interact(site: Site, choice?: number) {
+    if (!complete(site.requires, found) || found.includes(site.id)) return
+    if (choice !== undefined) setAngles((current) => ({ ...current, [site.id]: choice * 0.95 - 0.7 }))
+    if (site.choices && choice !== site.choices.answer) {
+      sfx.bump()
+      setFeedback('The vane turns, but the wind pulls away. Check the weather clue or try another direction.')
+      return
+    }
+    const updated = [...found, site.id]
+    setFound(updated)
+    if (!finished && map.goals.length && map.goals.every(({ sites }) => complete(sites, updated))) sfx.achievement()
+    else sfx.collect()
+    setFeedback(map.crossings.some((bridge) => !complete(bridge.requires, found) && complete(bridge.requires, updated))
+      ? 'The crossing to the north has opened.' : '')
+  }
+
+  const recorded = reading && found.includes(reading.id)
+  const locked = reading && !complete(reading.requires, found)
+
+  return (
+    <main className="lp-app expedition-play" data-world={id} style={mapStyle(map)}>
+      <div className="expedition-stage">
+        <ExpeditionScene map={map} look={look} found={found} angles={angles} keys={keys} pins={pins} paused={paused}
+          walker={walker} waypoints={waypoints} ground={ground} onArrive={arrive} onWalk={move} />
+      </div>
+      <header className="expedition-hud">
+        {project ? <div className="expedition-play-actions">{project.controls}</div> : <Link href={expeditionPath()}><ArrowLeft size={16} /> Expeditions</Link>}
+        <div className="expedition-goal">
+          <h1>{map.name}</h1>
+          <p role="status">{finished ? map.finale + ' · Story complete' : (project && !found.length && map.introduction) || nextGoal?.text || 'Explore the island.'}</p>
+          {map.goals.length > 0 && <div className="expedition-steps" aria-label="Story progress">
+            {[...new Set(map.goals.flatMap((goal) => goal.sites))].map((site) => <span key={site} data-done={found.includes(site)} />)}
+          </div>}
+        </div>
+        <button type="button" className="toy-btn small expedition-journal" onClick={openJournal}><BookOpen size={16} /> Journal</button>
+      </header>
+      <div className="expedition-pins" aria-label="Nearby landmarks">
+        {map.sites.filter(interactive).map((site) => (
+          <button key={site.id} type="button" className="expedition-pin" onClick={() => move(site, site)}
+            ref={(element) => { if (element) pins.current.set(site.id, element); else pins.current.delete(site.id) }}>
+            {found.includes(site.id) ? <Check size={14} /> : site.kind === 'secret' ? <Sparkles size={14} /> : <MapPin size={14} />}
+            {site.kind === 'secret' && !found.includes(site.id) ? 'Something glimmers' : site.name}
+          </button>
+        ))}
+      </div>
+      <div className="expedition-foot">
+        {status && <p className="expedition-status" role="status">{status}</p>}
+        {near && !paused && <button className="toy-btn expedition-primary" type="button" onClick={() => examine(near)}>
+          <kbd>E</kbd> {near.kind === 'secret' && !found.includes(near.id) ? 'Investigate the glimmer' : near.name}
+        </button>}
+        <p className="expedition-controls"><Footprints size={15} /> <span>WASD, arrows, or tap the ground to walk</span></p>
+      </div>
+      {journal && (
+        <StoryDialog title="Field journal" onClose={() => setJournal(false)}>
+          {map.introduction && <p>{map.introduction}</p>}
+          <ul className="expedition-checklist">
+            {map.goals.map(({ text, sites }) => {
+              const done = complete(sites, found)
+              return <li key={text} data-done={done}>{done ? <Check size={17} /> : <Compass size={17} />}{text}</li>
+            })}
+          </ul>
+          <h3>Discoveries</h3>
+          {found.length > 0 ? <dl className="expedition-notes">
+            {map.sites.filter((site) => found.includes(site.id)).map((site) => <div key={site.id}><dt>{site.name}</dt><dd>{site.result}</dd></div>)}
+          </dl> : <p>There’s room for what you find along the way.</p>}
+          {secret && <p className="expedition-secret"><Sparkles size={16} /> {secretFound ? 'Hidden discoveries found' : 'There are still hidden discoveries'}</p>}
+          {saveError && <p role="status">This browser couldn’t save your journal.</p>}
+          {finished && !project && <Link href={expeditionPath(nextMap.id)} className="toy-btn expedition-primary">Visit {nextMap.name} <ArrowRight size={16} /></Link>}
+        </StoryDialog>
+      )}
+      {reading && (
+        <StoryDialog key={reading.id} title={reading.name} onClose={() => setReading(null)}>
+          <p>{recorded ? reading.result : reading.text}</p>
+          {locked && <p className="expedition-secret"><Lock size={16} /> {reading.locked || 'First use ' + map.sites
+            .filter(({ id }) => reading.requires?.includes(id) && !found.includes(id)).map(({ name }) => name).join(' and ') + '.'}</p>}
+          {feedback && <p className="expedition-feedback" role="status">{feedback}</p>}
+          {recorded && <p className="expedition-secret"><Check size={16} /> In your field journal</p>}
+          {!recorded && !locked && (
+            <div className="expedition-actions">
+              {reading.choices ? reading.choices.options.map((choice, index) => (
+                <button className="toy-btn small" type="button" key={index} onClick={() => interact(reading, index)}>{choice || 'Choice ' + (index + 1)}</button>
+              )) : <button className="toy-btn expedition-primary" type="button" onClick={() => interact(reading)}>{reading.action || 'Interact'}</button>}
+            </div>
+          )}
+          {recorded && finished && map.goals.some((goal) => goal.sites.includes(reading.id)) && (
+            <div className="expedition-ending">
+              <strong>{map.finale} · Story complete</strong>
+              {!project && <Link href={expeditionPath(nextMap.id)} className="toy-btn expedition-primary">Visit {nextMap.name} <ArrowRight size={16} /></Link>}
+            </div>
+          )}
+        </StoryDialog>
+      )}
+    </main>
+  )
+}

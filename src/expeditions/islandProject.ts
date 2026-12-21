@@ -1,0 +1,125 @@
+import { defaultLook } from '../world/Avatar'
+import type { Look } from '../world/Avatar'
+import type { Point } from '../world/terrain'
+import { expeditions, interactive, makeGround, walkRoute } from './maps'
+import type { Character, Crossing, Expedition, ExpeditionId, Island, Site } from './maps'
+
+export type LandPiece = Island & { id: string }
+export type BridgePiece = Omit<Crossing, 'requires'> & { id: string; name: string }
+export type IslandObject = Omit<Site, 'requires'>
+export type IslandRule = { id: string; kind: 'unlock' | 'finish'; target: string; after: string[] }
+export type IslandProjectMap = {
+  theme: ExpeditionId
+  intro: string
+  ending: string
+  spawn: Point
+  player: Character
+  land: LandPiece[]
+  bridges: BridgePiece[]
+  objects: IslandObject[]
+  rules: IslandRule[]
+}
+
+export const characterLooks: Record<Character, { name: string; look: Look }> = {
+  guide: { name: 'Ferry keeper', look: { ...defaultLook, color: '#efa774', hat: 'beanie' } },
+  gardener: { name: 'Gardener', look: { ...defaultLook, color: '#ad85dc', hat: 'sprout' } },
+  mechanic: { name: 'Mechanic', look: { ...defaultLook, color: '#71a2ed', hat: 'headphones', face: 'cool' } },
+  traveler: { name: 'Explorer', look: { ...defaultLook, hat: 'cap', face: 'wink' } },
+}
+
+export const objectLabels: Record<Site['kind'], string> = {
+  keeper: 'Character', supply: 'Chest', lantern: 'Lantern', beacon: 'Signal tower', vane: 'Wind vane',
+  observatory: 'Lookout', greenhouse: 'Greenhouse', secret: 'Hidden collectible', sign: 'Sign',
+  switch: 'Switch', tree: 'Tree', flowers: 'Flower patch', rocks: 'Rocks',
+}
+
+const presets: Partial<Record<Site['kind'], [string, string, string]>> = {
+  keeper: ['Talk', '“Welcome to my island!”', 'You met a local.'],
+  supply: ['Open chest', 'There is something tucked inside.', 'You opened the chest.'],
+  lantern: ['Light lantern', 'The glass is waiting for a flame.', 'The lantern lights up.'],
+  beacon: ['Send signal', 'A brass handle controls the signal lamp.', 'The signal is shining.'],
+  vane: ['Turn vane', 'The wind is picking up.', 'The vane catches the wind.'],
+  observatory: ['Look through the telescope', 'There is a view across the water.', 'You looked out across the island.'],
+  greenhouse: ['Plant seeds', 'There is room in the planter.', 'The greenhouse blooms.'],
+  secret: ['Pick up', 'Something glimmers here.', 'You found a hidden collectible.'],
+  sign: ['Read sign', 'Welcome, explorer. This way to the shore.', 'You read the sign.'],
+  switch: ['Flip switch', 'A sturdy lever is set into the ground.', 'The switch clicks into place.'],
+}
+
+export function newObject(kind: Site['kind'], point: Point, id: string, character: Character = 'guide'): IslandObject {
+  const [action, text, result] = presets[kind] ?? ['', '', '']
+  return { ...point, id, kind, name: kind === 'keeper' ? characterLooks[character].name : objectLabels[kind], action, text, result,
+    ...(kind === 'keeper' ? { character } : {}) }
+}
+
+export const islandTemplates = [
+  { id: 'blank-island', name: 'Empty island', description: 'Start with one shore and build your own world.' },
+  ...Object.values(expeditions).map(({ id, name, invitation }) => ({ id, name, description: invitation })),
+]
+export type IslandTemplateId = 'blank-island' | ExpeditionId
+export function isIslandTemplate(id: string | undefined): id is IslandTemplateId {
+  return islandTemplates.some((template) => template.id === id)
+}
+
+export function islandTemplate(id: IslandTemplateId): IslandProjectMap {
+  if (id === 'blank-island') return {
+    theme: 'cloudgarden', intro: '', ending: 'Adventure complete', spawn: { x: 0, z: 3 }, player: 'traveler',
+    land: [{ id: 'land-0', x: 0, z: 0, rx: 12, rz: 9 }], bridges: [], objects: [], rules: [],
+  }
+  const base = expeditions[id]
+  const rules: IslandRule[] = []
+  function prerequisites(target: string, after: string[] | undefined) {
+    if (after?.length) rules.push({ id: 'rule-' + rules.length, kind: 'unlock', target, after: [...after] })
+  }
+  const bridges = base.crossings.map(({ requires, ...crossing }, i) => {
+    const bridge = { ...crossing, id: 'bridge-' + i, name: requires ? (id === 'cloudgarden' ? 'Wind bridge' : 'Tower bridge') : 'Boardwalk ' + (i + 1) }
+    prerequisites(bridge.id, requires)
+    return bridge
+  })
+  const objects = base.sites.map(({ requires, ...site }) => {
+    prerequisites(site.id, requires)
+    return { ...site, ...(site.kind === 'keeper' ? { character: id === 'cloudgarden' ? 'gardener' as const : 'guide' as const } : {}) }
+  })
+  rules.push({ id: 'ending', kind: 'finish', target: '', after: [...(base.goals.at(-1)?.sites ?? [])] })
+  return structuredClone({
+    theme: id, intro: base.introduction, ending: base.finale, spawn: base.spawn, player: 'traveler',
+    land: base.islands.map((land, i) => ({ ...land, id: 'land-' + i })), bridges, objects, rules,
+  })
+}
+
+export function playableIsland(title: string, source: IslandProjectMap): Expedition {
+  const theme = expeditions[source.theme]
+  const usable = new Set(source.objects.filter(interactive).map(({ id }) => id))
+  const prerequisites = (id: string) => source.rules.filter((rule) => rule.kind === 'unlock' && rule.target === id)
+    .flatMap(({ after }) => after.filter((item) => usable.has(item) && item !== id))
+  const goals = source.rules.flatMap(({ kind, after }) => {
+    const sites = after.filter((id) => usable.has(id))
+    const names = sites.map((id) => source.objects.find((object) => object.id === id)?.name)
+    return kind === 'finish' && sites.length ? [{ text: 'Complete: ' + names.join(' and '), sites }] : []
+  })
+  return {
+    ...theme, name: title, introduction: source.intro, spawn: source.spawn, islands: source.land, finale: source.ending,
+    crossings: source.bridges.map((bridge) => ({ ...bridge, requires: prerequisites(bridge.id) })),
+    sites: source.objects.map((object) => ({ ...object, requires: prerequisites(object.id) })), goals,
+  }
+}
+
+export function islandProblem(map: Expedition): string {
+  const open = makeGround(map, map.sites.map((site) => site.id))
+  if (!map.islands.length) return 'Add a land block before playing.'
+  if (!makeGround(map, [])(map.spawn)) return 'Place the starting point on land or an open bridge.'
+  const missing = map.sites.find((site) => interactive(site) && !open(site))
+  if (missing) return 'Place ' + missing.name + ' on land or a bridge.'
+  const found: string[] = []
+  const available = map.sites.filter(interactive)
+  let added = true
+  while (added) {
+    const ground = makeGround(map, found)
+    const candidates = available.filter((site) => !found.includes(site.id) &&
+      site.requires?.every((id) => found.includes(id)) && walkRoute(map.spawn, site, ground))
+    found.push(...candidates.map((site) => site.id))
+    added = candidates.length > 0
+  }
+  const unreachable = map.goals.flatMap((goal) => goal.sites).find((id) => !found.includes(id))
+  return unreachable ? 'Check the bridges and rules leading to ' + map.sites.find((site) => site.id === unreachable)?.name + '.' : ''
+}

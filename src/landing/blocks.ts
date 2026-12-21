@@ -1,7 +1,7 @@
 import * as Blockly from 'blockly/core'
 import * as En from 'blockly/msg/en'
 import type { PlaceId } from '../world/places'
-import { places } from '../world/places'
+import { placeById, places } from '../world/places'
 
 export type CategoryId = 'learn' | 'community' | 'life'
 export type TimeOfDay = 'day' | 'sunset' | 'night'
@@ -23,10 +23,10 @@ type FieldDef = Record<string, unknown>
 const placeFields: Record<PlaceId, { message: string; field: FieldDef }> = {
   gate: { message: 'build Welcome Gate with sign %1', field: { type: 'field_input', name: 'TEXT', text: 'SPROUT' } },
   workshop: { message: 'build Block Workshop painted %1', field: { type: 'field_dropdown', name: 'COLOR', options: paint('rainbow', 'lime', 'sky', 'lilac') } },
-  lab: { message: 'build Robot Lab with %1 robots', field: { type: 'field_dropdown', name: 'COUNT', options: [['2', '2'], ['1', '1'], ['3', '3']] } },
+  lab: { message: 'build Atelier with %1 prototypes', field: { type: 'field_dropdown', name: 'COUNT', options: [['2', '2'], ['1', '1'], ['3', '3']] } },
   arena: { message: 'build Quest Arena with %1 flags', field: { type: 'field_dropdown', name: 'COLOR', options: paint('sun', 'coral', 'sky', 'lilac') } },
-  school: { message: 'build School House · ring bell %1', field: { type: 'field_checkbox', name: 'FLAG', checked: true } },
-  cafe: { message: 'build Parents’ Café with %1 awning', field: { type: 'field_dropdown', name: 'COLOR', options: paint('coral', 'lime', 'sky', 'sun') } },
+  school: { message: `build ${placeById.school.title} · ring bell %1`, field: { type: 'field_checkbox', name: 'FLAG', checked: true } },
+  cafe: { message: `build ${placeById.cafe.title} with %1 awning`, field: { type: 'field_dropdown', name: 'COLOR', options: paint('coral', 'lime', 'sky', 'sun') } },
   park: { message: 'build Showcase Park · fountain %1', field: { type: 'field_checkbox', name: 'FLAG', checked: true } },
   portal: { message: 'open Meadow Portal glowing %1', field: { type: 'field_dropdown', name: 'COLOR', options: paint('lime', 'sky', 'coral', 'lilac') } },
 }

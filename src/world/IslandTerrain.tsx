@@ -8,7 +8,7 @@ import { canvasTexture, fonts, ink, useCanvasTexture } from './labels'
 import { places, spawn } from './places'
 import {
   allPathSamples, bridges, edgePoint, groundHeight, hill, insideIslet, insideMain, islet, main, onBridge, outline, paths,
-  pathDistance, plazas, pond, river, riverDistance, riverWidth, S,
+  pathDistance, plazas, pond, riverDistance, riverWidth, S,
 } from './terrain'
 
 function random(seed: number) {
@@ -283,18 +283,23 @@ function trailGeometry() {
 
 /* ---------- Water ---------- */
 
-function riverGeometry() {
+function riverGeometry(terrain: BufferGeometry) {
+  const ground = terrain.getAttribute('position')
   const positions: number[] = []
   const uvs: number[] = []
-  for (let i = 0; i < river.length - 1; i++) {
-    const a = river[i]; const b = river[i + 1]
-    const angle = Math.atan2(b.x - a.x, b.z - a.z)
-    const ox = Math.cos(angle) * (riverWidth / 2 + 0.25); const oz = -Math.sin(angle) * (riverWidth / 2 + 0.25)
-    const y = -0.22
-    const l1 = [a.x - ox, y, a.z - oz]; const r1 = [a.x + ox, y, a.z + oz]; const l2 = [b.x - ox, y, b.z - oz]; const r2 = [b.x + ox, y, b.z + oz]
-    positions.push(...l1, ...l2, ...r1, ...r1, ...l2, ...r2)
-    const v1 = i / 8; const v2 = (i + 1) / 8
-    uvs.push(0, v1, 0, v2, 1, v1, 1, v1, 0, v2, 1, v2)
+  const waterLevel = -0.22
+  const inRiverBed = (index: number) => ground.getY(index) < waterLevel
+    && riverDistance(ground.getX(index), ground.getZ(index)) < riverWidth / 2 + 0.25
+
+  // Follow the same triangles as the ground so the surface ends at the exact coastline.
+  for (let i = 0; i < ground.count; i += 3) {
+    if (!inRiverBed(i) && !inRiverBed(i + 1) && !inRiverBed(i + 2)) continue
+    for (let j = i; j < i + 3; j++) {
+      const x = ground.getX(j)
+      const z = ground.getZ(j)
+      positions.push(x, waterLevel, z)
+      uvs.push(-z / riverWidth, x / riverWidth)
+    }
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
@@ -303,55 +308,31 @@ function riverGeometry() {
   return geometry
 }
 
-function useWaterTexture(key: string, vertical = false) {
+function River({ terrain }: { terrain: BufferGeometry }) {
+  const geometry = useMemo(() => riverGeometry(terrain), [terrain])
   const texture = useMemo(() => {
     const t = canvasTexture(128, 256, (ctx, w, h) => {
-      ctx.fillStyle = vertical ? '#7fd3f0' : '#5cc0e8'; ctx.fillRect(0, 0, w, h)
-      ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = vertical ? 7 : 4
+      ctx.fillStyle = '#5cc0e8'
+      ctx.fillRect(0, 0, w, h)
+      ctx.strokeStyle = '#ffffffaa'
+      ctx.lineWidth = 4
       for (let i = 0; i < 9; i++) {
         const x = (i * 37) % w
         const y = (i * 71) % h
         ctx.beginPath()
-        if (vertical) { ctx.moveTo(x, 0); ctx.lineTo(x + 6, h) } else { ctx.moveTo(x, y); ctx.lineTo(x + 18, y + 4) }
+        ctx.moveTo(x, y)
+        ctx.lineTo(x + 18, y + 4)
         ctx.stroke()
       }
     })
     t.wrapS = t.wrapT = RepeatWrapping
     return t
-  }, [vertical])
-  void key
-  return texture
-}
-
-function River() {
-  const geometry = useMemo(riverGeometry, [])
-  const texture = useWaterTexture('river')
-  const falls = useWaterTexture('falls', true)
-  useFrame((_, dt) => { texture.offset.y -= dt * 0.25; falls.offset.y += dt * 1.4 })
-  const ends = [{ at: river[0], from: river[3] }, { at: river[river.length - 1], from: river[river.length - 4] }]
+  }, [])
+  useFrame((_, dt) => { texture.offset.y -= dt * 0.25 })
   return (
-    <group>
-      <mesh userData={{ ground: true }} geometry={geometry} receiveShadow>
-        <meshStandardMaterial map={texture} roughness={0.15} metalness={0.05} emissive="#2a8fc0" emissiveIntensity={0.12} />
-      </mesh>
-      {ends.map(({ at, from }, i) => {
-        const angle = Math.atan2(at.x - from.x, at.z - from.z)
-        return (
-          <group key={i} position={[at.x + Math.sin(angle) * 0.3, -0.22, at.z + Math.cos(angle) * 0.3]} rotation-y={angle}>
-            <mesh position={[0, -7, 0.4]} rotation-y={Math.PI}>
-              <planeGeometry args={[riverWidth + 0.4, 14]} />
-              <meshBasicMaterial map={falls} transparent opacity={0.9} side={DoubleSide} />
-            </mesh>
-            {[0, 1, 2].map((k) => (
-              <mesh key={k} position={[(k - 1) * 1.2, -0.1, 0.6]} scale={0.7}>
-                <icosahedronGeometry args={[1, 1]} />
-                <meshStandardMaterial color="#ffffff" transparent opacity={0.85} flatShading />
-              </mesh>
-            ))}
-          </group>
-        )
-      })}
-    </group>
+    <mesh userData={{ ground: true }} geometry={geometry} receiveShadow>
+      <meshStandardMaterial map={texture} roughness={0.15} metalness={0.05} emissive="#2a8fc0" emissiveIntensity={0.12} />
+    </mesh>
   )
 }
 
@@ -488,7 +469,9 @@ function Lighthouse() {
   )
 }
 
-function Balloon({ at, colors, bob = 0, drift = false }: { at: [number, number, number]; colors: string[]; bob?: number; drift?: boolean }) {
+function Balloon({ at, colors, bob = 0, drift = false, detail = true }: {
+  at: [number, number, number]; colors: string[]; bob?: number; drift?: boolean; detail?: boolean
+}) {
   const group = useRef<Group>(null)
   useFrame(({ clock }) => {
     if (!group.current) return
@@ -502,7 +485,7 @@ function Balloon({ at, colors, bob = 0, drift = false }: { at: [number, number, 
     <group ref={group} position={at}>
       {colors.map((color, i) => (
         <mesh key={i} position-y={4.2} castShadow>
-          <sphereGeometry args={[1.9, 18, 14, (i / colors.length) * Math.PI * 2, (Math.PI * 2) / colors.length]} />
+          <sphereGeometry args={[1.9, detail ? 18 : 8, detail ? 14 : 8, (i / colors.length) * Math.PI * 2, (Math.PI * 2) / colors.length]} />
           <meshStandardMaterial color={color} side={DoubleSide} flatShading />
         </mesh>
       ))}
@@ -616,6 +599,7 @@ const Ground = memo(function Ground({ onWalk, detail }: { onWalk: (x: number, z:
   return (
     <group>
       <mesh userData={{ ground: true }} geometry={top} receiveShadow onClick={click}><meshStandardMaterial vertexColors roughness={0.95} flatShading /></mesh>
+      <River terrain={top} />
       <mesh userData={{ ground: true }} geometry={bottom}><meshStandardMaterial vertexColors roughness={1} flatShading side={DoubleSide} /></mesh>
       <mesh userData={{ ground: true }} geometry={isletTop} receiveShadow onClick={click}><meshStandardMaterial vertexColors roughness={0.95} flatShading /></mesh>
       <mesh userData={{ ground: true }} geometry={isletBottom}><meshStandardMaterial vertexColors roughness={1} flatShading side={DoubleSide} /></mesh>
@@ -683,22 +667,17 @@ const Ground = memo(function Ground({ onWalk, detail }: { onWalk: (x: number, z:
   )
 })
 
-export default function Terrain({ onWalk, detail }: { onWalk: (x: number, z: number) => void; detail: boolean }) {
+export default function IslandTerrain({ onWalk, detail }: { onWalk: (x: number, z: number) => void; detail: boolean }) {
   return (
     <>
       <Ground onWalk={onWalk} detail={detail} />
-      <River />
       <Pond />
       <Bridges />
       <Windmill />
       <Lighthouse />
       <Balloon at={[landmarks.balloon.x, groundHeight(landmarks.balloon.x, landmarks.balloon.z), landmarks.balloon.z]} colors={['#ff8a5b', '#fbf6e9', '#f2b632', '#fbf6e9']} />
-      {detail && (
-        <>
-          <Balloon at={[0, 16, 0]} colors={['#4f8ff0', '#fbf6e9']} bob={1} drift />
-          <Balloon at={[0, 20, 0]} colors={['#a58bff', '#c5ef5a', '#a58bff', '#c5ef5a']} bob={3.7} drift />
-        </>
-      )}
+      <Balloon at={[0, 16, 0]} colors={['#4f8ff0', '#fbf6e9']} bob={1} drift detail={detail} />
+      <Balloon at={[0, 20, 0]} colors={['#a58bff', '#c5ef5a', '#a58bff', '#c5ef5a']} bob={3.7} drift detail={detail} />
       {landmarks.signs.map((sign) => <Signpost key={sign.text[0]} x={sign.x} z={sign.z} text={sign.text} />)}
     </>
   )

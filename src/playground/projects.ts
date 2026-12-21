@@ -1,0 +1,91 @@
+import { sandboxLesson } from './levels'
+import type { MapDef, WorldId } from './levels'
+import type { IslandProjectMap } from '../expeditions/islandProject'
+import type { ExpeditionId } from '../expeditions/maps'
+
+export type ProjectMap = MapDef & { world: WorldId }
+export type ProjectSnapshot = { version: 1; title: string; map: ProjectMap; workspace: object | null }
+export type Draft = ProjectSnapshot & { id: string }
+export type IslandSnapshot = { version: 2; title: string; map: IslandProjectMap }
+export type IslandDraft = IslandSnapshot & { id: string; editor?: object }
+export type GridSharedProject = ProjectSnapshot & { id: string; listed: boolean }
+export type IslandSharedProject = IslandSnapshot & { id: string; listed: boolean }
+export type SharedProject = GridSharedProject | IslandSharedProject
+export type ShowcaseEntry = { id: string; title: string } & ({ world: WorldId; island?: false } | { island: true; world: ExpeditionId })
+
+const draftKey = 'sprout.atelier.drafts.v1'
+const legacyMapKey = 'sprout.pg.sandbox.v2'
+const legacyCodeKey = 'sprout.pg.code.sandbox'
+
+function stored<T>(key: string, fallback: T): T {
+  try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T | null) ?? fallback }
+  catch { return fallback }
+}
+
+export function getDrafts() {
+  const saved = stored<(Draft | IslandDraft)[] | null>(draftKey, null)
+  if (saved) return saved
+  const map = stored<ProjectMap | null>(legacyMapKey, null)
+  const workspace = stored<object | null>(legacyCodeKey, null)
+  if (!map && !workspace) return []
+  const drafts: Draft[] = [{
+    id: 'legacy', version: 1, title: 'Your own level',
+    map: map ?? { world: 'meadow', ...sandboxLesson.map }, workspace,
+  }]
+  return drafts
+}
+
+function addDraft<T extends ProjectSnapshot | IslandSnapshot>(source: T): T & { id: string } {
+  const draft = { ...source, id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('') }
+  localStorage.setItem(draftKey, JSON.stringify([draft, ...getDrafts()]))
+  return draft
+}
+
+export function createDraft(source?: ProjectSnapshot) {
+  return addDraft<ProjectSnapshot>({
+    version: 1, title: source ? `${source.title.slice(0, 51)} (remix)` : 'Untitled project',
+    map: source?.map ?? { world: 'meadow', start: { x: 3, y: 5, heading: 0 }, cells: {} },
+    workspace: source?.workspace ?? null,
+  })
+}
+
+export const createIslandDraft = (title: string, map: IslandProjectMap) => addDraft<IslandSnapshot>({ version: 2, title, map })
+
+export function updateDraft(id: string, changes: Partial<Pick<Draft, 'title' | 'map' | 'workspace'>>) {
+  const drafts = getDrafts()
+  const draft = drafts.find((entry): entry is Draft => entry.id === id && entry.version === 1)
+  if (!draft) throw new Error('Project not found.')
+  localStorage.setItem(draftKey, JSON.stringify(drafts.map((entry) => entry === draft ? { ...draft, ...changes } : entry)))
+}
+
+export function updateIslandDraft(id: string, changes: Partial<Pick<IslandDraft, 'title' | 'map' | 'editor'>>) {
+  const drafts = getDrafts()
+  const draft = drafts.find((entry): entry is IslandDraft => entry.id === id && entry.version === 2)
+  if (!draft) throw new Error('Island project not found.')
+  localStorage.setItem(draftKey, JSON.stringify(drafts.map((entry) => entry === draft ? { ...draft, ...changes } : entry)))
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/projects${path}`, options)
+  if (response.status === 404) throw new Error('Project not found.')
+  if (response.status === 413) throw new Error('This project is too large to share.')
+  if (response.status === 400) throw new Error('This project could not be shared. Try simplifying its program.')
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('Project sharing is unavailable. Try again in a moment.')
+  }
+  return response.json()
+}
+
+export function shareProject(project: ProjectSnapshot | IslandSnapshot, listed: boolean) {
+  const { version, title, map } = project
+  return request<{ id: string }>('', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version, title, map, ...(project.version === 1 ? { workspace: project.workspace } : {}), listed }),
+  })
+}
+
+export const getSharedProject = (id: string, signal: AbortSignal) =>
+  request<SharedProject>(`/${encodeURIComponent(id)}`, { signal })
+
+export const getShowcase = (before: string | null, signal: AbortSignal) =>
+  request<{ projects: ShowcaseEntry[]; next: string | null }>(before ? `?before=${encodeURIComponent(before)}` : '', { signal })

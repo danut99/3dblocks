@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import * as Blockly from 'blockly/core'
 import {
-  ArrowLeft, ArrowRight, Award, BookOpen, Box, Carrot, Check, Code2, Droplets, Eraser, Flag, Gauge, Hammer, Lightbulb, Lock,
-  Mountain, Navigation, Play, Puzzle, Recycle, Redo2, RotateCcw, Snowflake, Sparkles, Sprout, Square, Star, TreeDeciduous, Undo2,
+  ArrowLeft, ArrowRight, Award, Box, Carrot, Check, Code2, Droplets, Eraser, Flag, Gauge, Hammer, Lightbulb, Lock,
+  FolderOpen, Link2, Mountain, Navigation, Play, Plus, Puzzle, Recycle, Redo2, RotateCcw, Snowflake, Sparkles, Sprout, Square, Star, TreeDeciduous, Undo2,
   UserRound, Volume2, VolumeX, WandSparkles, X, Zap, ZoomIn, ZoomOut, Apple as AppleIcon, Flower2,
 } from 'lucide-react'
 import { CompostBin } from '../landing/compost'
@@ -14,30 +14,39 @@ import type { Look } from '../world/Avatar'
 import AvatarCreator from '../world/AvatarCreator'
 import { loadFonts } from '../world/labels'
 import { isMuted, setMuted, sfx } from '../world/sfx'
+import { arenaBestKey } from './arena'
+import type { arenaChallenges } from './arena'
 import { codeTheme, looseBlocks, offerConditions, registerCodeBlocks, startState, toProgram, toPython, toolboxFor } from './codeBlocks'
-import CourseMap from './CourseMap'
+import { courseRank, isLessonUnlocked, lessonKey, loadStars, starsKey } from './courseProgress'
 import { countBlocks, createWorld, execute } from './interpreter'
 import type { Event, Outcome, Program } from './interpreter'
-import { collectibles, courseOf, courses, key, lessonById, lessons, SANDBOX, starsFor } from './levels'
+import { collectibles, courses, GRID, key, lessonById, lessons, sandboxLesson, starsFor } from './levels'
 import type { Cell, Course, Goals, Heading, MapDef, WorldId } from './levels'
+import { createDraft, updateDraft } from './projects'
+import type { Draft, GridSharedProject, ProjectMap } from './projects'
+import ProjectShare from './ProjectShare'
 import Scene from './Scene'
 import type { Actor, Orbit } from './Scene'
-import { themes } from './themes'
+import { arenaThemes, themes } from './themes'
 import '../landing/landing.css'
 import './playground.css'
 
-const lookKey = 'sprout.pg.look'
-const lessonKey = 'sprout.pg.lesson'
-const starsKey = 'sprout.pg.stars'
-const sandboxKey = 'sprout.pg.sandbox.v2'
+const coderLookKey = 'sprout.pg.look'
 const codeKey = (id: string) => `sprout.pg.code.${id}`
-const ranks = ['Seedling', 'Sprout', 'Coder', 'Builder', 'Inventor', 'Wizard', 'Legend']
 const confettiColors = ['#c5ef5a', '#ff8a5b', '#4f8ff0', '#f2b632', '#a58bff', '#fbf6e9']
 const burstColors: Partial<Record<Cell, string>> = { apple: '#ff4d4d', shell: '#ffb3c7', battery: '#4fd1a5', firefly: '#fff27a', gift: '#e2554f', star: '#ffd84d' }
+const arenaTileLabels: Partial<Record<Cell, string>> = {
+  gap: 'Gap', bridge: 'Deployed bridge', portalA: 'Violet warp pad', portalB: 'Teal warp pad',
+  crystal: 'Unlit crystal', litCrystal: 'Lit crystal', flag: 'Finish flag', rock: 'Rock',
+  switchA: 'Amber switch · off', switchB: 'Teal switch · off', activeSwitchA: 'Amber switch · on', activeSwitchB: 'Teal switch · on',
+  gateA: 'Amber gate · closed', gateB: 'Teal gate · closed', openGateA: 'Amber gate · open', openGateB: 'Teal gate · open',
+  mirrorSlash: 'Mirror angled /', mirrorBack: 'Mirror angled \\',
+}
 
 type Tool = Cell | 'start' | 'erase'
-type Sandbox = MapDef & { world: WorldId }
 type Result = { success: boolean; title: string; message: string; stars: number; blocks: number; first: boolean; worldDone?: Course; nextCourse?: Course }
+type Props = { activity: 'course'; lessonId: string } | { activity: 'arena'; challenge: typeof arenaChallenges[number] }
+  | { activity: 'atelier'; project: Draft } | { activity: 'shared'; project: GridSharedProject }
 
 const toolsByWorld: Record<WorldId, { id: Tool; label: string; icon: typeof Flag }[]> = {
   meadow: [{ id: 'apple', label: 'Apple', icon: AppleIcon }, { id: 'rock', label: 'Rock', icon: Mountain }, { id: 'tree', label: 'Tree', icon: TreeDeciduous }, { id: 'water', label: 'Water', icon: Droplets }],
@@ -72,12 +81,22 @@ function goalText(goals: Goals) {
   if (goals.harvest === 'all') list.push('Harvest every carrot')
   if (goals.flag) list.push('Finish on the flag')
   if (goals.sayCount) list.push('Say how many carrots you harvested')
+  if (goals.crystals) list.push('Light every crystal')
+  if (goals.gates) list.push('Open every gate')
   return list
 }
 
-export default function Playground() {
+export default function Playground(props: Props) {
+  const isCourse = props.activity === 'course'
+  const isArena = props.activity === 'arena'
+  const canEdit = props.activity === 'atelier'
+  const readOnly = props.activity === 'shared'
+  const project = 'project' in props ? props.project : null
+  const projectWorkspace = project?.workspace
+  const draftId = canEdit ? props.project.id : null
   const host = useRef<HTMLDivElement>(null)
   const drawer = useRef<HTMLElement>(null)
+  const details = useRef<HTMLElement>(null)
   const binRef = useRef<HTMLButtonElement>(null)
   const bubbleRef = useRef<HTMLDivElement>(null)
   const workspace = useRef<Blockly.WorkspaceSvg | null>(null)
@@ -85,14 +104,20 @@ export default function Playground() {
   const burstId = useRef(0)
   const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 })
   const [fontsReady, setFontsReady] = useState(false)
-  const [lessonId, setLessonId] = useState(() => lessonById(localStorage.getItem(lessonKey) ?? 'hello').id)
-  const [stars, setStars] = useState<Record<string, number>>(() => loadJson(starsKey, {}))
-  const [look, setLook] = useState<Look>(() => ({ ...defaultLook, color: '#ff8a5b', hat: 'cap', ...loadJson<Partial<Look>>(lookKey, {}) }))
-  const [creating, setCreating] = useState(() => !localStorage.getItem(lookKey))
-  const [coursesOpen, setCoursesOpen] = useState(false)
-  const [mapCourse, setMapCourse] = useState(() => courseOf(lessonId).id)
-  const [sandbox, setSandbox] = useState<Sandbox>(() => loadJson(sandboxKey, { world: 'meadow', ...lessonById(SANDBOX).map }))
-  const [mode, setMode] = useState<'code' | 'build'>('code')
+  const lessonId = isCourse ? props.lessonId : lessons[0].id
+  const [stars, setStars] = useState(loadStars)
+  const [look, setLook] = useState<Look>(() => {
+    const explorer = isCourse ? loadJson<Partial<Look> | null>('sprout.look', null) : null
+    if (explorer) return { ...defaultLook, ...explorer }
+    return { ...defaultLook, color: '#ff8a5b', hat: 'cap', ...loadJson<Partial<Look>>(coderLookKey, {}) }
+  })
+  const [creating, setCreating] = useState(false)
+  const [sandbox, setSandbox] = useState<ProjectMap>(() => project?.map ?? { world: 'meadow', ...sandboxLesson.map })
+  const [mode, setMode] = useState<'code' | 'build'>(() => canEdit ? 'build' : 'code')
+  const [title, setTitle] = useState(project?.title ?? '')
+  const [saveError, setSaveError] = useState('')
+  const [shareOpen, setShareOpen] = useState(false)
+  const [arenaBest, setArenaBest] = useState(() => isArena ? loadJson<number | null>(arenaBestKey(props.challenge.id), null) : null)
   const [tool, setTool] = useState<Tool>('flag')
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
@@ -105,12 +130,15 @@ export default function Playground() {
   const [variant, setVariant] = useState(0)
   const [testing, setTesting] = useState<number | null>(null)
   const [tick, setTick] = useState(0)
+  const [beam, setBeam] = useState<{ x: number; y: number }[] | null>(null)
+  const [inspected, setInspected] = useState<{ x: number; y: number } | null>(null)
   const [count, setCount] = useState<number | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [bursts, setBursts] = useState<{ id: number; x: number; y: number; color: string }[]>([])
   const [bubble, setBubble] = useState<string | null>(null)
   const [compost, setCompost] = useState<CompostState>('idle')
   const [drawerWidth, setDrawerWidth] = useState(0)
+  const [detailsWidth, setDetailsWidth] = useState(0)
   const [muted, setMutedState] = useState(isMuted)
   const [confetti, setConfetti] = useState(0)
   const [pythonOpen, setPythonOpen] = useState(false)
@@ -118,36 +146,42 @@ export default function Playground() {
   const cellsRef = useRef(cells)
   cellsRef.current = cells
 
-  const lesson = lessonById(lessonId)
-  const course = lesson.course
-  const isSandbox = lesson.id === SANDBOX
-  const theme = themes[isSandbox ? sandbox.world : course.world]
+  const courseLesson = lessonById(lessonId)
+  const isSandbox = project !== null
+  const lesson = isArena ? props.challenge : isSandbox ? sandboxLesson : courseLesson
+  const course = courseLesson.course
+  const arenaTheme = isArena ? arenaThemes[props.challenge.world] : null
+  const theme = arenaTheme ?? themes[isSandbox ? sandbox.world : course.world]
+  const accent = arenaTheme?.accent ?? (isSandbox ? '#f0703f' : course.color)
   const maps = useMemo(() => (isSandbox ? [sandbox] : [lesson.map, ...(lesson.variants ?? [])]), [isSandbox, sandbox, lesson])
   const map = maps[Math.min(variant, maps.length - 1)]
   const goals = isSandbox ? sandboxGoals(sandbox) : lesson.goals
   const actor = useRef<Actor>({ ...map.start, action: 'idle', stamp: 0, duration: 0.01, cheer: false, scan: 0 })
   const index = lessons.findIndex((entry) => entry.id === lesson.id)
   const blockCount = countBlocks(program)
-  const usesCount = lesson.blocks.includes('set')
+  const usesCount = isSandbox ? sandbox.world === 'farm' : lesson.blocks.includes('set')
   const hasLasers = Object.values(maps[testing ?? variant]?.cells ?? map.cells).some((cell) => cell === 'laser' || cell === 'laserB')
   const python = useMemo(() => toPython(program), [program])
 
-  const unlockedLesson = useCallback((id: string) => {
-    if (id === SANDBOX) return true
-    const i = lessons.findIndex((entry) => entry.id === id)
-    return i <= 0 || (stars[lessons[i - 1].id] ?? 0) > 0
-  }, [stars])
-  const unlockedCourse = useCallback((entry: Course) => entry.lessons.length > 0 && unlockedLesson(entry.lessons[0].id), [unlockedLesson])
+  const unlockedCourse = (entry: Course) => isLessonUnlocked(entry.lessons[0]?.id ?? '', stars)
   const totalStars = Object.values(stars).reduce((sum, value) => sum + value, 0)
-  const rank = ranks[Math.min(ranks.length - 1, Math.floor(totalStars / 8))]
+  const rank = courseRank(totalStars)
   const inCourse = course.lessons.findIndex((entry) => entry.id === lesson.id)
-  const building = isSandbox && mode === 'build'
+  const building = canEdit && mode === 'build'
   const overLimit = !!lesson.limit && blockCount > lesson.limit
+  const startScale = isArena && props.challenge.advanced ? 0.68 : 0.88
+  const projectTitle = title.trim() || 'Untitled project'
+  const screenTitle = project ? projectTitle : isArena ? 'Quest Arena' : theme.name
+  const saveDraft = useCallback((changes: Partial<Pick<Draft, 'title' | 'map' | 'workspace'>>) => {
+    if (!draftId) return
+    try { updateDraft(draftId, changes); setSaveError('') }
+    catch { setSaveError('Your changes could not be saved in this browser.') }
+  }, [draftId])
 
   useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
-  useEffect(() => { document.title = `Sprout — ${theme.name}` }, [theme.name])
-  useEffect(() => { localStorage.setItem(lessonKey, lessonId) }, [lessonId])
-  useEffect(() => { setPythonOpen(course.id === 'python') }, [course.id])
+  useEffect(() => { document.title = `Sprout — ${screenTitle}` }, [screenTitle])
+  useEffect(() => { if (isCourse) localStorage.setItem(lessonKey, lessonId) }, [isCourse, lessonId])
+  useEffect(() => { setPythonOpen(isCourse && course.id === 'python') }, [isCourse, course.id])
 
   // Lasers keep blinking while you plan, so you can see their rhythm.
   useEffect(() => {
@@ -161,6 +195,7 @@ export default function Playground() {
     setRunning(false)
     setTesting(null)
     setActiveId(null)
+    setBeam(null)
     workspace.current?.highlightBlock(null)
   }
 
@@ -170,6 +205,7 @@ export default function Playground() {
     setCells({ ...which.cells })
     setBubble(null)
     setTick(0)
+    setBeam(null)
     setCount(usesCount ? 0 : null)
     setActiveId(null)
     actor.current = { ...which.start, action: 'idle', stamp: actor.current.stamp + 1, duration: 0.01, cheer: false, scan: actor.current.scan }
@@ -177,7 +213,6 @@ export default function Playground() {
   }, [map, usesCount])
 
   useEffect(() => { resetWorld(); setResult(null) }, [resetWorld])
-  useEffect(() => { setVariant(0); setHint(false) }, [lessonId])
 
   // A fresh workspace for every lesson, offering only the blocks and conditions it teaches.
   useEffect(() => {
@@ -185,19 +220,21 @@ export default function Playground() {
     registerCodeBlocks()
     offerConditions(lesson.conditions)
     const ws = Blockly.inject(host.current, {
-      toolbox: toolboxFor(lesson.blocks, lesson.goals.flag ? 'at_flag' : 'no_items'), theme: codeTheme(), renderer: 'zelos', sounds: false, trashcan: false,
+      readOnly, toolbox: readOnly ? undefined : toolboxFor(lesson.blocks, lesson.goals.flag ? 'at_flag' : 'no_items'),
+      theme: codeTheme(), renderer: 'zelos', sounds: false, trashcan: false,
       grid: { spacing: 28, length: 2, colour: '#e3d9bd', snap: true },
-      zoom: { controls: false, wheel: true, startScale: 0.88, maxScale: 1.6, minScale: 0.4, scaleSpeed: 1.15 },
+      zoom: { controls: false, wheel: true, startScale, maxScale: 1.6, minScale: 0.4, scaleSpeed: 1.15 },
       move: { scrollbars: true, drag: true, wheel: false },
     })
     workspace.current = ws
-    const bin = new CompostBin(binRef.current!, setCompost)
-    ws.getComponentManager().addComponent({
+    const bin = binRef.current ? new CompostBin(binRef.current, setCompost) : null
+    if (bin) ws.getComponentManager().addComponent({
       component: bin, weight: 1,
       capabilities: [Blockly.ComponentManager.Capability.DELETE_AREA, Blockly.ComponentManager.Capability.DRAG_TARGET],
     })
     try {
-      Blockly.serialization.workspaces.load(loadJson<object | null>(codeKey(lesson.id), null) ?? startState(), ws)
+      const saved = isSandbox ? projectWorkspace : loadJson<object | null>(codeKey(lesson.id), null)
+      Blockly.serialization.workspaces.load(saved ?? startState(), ws)
       if (!ws.getBlocksByType('pg_start', false).length) throw new Error('missing start')
     } catch {
       Blockly.serialization.workspaces.load(startState(), ws)
@@ -207,32 +244,39 @@ export default function Playground() {
       setLoose(looseBlocks(ws))
     }
     measure()
-    ws.addChangeListener((event) => {
+    if (!readOnly) ws.addChangeListener((event) => {
       if (event.isUiEvent) return
       measure()
-      localStorage.setItem(codeKey(lesson.id), JSON.stringify(Blockly.serialization.workspaces.save(ws)))
+      const saved = Blockly.serialization.workspaces.save(ws)
+      if (isSandbox) saveDraft({ workspace: saved })
+      else localStorage.setItem(codeKey(lesson.id), JSON.stringify(saved))
     })
     const resize = new ResizeObserver(() => Blockly.svgResize(ws))
     resize.observe(host.current)
     return () => {
       runToken.current++
       resize.disconnect()
-      bin.dispose()
+      bin?.dispose()
       ws.dispose()
       workspace.current = null
     }
-  }, [fontsReady, lesson.id, lesson.blocks, lesson.conditions, lesson.goals.flag])
+  }, [fontsReady, isSandbox, lesson.id, lesson.blocks, lesson.conditions, lesson.goals.flag, projectWorkspace, readOnly, saveDraft, startScale])
 
   useEffect(() => {
     const element = drawer.current
     if (!element) return
-    const measure = () => setDrawerWidth(building || window.matchMedia('(max-width: 760px)').matches ? 0 : element.getBoundingClientRect().width + 16)
+    const sidePanel = isArena ? details.current : null
+    const measure = () => {
+      setDrawerWidth(building || window.matchMedia('(max-width: 760px)').matches ? 0 : element.getBoundingClientRect().width + 16)
+      setDetailsWidth(sidePanel && window.innerWidth > 1100 ? sidePanel.getBoundingClientRect().width + 16 : 0)
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
+    if (sidePanel) observer.observe(sidePanel)
     window.addEventListener('resize', measure)
     return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
-  }, [building])
+  }, [building, isArena, lessonOpen])
 
   useEffect(() => {
     if (!confetti) return
@@ -244,23 +288,34 @@ export default function Playground() {
 
   const succeed = (blocks: number) => {
     const earned = starsFor(lesson, blocks)
+    actor.current = { ...actor.current, action: 'idle', stamp: actor.current.stamp + 1, cheer: true }
+    sfx.achievement()
+    setConfetti(Date.now())
+    if (!isCourse) {
+      const record = isArena && (arenaBest === null || blocks < arenaBest)
+      if (record) {
+        setArenaBest(blocks)
+        localStorage.setItem(arenaBestKey(lesson.id), JSON.stringify(blocks))
+      }
+      const message = isArena
+        ? `${record ? 'New personal best: ' : 'Solved in '}${blocks} blocks.`
+        : canEdit ? 'Your project works!' : 'You made it through this project!'
+      setResult({ success: true, title: isArena ? 'Challenge complete!' : 'You did it!', message, stars: isArena ? earned : 0, blocks, first: false })
+      return
+    }
     const first = !stars[lesson.id]
     const next = { ...stars, [lesson.id]: Math.max(stars[lesson.id] ?? 0, earned) }
     setStars(next)
     localStorage.setItem(starsKey, JSON.stringify(next))
-    actor.current = { ...actor.current, action: 'idle', stamp: actor.current.stamp + 1, cheer: true }
-    sfx.achievement()
-    setConfetti(Date.now())
     const wasDone = course.lessons.every((entry) => (stars[entry.id] ?? 0) > 0)
     const nowDone = course.lessons.every((entry) => (next[entry.id] ?? 0) > 0)
     const courseIndex = courses.indexOf(course)
-    const nextCourse = courses.slice(courseIndex + 1).find((entry) => entry.lessons.length && entry.id !== 'free')
-    const tip = isSandbox ? 'Your level works! Build a harder one?'
-      : earned === 3 ? `Perfect — you used ${blocks} block${blocks === 1 ? '' : 's'}.`
+    const nextCourse = courses[courseIndex + 1]
+    const tip = earned === 3 ? `Perfect — you used ${blocks} block${blocks === 1 ? '' : 's'}.`
       : `Solved with ${blocks} blocks. Can you do it in ${lesson.par} for 3 stars?`
     setResult({
       success: true, title: maps.length > 1 ? 'Works on every map!' : 'You did it!', message: tip, stars: earned, blocks, first,
-      worldDone: !isSandbox && nowDone && !wasDone ? course : undefined, nextCourse,
+      worldDone: nowDone && !wasDone ? course : undefined, nextCourse,
     })
   }
 
@@ -281,7 +336,7 @@ export default function Playground() {
       return
     }
     if (lesson.limit && blocks > lesson.limit) {
-      setResult({ success: false, title: 'Too many blocks', message: `This lesson allows at most ${lesson.limit} blocks — you used ${blocks}.`, stars: 0, blocks, first: false })
+      setResult({ success: false, title: 'Too many blocks', message: `Use at most ${lesson.limit} blocks. Your program uses ${blocks}.`, stars: 0, blocks, first: false })
       return
     }
     const token = ++runToken.current
@@ -291,6 +346,7 @@ export default function Playground() {
       setTesting(m)
       setCells({ ...testMap.cells })
       setTick(0)
+      setBeam(null)
       setCount(usesCount ? 0 : null)
       actor.current = { ...testMap.start, action: 'idle', stamp: actor.current.stamp + 1, duration: 0.01, cheer: false, scan: actor.current.scan }
       await wait(maps.length > 1 ? 450 : 250)
@@ -337,6 +393,39 @@ export default function Playground() {
           }
           if (event.type === 'jump') sfx.jump(); else sfx.step()
           await wait(event.type === 'jump' ? 640 : event.type === 'slide' ? 260 : 440)
+          break
+        case 'bridge':
+          setTick(event.tick)
+          setCells((list) => ({ ...list, [key(event.x, event.y)]: 'bridge' }))
+          sfx.build()
+          await wait(380)
+          break
+        case 'warp': {
+          setTick(event.tick)
+          const color = cellsRef.current[key(a.x, a.y)] === 'portalB' ? '#9bf3df' : '#bda3ff'
+          const origin = { id: ++burstId.current, x: a.x, y: a.y, color }
+          const destination = { id: ++burstId.current, x: event.x, y: event.y, color }
+          setBursts((list) => [...list.slice(-4), origin, destination])
+          actor.current = { ...a, x: event.x, y: event.y, action: 'idle', stamp: a.stamp + 1, duration, cheer: false }
+          sfx.portal()
+          await wait(520)
+          break
+        }
+        case 'beam':
+          setTick(event.tick)
+          setBeam(event.path)
+          if (event.lit) {
+            setCells((list) => ({ ...list, [key(event.x, event.y)]: 'litCrystal' }))
+            sfx.collect()
+          } else sfx.click()
+          await wait(500)
+          if (runToken.current === token) setBeam(null)
+          break
+        case 'tiles':
+          setTick(event.tick)
+          setCells((list) => ({ ...list, ...event.changes }))
+          sfx.build()
+          await wait(380)
           break
         case 'turn':
           setTick(event.tick)
@@ -399,21 +488,17 @@ export default function Playground() {
   }
 
   const openLesson = (id: string) => {
-    if (!unlockedLesson(id)) return
+    if (!isLessonUnlocked(id, stars)) return
     sfx.click()
     stop()
-    setLessonId(id)
-    setMode('code')
-    setCoursesOpen(false)
-    setLessonOpen(true)
-    setResult(null)
+    navigate(`/meadow/lessons/${id}`)
   }
 
-  const nextLesson = index >= 0 && index < lessons.length - 1 && lessons[index + 1].id !== SANDBOX ? lessons[index + 1] : null
+  const nextLesson = index >= 0 ? lessons[index + 1] : undefined
 
   const editCell = (x: number, y: number) => {
     const cellKey = key(x, y)
-    const next: Sandbox = { ...sandbox, start: { ...sandbox.start }, cells: { ...sandbox.cells } }
+    const next: ProjectMap = { ...sandbox, start: { ...sandbox.start }, cells: { ...sandbox.cells } }
     const isStart = next.start.x === x && next.start.y === y
     if (tool === 'start') {
       if (isStart) next.start.heading = ((next.start.heading + 1) % 4) as Heading
@@ -427,33 +512,40 @@ export default function Playground() {
     }
     sfx.build()
     setSandbox(next)
-    localStorage.setItem(sandboxKey, JSON.stringify(next))
+    saveDraft({ map: next })
   }
 
   const pickWorld = (world: WorldId) => {
     sfx.click()
     const next = { ...sandbox, world }
     setSandbox(next)
-    localStorage.setItem(sandboxKey, JSON.stringify(next))
+    saveDraft({ map: next })
     setTool('flag')
   }
 
   const finishCreating = () => {
-    localStorage.setItem(lookKey, JSON.stringify(look))
+    localStorage.setItem(coderLookKey, JSON.stringify(look))
     setCreating(false)
   }
 
   const goalItems = goalText(goals)
   if (lesson.limit) goalItems.push(`Use at most ${lesson.limit} blocks`)
-  const mapSelected = courses.find((entry) => entry.id === mapCourse) ?? course
+  const inspectedName = inspected && (arenaTileLabels[cells[key(inspected.x, inspected.y)]] ?? 'Walkway')
+
+  const remix = () => {
+    if (!project) return
+    try { navigate(`/atelier/${createDraft(project).id}`) }
+    catch { setSaveError('This browser could not save the remix.') }
+  }
 
   return (
     <div className={`lp-app pg-app world-${theme.id}${building ? ' building' : ''}${pythonOpen ? ' python-open' : ''}`}
-      style={{ '--drawer': `${drawerWidth}px`, '--course': course.color } as CSSProperties}>
+      style={{ '--drawer': `${drawerWidth}px`, '--course': accent } as CSSProperties}>
       <div className="lp-stage" style={{ background: theme.sky }}>
         {fontsReady && (
-          <Scene theme={theme} cells={cells} actor={actor} look={look} orbit={orbit} drawerWidth={drawerWidth} building={building}
-            start={map.start} flagGlow={result?.success ?? false} bursts={bursts} bubble={bubbleRef} tick={tick} onCell={editCell} />
+          <Scene theme={theme} cells={cells} actor={actor} look={look} orbit={orbit} drawerWidth={drawerWidth} detailsWidth={detailsWidth} building={building}
+            start={map.start} flagGlow={result?.success ?? false} bursts={bursts} beam={beam} bubble={bubbleRef} tick={tick} onCell={editCell}
+            size={(maps[testing ?? variant] ?? map).size ?? GRID} inspect={isArena ? (x, y) => { setInspected({ x, y }); setLessonOpen(true) } : undefined} />
         )}
       </div>
 
@@ -464,30 +556,36 @@ export default function Playground() {
           <a className="toy-btn brand-pill" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }} title="Back to the island">
             <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>sprout<b>.</b>
           </a>
-          <button type="button" className="toy-btn yellow" onClick={() => { sfx.click(); setMapCourse(course.id); setCoursesOpen(true) }}><BookOpen size={16} /> Worlds</button>
+          {isCourse && <button type="button" className="toy-btn yellow" onClick={() => { sfx.click(); stop(); navigate('/meadow') }}><ArrowLeft size={16} /> Back to Meadow</button>}
+          {isArena && <button type="button" className="toy-btn yellow" onClick={() => navigate('/arena')}><ArrowLeft size={16} /> Challenges</button>}
+          {canEdit && <button type="button" className="toy-btn yellow" onClick={() => navigate('/atelier')}><FolderOpen size={16} /> My Projects</button>}
+          {readOnly && <button type="button" className="toy-btn yellow" onClick={() => navigate('/showcase')}><ArrowLeft size={16} /> Showcase</button>}
         </div>
         <div className="quest pg-quest">
-          <div className="quest-level" style={{ background: course.color }}>
-            <span className="pg-world-emoji">{isSandbox ? '🛠️' : course.emoji}</span>
-            <small>{isSandbox ? 'FREE' : `${inCourse + 1}/${course.lessons.length}`}</small>
+          <div className="quest-level" style={{ background: accent }}>
+            <span className="pg-world-emoji">{isArena ? '🏁' : isSandbox ? '🛠️' : course.emoji}</span>
+            <small>{isSandbox ? (readOnly ? 'PLAY' : 'MAKE') : isArena ? 'QUEST' : `${inCourse + 1}/${course.lessons.length}`}</small>
           </div>
           <div className="quest-body">
-            <p className="quest-title">{isSandbox ? `${theme.name} · Your own level` : `${theme.name} · ${lesson.title}`}</p>
-            <p className="quest-hint">{course.learn} — {goalItems.join(' · ')}</p>
-            <div className="pg-stars" aria-label={`${stars[lesson.id] ?? 0} of 3 stars`}>
+            <p className="quest-title">{isSandbox ? projectTitle : `${theme.name} · ${lesson.title}`}</p>
+            <p className="quest-hint">{goalItems.length > 0 ? goalItems.join(' · ') : `${theme.name} · ${readOnly ? 'Shared project' : 'Build and code'}`}</p>
+            {isCourse && <div className="pg-stars" aria-label={`${stars[lesson.id] ?? 0} of 3 stars`}>
               {[1, 2, 3].map((n) => <Star key={n} size={16} className={(stars[lesson.id] ?? 0) >= n ? 'on' : ''} />)}
               <span>{rank} · {totalStars} ★</span>
-            </div>
+            </div>}
+            {isArena && arenaBest !== null && <p className="quest-hint">Best: {arenaBest} blocks</p>}
           </div>
         </div>
         <div className="hud-right">
-          {isSandbox && (
+          {canEdit && (
             <div className="pg-modes" role="group" aria-label="Mode">
               <button type="button" className={mode === 'build' ? 'on' : ''} onClick={() => { stop(); resetWorld(); setMode('build') }}><Hammer size={15} /> Build</button>
               <button type="button" className={mode === 'code' ? 'on' : ''} onClick={() => setMode('code')}><Code2 size={15} /> Code</button>
             </div>
           )}
-          <button type="button" className="toy-btn icon" onClick={() => setCreating(true)} aria-label="Edit your coder" title="Edit your coder"><UserRound size={17} /></button>
+          {canEdit && <button type="button" className="toy-btn lime" onClick={() => setShareOpen(true)} disabled={running}><Link2 size={16} /> Share</button>}
+          {readOnly && <button type="button" className="toy-btn lime" onClick={remix}><Plus size={16} /> Remix</button>}
+          {!isCourse && <button type="button" className="toy-btn icon" onClick={() => setCreating(true)} aria-label="Edit your coder" title="Edit your coder"><UserRound size={17} /></button>}
           <button type="button" className="toy-btn icon" onClick={() => { setMuted(!muted); setMutedState(!muted) }} aria-label={muted ? 'Sound on' : 'Sound off'}>
             {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
           </button>
@@ -496,7 +594,7 @@ export default function Playground() {
 
       <section ref={drawer} className="lp-drawer pg-drawer" aria-label="Code" aria-hidden={building} inert={building}>
         <div className="drawer-head">
-          <span className="drawer-title"><Puzzle size={17} /> Your program</span>
+          <span className="drawer-title"><Puzzle size={17} /> {readOnly ? 'Project program' : 'Your program'}</span>
           <span className={`pg-count${overLimit ? ' over' : ''}`}>{blockCount}{lesson.limit ? ` / ${lesson.limit}` : ''} blocks</span>
           <button type="button" className={`toy-btn small${pythonOpen ? ' pressed' : ''}`} onClick={() => setPythonOpen((open) => !open)} title="See your program as Python">
             <Code2 size={14} /> Python
@@ -506,23 +604,22 @@ export default function Playground() {
           <div ref={host} className="lp-blockly pg-blockly" />
           {loose > 0 && !running && <p className="pg-loose">Loose blocks don’t run — snap them under a start, event or “define” block.</p>}
           <div className="lp-dock" role="toolbar" aria-label="Editor tools">
-            <button type="button" title="Undo" aria-label="Undo" onClick={() => workspace.current?.undo(false)}><Undo2 size={16} /></button>
-            <button type="button" title="Redo" aria-label="Redo" onClick={() => workspace.current?.undo(true)}><Redo2 size={16} /></button>
-            <i />
+            {!readOnly && <><button type="button" title="Undo" aria-label="Undo" onClick={() => workspace.current?.undo(false)}><Undo2 size={16} /></button>
+              <button type="button" title="Redo" aria-label="Redo" onClick={() => workspace.current?.undo(true)}><Redo2 size={16} /></button><i /></>}
             <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => workspace.current?.zoomCenter(-1)}><ZoomOut size={16} /></button>
             <button type="button" title="Zoom in" aria-label="Zoom in" onClick={() => workspace.current?.zoomCenter(1)}><ZoomIn size={16} /></button>
-            <button type="button" title="Tidy up" aria-label="Tidy up" onClick={() => workspace.current?.cleanUp()}><WandSparkles size={16} /></button>
+            {!readOnly && <button type="button" title="Tidy up" aria-label="Tidy up" onClick={() => workspace.current?.cleanUp()}><WandSparkles size={16} /></button>}
           </div>
-          <button ref={binRef} type="button" className={`lp-compost ${compost}`} tabIndex={-1} title="Drop blocks here to remove them" aria-label="Compost bin">
+          {!readOnly && <button ref={binRef} type="button" className={`lp-compost ${compost}`} tabIndex={-1} title="Drop blocks here to remove them" aria-label="Compost bin">
             <Recycle size={19} /><span>{compost === 'hover' ? 'Drop to compost' : compost === 'munch' ? 'Composted!' : 'Compost'}</span>
-          </button>
+          </button>}
           {running && <div className="lp-watch-veil" />}
         </div>
       </section>
 
       {pythonOpen && !building && (
         <section className="pg-python" aria-label="Your program in Python">
-          <header><Code2 size={15} /> <strong>main.py</strong><span>{course.id === 'python' ? 'This is real Python!' : 'Your blocks as Python'}</span>
+          <header><Code2 size={15} /> <strong>main.py</strong><span>{isCourse && course.id === 'python' ? 'This is real Python!' : 'Your blocks as Python'}</span>
             <button type="button" className="card-close" aria-label="Close Python" onClick={() => setPythonOpen(false)}><X size={14} /></button>
           </header>
           <pre>{python.map((line, i) => (
@@ -532,23 +629,34 @@ export default function Playground() {
       )}
 
       {lessonOpen ? (
-        <aside className="pg-lesson" aria-label="Lesson">
-          <button type="button" className="card-close" aria-label="Hide lesson" onClick={() => setLessonOpen(false)}><X size={16} /></button>
-          <p className="card-eyebrow">{course.emoji} {course.learn} · {lesson.concept}</p>
-          <h2>{isSandbox ? 'Your own level' : lesson.title}</h2>
-          {lesson.intro.map((line) => <p key={line} className="card-body">{line}</p>)}
+        <aside ref={details} className="pg-lesson" aria-label={isSandbox ? 'Project details' : isArena ? 'Challenge details' : 'Lesson'}>
+          <button type="button" className="card-close" aria-label="Hide details" onClick={() => setLessonOpen(false)}><X size={16} /></button>
+          <p className="card-eyebrow">{isSandbox ? (readOnly ? 'Shared project' : 'Atelier') : `${arenaTheme?.name ?? `${course.emoji} ${course.learn}`} · ${lesson.concept}`}</p>
+          {canEdit ? (
+            <label className="project-name">Project name
+              <input value={title} maxLength={60} onChange={(event) => setTitle(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} onBlur={(event) => {
+                  const name = event.currentTarget.value.trim() || 'Untitled project'
+                  setTitle(name)
+                  saveDraft({ title: name })
+                }} />
+            </label>
+          ) : <h2>{isSandbox ? projectTitle : lesson.title}</h2>}
+          {!readOnly && lesson.intro.map((line) => <p key={line} className="card-body">{line}</p>)}
           <ul className="pg-goals">{goalItems.map((goal) => <li key={goal}><Check size={13} strokeWidth={3} /> {goal}</li>)}</ul>
+          {isArena && <p className="pg-inspect" aria-live="polite">{inspectedName || 'Select a tile to inspect it.'}</p>}
           {maps.length > 1 && (
             <div className="pg-variants" role="group" aria-label="Test maps">
               <span>Test maps</span>
               {maps.map((_, i) => (
-                <button key={i} type="button" className={(testing ?? variant) === i ? 'on' : ''} disabled={running} onClick={() => { setVariant(i); setResult(null) }}>{i + 1}</button>
+                <button key={i} type="button" className={(testing ?? variant) === i ? 'on' : ''} disabled={running}
+                  onClick={() => { setVariant(i); setResult(null); setInspected(null) }}>{i + 1}</button>
               ))}
             </div>
           )}
-          {isSandbox && (
+          {canEdit && (
             <div className="pg-worlds" role="group" aria-label="World">
-              {courses.filter((entry) => entry.id !== 'free').map((entry) => {
+              {courses.map((entry) => {
                 const open = unlockedCourse(entry)
                 return (
                   <button key={entry.id} type="button" className={sandbox.world === entry.world ? 'on' : ''} disabled={!open}
@@ -563,7 +671,7 @@ export default function Playground() {
             : <button type="button" className="toy-btn small" onClick={() => setHint(true)}><Lightbulb size={14} /> Show a hint</button>)}
         </aside>
       ) : (
-        <button type="button" className="toy-btn pg-lesson-toggle" onClick={() => setLessonOpen(true)}><Lightbulb size={16} /> Lesson</button>
+        <button type="button" className="toy-btn pg-lesson-toggle" onClick={() => setLessonOpen(true)}><Lightbulb size={16} /> {isCourse ? 'Lesson' : 'Details'}</button>
       )}
 
       {testing !== null && maps.length > 1 && (
@@ -616,7 +724,7 @@ export default function Playground() {
         </div>
       ) : (
         <div className={`pg-result ${result.success ? 'win' : 'lose'}`} role="dialog" aria-label={result.title}>
-          {result.success && (
+          {result.success && !isSandbox && (
             <div className="pg-result-stars">
               {[1, 2, 3].map((n) => <Star key={n} size={40} className={result.stars >= n ? 'on' : ''} style={{ animationDelay: `${n * 0.15}s` }} />)}
             </div>
@@ -634,7 +742,8 @@ export default function Playground() {
                 {nextLesson && !isSandbox && (
                   <button type="button" className="toy-btn lime small" onClick={() => openLesson(nextLesson.id)}>Next: {nextLesson.title} <ArrowRight size={14} /></button>
                 )}
-                {isSandbox && <button type="button" className="toy-btn lime small" onClick={() => { resetWorld(); setResult(null); setMode('build') }}><Hammer size={14} /> Build more</button>}
+                {canEdit && <button type="button" className="toy-btn lime small" onClick={() => { resetWorld(); setResult(null); setMode('build') }}><Hammer size={14} /> Build more</button>}
+                {isArena && <button type="button" className="toy-btn lime small" onClick={() => navigate('/arena')}>More challenges <ArrowRight size={14} /></button>}
               </>
             ) : (
               <>
@@ -646,52 +755,16 @@ export default function Playground() {
         </div>
       ))}
 
-      {coursesOpen && (
-        <div className="reader pg-courses" role="dialog" aria-label="Worlds">
-          <div className="reader-bar">
-            <button type="button" className="toy-btn small" onClick={() => setCoursesOpen(false)}><ArrowLeft size={15} /> Back to {theme.name}</button>
-            <span className="reader-note">{totalStars} ★ collected · rank: {rank}</span>
-          </div>
-          <div className="pg-world-screen">
-            <header className="places-hero">
-              <p className="intro-sticker">● Interactive courses</p>
-              <h1>Seven worlds. One coder: you.</h1>
-              <p>Every world teaches one big idea of programming with its own puzzles. Earn stars to sail to the next island.</p>
-            </header>
-            <CourseMap selected={mapSelected.id} current={course.id} stars={stars} unlocked={unlockedCourse} onSelect={(id) => { sfx.click(); setMapCourse(id) }} />
-            <section className="pg-course" style={{ '--c': mapSelected.color } as CSSProperties}>
-              <div className="pg-course-head">
-                <span className="pg-course-num">{mapSelected.emoji}</span>
-                <div>
-                  <p className="card-eyebrow">{mapSelected.learn} · {themes[mapSelected.world].name}</p>
-                  <h2>{mapSelected.title}</h2>
-                </div>
-                {!unlockedCourse(mapSelected) && <span className="pg-soon"><Lock size={11} /> Locked</span>}
-              </div>
-              <p className="card-body">{mapSelected.summary}</p>
-              <div className="pg-lessons">
-                {mapSelected.lessons.map((entry, i) => {
-                  const open = unlockedLesson(entry.id)
-                  const got = stars[entry.id] ?? 0
-                  return (
-                    <button key={entry.id} type="button" className={`pg-lesson-pill${entry.id === lesson.id ? ' current' : ''}${got ? ' done' : ''}`}
-                      disabled={!open} onClick={() => openLesson(entry.id)}>
-                      <b>{open ? (mapSelected.id === 'free' ? <Sparkles size={14} /> : i + 1) : <Lock size={13} />}</b>
-                      <span>{entry.title}<small>{entry.concept}</small></span>
-                      <em>{[1, 2, 3].map((n) => <Star key={n} size={11} className={got >= n ? 'on' : ''} />)}</em>
-                    </button>
-                  )
-                })}
-              </div>
-              {!unlockedCourse(mapSelected) && <p className="pg-locked-note">Finish the lessons before this world to sail here.</p>}
-            </section>
-          </div>
-        </div>
-      )}
-
       {creating && (
         <AvatarCreator look={look} onChange={setLook} onDone={finishCreating} eyebrow="Welcome to the Playground" title="Make your coder" />
       )}
+
+      {saveError && <p className="project-save-error" role="alert">{saveError}</p>}
+      {shareOpen && <ProjectShare onClose={() => setShareOpen(false)} snapshot={() => {
+        const ws = workspace.current
+        if (!ws || !toProgram(ws).main.length) throw new Error('Add a program under the Run block before sharing.')
+        return { version: 1, title: projectTitle, map: sandbox, workspace: Blockly.serialization.workspaces.save(ws) }
+      }} />}
 
       {confetti > 0 && (
         <div key={confetti} className="confetti" aria-hidden="true">
