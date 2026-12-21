@@ -9,9 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/dm-sans": "^5.2.0",
-    "@fontsource-variable/outfit": "^5.2.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@react-three/fiber": "^9.1.0",
+    "blockly": "^13.5.1",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

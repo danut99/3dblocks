@@ -5,7 +5,7 @@ import {
   BoxGeometry, CanvasTexture, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry,
   Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector3,
 } from 'three'
-import type { ObjectKind } from './playground'
+export type ObjectKind = 'robot' | 'apple' | 'tree' | 'rock'
 
 const sphere = new SphereGeometry(1, 16, 12)
 const poly = new IcosahedronGeometry(1, 1)

@@ -9,6 +9,7 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('/three/build/three.core.js')) return 'three-core'
           if (id.includes('/three/build/three.module.js')) return 'three-webgl'
+          if (id.includes('/node_modules/blockly/')) return 'blockly'
         },
       },
     },
