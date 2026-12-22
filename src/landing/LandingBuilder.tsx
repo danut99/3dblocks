@@ -517,7 +517,7 @@ export default function LandingBuilder() {
       <div className="lp-stage" data-time={model.life.time}>
         {fontsReady && (
           <World model={model} focus={watchPlace ?? focus} near={near} drawerWidth={drawerWidth} view={view} look={look} player={player} walkTo={walkTo} orbit={orbit}
-            teleportCount={teleportCount} inputEnabled={playing && !listOpen && !mapOpen && mode === 'build'} pins={pins} card={cardRef} cardFor={openCard}
+            teleportCount={teleportCount} inputEnabled={playing && !listOpen && !mapOpen && mode === 'build'} pins={pins}
             onNear={onNear} onActivate={activate} onWalkStart={onWalkStart} onPortal={() => enterMeadow()}
             watchPlace={watchPlace} onWatchCameraReady={onWatchCameraReady} onWatchBuildComplete={onWatchBuildComplete}
             fallback={<PlacesList onCta={runCta} />} />

@@ -5,9 +5,9 @@ import type { ExpeditionId } from '../expeditions/maps'
 
 export type ProjectMap = MapDef & { world: WorldId }
 export type ProjectSnapshot = { version: 1; title: string; map: ProjectMap; workspace: object | null }
-export type Draft = ProjectSnapshot & { id: string }
+export type Draft = ProjectSnapshot & { id: string; updatedAt?: number }
 export type IslandSnapshot = { version: 2; title: string; map: IslandProjectMap }
-export type IslandDraft = IslandSnapshot & { id: string; editor?: object }
+export type IslandDraft = IslandSnapshot & { id: string; editor?: object; updatedAt?: number }
 export type GridSharedProject = ProjectSnapshot & { id: string; listed: boolean }
 export type IslandSharedProject = IslandSnapshot & { id: string; listed: boolean }
 export type SharedProject = GridSharedProject | IslandSharedProject
@@ -35,8 +35,8 @@ export function getDrafts() {
   return drafts
 }
 
-function addDraft<T extends ProjectSnapshot | IslandSnapshot>(source: T): T & { id: string } {
-  const draft = { ...source, id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('') }
+function addDraft<T extends ProjectSnapshot | IslandSnapshot>(source: T): T & { id: string; updatedAt: number } {
+  const draft = { ...source, updatedAt: Date.now(), id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('') }
   localStorage.setItem(draftKey, JSON.stringify([draft, ...getDrafts()]))
   return draft
 }
@@ -55,14 +55,26 @@ export function updateDraft(id: string, changes: Partial<Pick<Draft, 'title' | '
   const drafts = getDrafts()
   const draft = drafts.find((entry): entry is Draft => entry.id === id && entry.version === 1)
   if (!draft) throw new Error('Project not found.')
-  localStorage.setItem(draftKey, JSON.stringify(drafts.map((entry) => entry === draft ? { ...draft, ...changes } : entry)))
+  localStorage.setItem(draftKey, JSON.stringify(drafts.map((entry) => entry === draft ? { ...draft, ...changes, updatedAt: Date.now() } : entry)))
 }
 
 export function updateIslandDraft(id: string, changes: Partial<Pick<IslandDraft, 'title' | 'map' | 'editor'>>) {
   const drafts = getDrafts()
   const draft = drafts.find((entry): entry is IslandDraft => entry.id === id && entry.version === 2)
   if (!draft) throw new Error('Island project not found.')
-  localStorage.setItem(draftKey, JSON.stringify(drafts.map((entry) => entry === draft ? { ...draft, ...changes } : entry)))
+  localStorage.setItem(draftKey, JSON.stringify(drafts.map((entry) => entry === draft ? { ...draft, ...changes, updatedAt: Date.now() } : entry)))
+}
+
+export function deleteDraft(id: string) {
+  localStorage.setItem(draftKey, JSON.stringify(getDrafts().filter((entry) => entry.id !== id)))
+}
+
+export function duplicateDraft(id: string) {
+  const source = getDrafts().find((entry) => entry.id === id)
+  if (!source) throw new Error('Project not found.')
+  const title = `${source.title.slice(0, 48)} (copy)`
+  if (source.version === 1) return addDraft<ProjectSnapshot>(structuredClone({ version: 1, title, map: source.map, workspace: source.workspace }))
+  return addDraft<IslandSnapshot>(structuredClone({ version: 2, title, map: source.map }))
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {

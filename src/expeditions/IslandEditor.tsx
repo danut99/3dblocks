@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import * as Blockly from 'blockly/core'
-import { ArrowLeft, Crosshair, LocateFixed, Play, Plus, Redo2, Share2, Undo2 } from 'lucide-react'
+import { ArrowLeft, BookOpen, Building2, ChevronLeft, Crosshair, Flag, Shuffle, Maximize2, Minimize2, Mountain, PanelLeftOpen, Play, Plus, Puzzle, Recycle, Redo2, Scan,
+  RotateCcw, RotateCw, Search, Share2, SlidersHorizontal, Sprout, Trash2, TreeDeciduous, Trophy, Undo2, WandSparkles, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { navigate } from '../router'
 import ProjectShare from '../playground/ProjectShare'
 import { updateIslandDraft } from '../playground/projects'
 import type { IslandDraft } from '../playground/projects'
+import { CompostBin } from '../landing/compost'
+import type { CompostState } from '../landing/compost'
+import { loadFonts } from '../world/labels'
 import type { Point } from '../world/terrain'
 import { IslandPlay } from './Expedition'
 import { IslandPreview } from './ExpeditionScene'
-import { blockPoint, bridgeBlock, islandBlockLibrary, islandTheme, islandToolbox, islandWorkspaceState, isObjectBlock, isRuleBlock, landBlock,
-  objectFromBlock, readIsland, registerIslandBlocks, ruleFromBlock, ruleLabels, setBlockPoint, worldStart } from './islandBlocks'
+import type { PreviewControls } from './ExpeditionScene'
+import { blockPoint, bridgeBlock, focusIsland, isSpanBlock, riverBlock, roadBlock, islandBlockLibrary, openIslands, snapToIsland, islandTheme, islandToolbox, islandWorkspaceState, isObjectBlock, isRuleBlock, landBlock,
+  nearestLand, objectFromBlock, readIsland, regroupIsland, registerIslandBlocks, ruleFromBlock, ruleLabels, setBlockPoint, worldStart } from './islandBlocks'
 import { characterLooks, islandProblem, objectLabels, playableIsland } from './islandProject'
 import type { IslandObject, IslandProjectMap, IslandRule } from './islandProject'
-import { interactive } from './maps'
+import { buildingKinds, colourKinds, expeditions, interactive, islandLooks, radiusKinds } from './maps'
+import type { IslandShape, IslandStyle, IslandTerrain, SceneryAmount } from './maps'
 import './islandEditor.css'
 
 type Props = {
@@ -24,31 +31,131 @@ type Props = {
   onChange: (map: IslandProjectMap, editor: object) => void
 }
 
+const layoutKey = 'sprout.atelier.layout.v1'
+const cardWidth = 340
+const clampDrawer = (width: number, limit = 860) => Math.min(limit, Math.max(320, Math.round(width)))
+function loadLayout() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(layoutKey) ?? 'null') as { open?: boolean; width?: number } | null
+    if (saved && typeof saved.width === 'number') return { open: saved.open !== false, width: clampDrawer(saved.width) }
+  } catch { /* use the default layout */ }
+  return { open: true, width: 440 }
+}
+
+const railIcons = { land: Mountain, nature: TreeDeciduous, story: BookOpen, buildings: Building2, sports: Trophy, rules: Workflow }
+const shapeChoices: { id: IslandShape; label: string }[] = [
+  { id: 'pebble', label: 'Organic' }, { id: 'round', label: 'Round' }, { id: 'cove', label: 'Cove' }, { id: 'jagged', label: 'Jagged' },
+]
+const radiusTips: Record<string, string> = {
+  pond: "Players can't walk through water. Ducks and lily pads come with it.",
+  grove: 'A bunch of trees. Make it wider for a forest, or place several for a woodland.',
+  blossoms: 'A bed of flowers. Place a few for a meadow in bloom.',
+  boulders: 'A pile of boulders and pebbles.',
+  clearing: "Removes the island's automatic trees, rocks and flowers inside the circle (shown in the editor only). Bunches you add yourself stay.",
+}
+const amountChoices: { id: SceneryAmount; label: string }[] = [{ id: 'none', label: 'None' }, { id: 'few', label: 'Few' }, { id: 'normal', label: 'Normal' }, { id: 'lots', label: 'Lots' }]
+const styleChoices: { id: IslandStyle | 'auto'; label: string; mark?: string }[] = [
+  { id: 'auto', label: 'Same as world', mark: '🌍' },
+  ...(Object.entries(islandLooks) as [IslandStyle, (typeof islandLooks)[IslandStyle]][]).map(([id, { name, mark }]) => ({ id, label: name, mark })),
+]
+const terrainChoices: { id: IslandTerrain; label: string; mark: string }[] = [
+  { id: 'plain', label: 'Bare', mark: '⬜' }, { id: 'grass', label: 'Grass', mark: '🌾' }, { id: 'meadow', label: 'Meadow', mark: '🌱' }, { id: 'flowers', label: 'Flowers', mark: '🌸' },
+  { id: 'forest', label: 'Forest', mark: '🌲' }, { id: 'rocky', label: 'Rocky', mark: '🪨' },
+]
+
+function Field({ label, hint, children }: { label: ReactNode; hint?: string; children: ReactNode }) {
+  return <label className="island-field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
+}
+
 function EditText({ label, value, onChange, limit = 600, multiline = false }: {
   label: string; value: string; onChange: (value: string) => void; limit?: number; multiline?: boolean
 }) {
-  return <label>{label}{multiline
-    ? <textarea maxLength={limit} value={value} onChange={(event) => onChange(event.target.value)} />
-    : <input maxLength={limit} value={value} onChange={(event) => onChange(event.target.value)} />}</label>
+  return <Field label={label}>{multiline
+    ? <textarea rows={3} maxLength={limit} value={value} onChange={(event) => onChange(event.target.value)} />
+    : <input maxLength={limit} value={value} onChange={(event) => onChange(event.target.value)} />}</Field>
 }
 
 function Pick({ label, value, choices, onChange, placeholder = 'Choose an object' }: {
   label: string; value: string; choices: { id: string; name: string }[]; onChange: (id: string) => void; placeholder?: string
 }) {
   return (
-    <label>{label}<select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+    <Field label={label}><select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
       <option value="">{placeholder}</option>
       {value && !choices.some(({ id }) => id === value) && <option value={value}>Removed object</option>}
       {choices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-    </select></label>
+    </select></Field>
   )
 }
 
-function ObjectDetails({ object, onName, onDetails }: {
+function Chips<T extends string>({ label, value, options, onChange }: {
+  label: string; value: T; options: { id: T; label: string; mark?: string }[]; onChange: (id: T) => void
+}) {
+  return (
+    <div className="island-field" role="radiogroup" aria-label={label}>
+      <span>{label}</span>
+      <div className="island-chips">
+        {options.map((option) => (
+          <button key={option.id} type="button" role="radio" aria-checked={value === option.id} className={value === option.id ? 'on' : ''}
+            onClick={() => onChange(option.id)}>{option.mark && <i>{option.mark}</i>}{option.label}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const swatches: Record<'trees' | 'flowers' | 'rocks', { id: string; label: string }[]> = {
+  trees: [{ id: '#4f8f5f', label: 'Green' }, { id: '#2f5f4f', label: 'Pine' }, { id: '#8cc152', label: 'Spring' }, { id: '#e07b39', label: 'Autumn' },
+    { id: '#e5484d', label: 'Red' }, { id: '#f2c14e', label: 'Gold' }, { id: '#f29bb8', label: 'Blossom' }, { id: '#b48be0', label: 'Lilac' }, { id: '#eef3f5', label: 'Snow' }],
+  flowers: [{ id: '#f29bb8', label: 'Pink' }, { id: '#e5484d', label: 'Red' }, { id: '#f6a04d', label: 'Orange' }, { id: '#ffe066', label: 'Yellow' },
+    { id: '#fbf7ef', label: 'White' }, { id: '#b48be0', label: 'Lilac' }, { id: '#6fa8f5', label: 'Blue' }],
+  rocks: [{ id: '#8d9692', label: 'Grey' }, { id: '#5f7a88', label: 'Slate' }, { id: '#d8c39a', label: 'Sand' }, { id: '#c4704f', label: 'Clay' },
+    { id: '#4d4f55', label: 'Dark' }, { id: '#e8e6e1', label: 'Chalk' }],
+}
+
+/** Ready-made colours plus a picker for any other colour. Empty means the island's own colours. */
+function ColourPicker({ set, value, onChange }: { set: keyof typeof swatches; value?: string; onChange: (colour: string | undefined) => void }) {
+  const custom = value !== undefined && !swatches[set].some(({ id }) => id === value)
+  return (
+    <div className="island-field" role="radiogroup" aria-label="Colour">
+      <span>Colour</span>
+      <div className="island-swatches">
+        <button type="button" role="radio" aria-checked={value === undefined} className={'island-swatch auto' + (value === undefined ? ' on' : '')}
+          title="Island colours" aria-label="Island colours" onClick={() => onChange(undefined)} />
+        {swatches[set].map(({ id, label }) => (
+          <button key={id} type="button" role="radio" aria-checked={value === id} className={'island-swatch' + (value === id ? ' on' : '')}
+            style={{ background: id }} title={label} aria-label={label} onClick={() => onChange(id)} />
+        ))}
+        <label className={'island-swatch any' + (custom ? ' on' : '')} title="Any colour" style={custom ? { background: value } : undefined}>
+          <input type="color" aria-label="Any colour" value={value ?? swatches[set][0].id} onChange={(event) => onChange(event.target.value)} />
+        </label>
+      </div>
+    </div>
+  )
+}
+
+/** A slider that previews while you drag and only writes to the blocks when you let go. */
+function Size({ label, value, min, max, step = 0.1, unit = '', onCommit }: {
+  label: string; value: number; min: number; max: number; step?: number; unit?: string; onCommit: (value: number) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const commit = () => { if (draft !== value) onCommit(draft) }
+  return (
+    <Field label={<>{label}<b>{draft}{unit}</b></>}>
+      <input type="range" min={min} max={max} step={step} value={draft} onChange={(event) => setDraft(Number(event.target.value))}
+        onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+    </Field>
+  )
+}
+
+function ObjectDetails({ object, onName, onDetails, onTurn, onSize }: {
   object: IslandObject
   onName: (name: string) => void
   onDetails: (changes: Partial<IslandObject>) => void
+  onTurn: (degrees: number) => void
+  onSize: (radius: number) => void
 }) {
+  const building = buildingKinds.has(object.kind)
   const choices = object.choices
   const changeOption = (index: number, value: string) => {
     if (choices) onDetails({ choices: { ...choices, options: choices.options.map((option, i) => i === index ? value : option) } })
@@ -56,18 +163,27 @@ function ObjectDetails({ object, onName, onDetails }: {
   return (
     <>
       <EditText label="Name" value={object.name} onChange={onName} limit={60} />
-      {interactive(object) && <>
-        <EditText label={object.kind === 'keeper' ? 'Dialogue' : 'Message'} value={object.text} onChange={(text) => onDetails({ text })} multiline />
-        <EditText label="Action button" value={object.action} onChange={(action) => onDetails({ action })} limit={80} />
-        <EditText label="After interacting" value={object.result} onChange={(result) => onDetails({ result })} multiline />
-        <EditText label="Hint while locked" value={object.locked ?? ''} onChange={(locked) => onDetails({ locked })} />
-        <label className="island-check"><input type="checkbox" checked={!!choices}
-          onChange={(event) => onDetails({ choices: event.target.checked ? { options: ['First choice', 'Second choice', 'Third choice'], answer: 0 } : undefined })} /> Give the player a choice</label>
-        {choices && <>
-          {choices.options.map((value, i) => <EditText key={i} label={'Choice ' + (i + 1)} value={value} limit={80} onChange={(text) => changeOption(i, text)} />)}
-          <Pick label="Correct choice" value={String(choices.answer)} choices={choices.options.map((option, i) => ({ id: String(i), name: option || 'Choice ' + (i + 1) }))}
-            placeholder="Choose an answer" onChange={(answer) => { if (answer !== '') onDetails({ choices: { ...choices, answer: Number(answer) } }) }} />
-        </>}
+      {radiusKinds[object.kind] && <Size label="Radius" value={object.size ?? radiusKinds[object.kind]} min={2} max={10} onCommit={onSize} />}
+      {radiusKinds[object.kind] && <p className="island-tip">{radiusTips[object.kind]}</p>}
+      {colourKinds[object.kind] && <ColourPicker set={colourKinds[object.kind]} value={object.colour}
+        onChange={(colour) => onDetails({ colour })} />}
+      {building && <Size label="Turn" value={object.turn ?? 0} min={0} max={345} step={15} unit="°" onCommit={onTurn} />}
+      {building && <p className="island-tip">{object.kind === 'gate' ? 'The sign shows this name. ' : ''}Write a message and players can walk up and read it, like the places on the main island. Leave it empty and it is just scenery.</p>}
+      {(interactive(object) || building) && <>
+        <EditText label={object.kind === 'keeper' ? 'What they say' : building ? 'Message (optional)' : 'What the player reads'} value={object.text} onChange={(text) => onDetails({ text })} multiline />
+        {(!building || object.text.trim() !== '') && <EditText label="Button label" value={object.action} onChange={(action) => onDetails({ action })} limit={80} />}
+        {(!building || object.text.trim() !== '') && <details className="island-more">
+          <summary>More options</summary>
+          <EditText label="After using it" value={object.result} onChange={(result) => onDetails({ result })} multiline />
+          <EditText label="Hint while locked" value={object.locked ?? ''} onChange={(locked) => onDetails({ locked })} />
+          <label className="island-check"><input type="checkbox" checked={!!choices}
+            onChange={(event) => onDetails({ choices: event.target.checked ? { options: ['First choice', 'Second choice', 'Third choice'], answer: 0 } : undefined })} /> Ask the player to choose</label>
+          {choices && <>
+            {choices.options.map((value, i) => <EditText key={i} label={'Choice ' + (i + 1)} value={value} limit={80} onChange={(text) => changeOption(i, text)} />)}
+            <Pick label="Correct choice" value={String(choices.answer)} choices={choices.options.map((option, i) => ({ id: String(i), name: option || 'Choice ' + (i + 1) }))}
+              placeholder="Choose an answer" onChange={(answer) => { if (answer !== '') onDetails({ choices: { ...choices, answer: Number(answer) } }) }} />
+          </>}
+        </details>}
       </>}
     </>
   )
@@ -88,18 +204,46 @@ function RuleDetails({ rule, map, onChange }: { rule: IslandRule; map: IslandPro
   )
 }
 
+const clampWorld = (value: number) => Math.max(-100, Math.min(100, value))
+const islandOf = (workspace: Blockly.Workspace) => workspace.getBlocksByType(landBlock, true)[0] ?? null
+
 function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
   const host = useRef<HTMLDivElement>(null)
+  const binRef = useRef<HTMLButtonElement>(null)
   const ws = useRef<Blockly.WorkspaceSvg | null>(null)
+  const controls = useRef<PreviewControls | null>(null)
   const initial = useRef({ map, editor })
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
+  const resizing = useRef<{ x: number; width: number } | null>(null)
+  const regroupTimer = useRef(0)
+  const selectedRef = useRef('island')
+  const [fontsReady, setFontsReady] = useState(false)
+  const [layout, setLayout] = useState(loadLayout)
+  const [wide, setWide] = useState(false)
+  const [cardOpen, setCardOpen] = useState(() => window.innerWidth >= 1100)
+  const [viewport, setViewport] = useState(window.innerWidth)
   const [selectedId, setSelectedId] = useState('island')
+  selectedRef.current = selectedId
   const [ready, setReady] = useState(false)
   const [placing, setPlacing] = useState<'start' | 'end' | null>(null)
   const [adding, setAdding] = useState(false)
-  const [newType, setNewType] = useState(landBlock)
+  const [tab, setTab] = useState(islandBlockLibrary[0].id)
+  const [query, setQuery] = useState('')
+  const [compost, setCompost] = useState<CompostState>('idle')
+  const [rail, setRail] = useState<Record<string, HTMLElement>>({})
   const sceneMap = useMemo(() => playableIsland(title, map), [title, map])
+  // The drawer never takes the room the map needs.
+  const limit = Math.max(320, Math.min(860, viewport - 28 - (cardOpen ? cardWidth + 28 : 0) - 340))
+  const drawerWidth = clampDrawer(wide ? Math.max(layout.width, 720) : layout.width, limit)
+
+  useEffect(() => {
+    const onResize = () => setViewport(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
+  useEffect(() => { try { localStorage.setItem(layoutKey, JSON.stringify(layout)) } catch { /* layout just won't be remembered */ } }, [layout])
 
   function sync(workspace: Blockly.WorkspaceSvg) {
     const snapshot = readIsland(workspace, initial.current.map)
@@ -117,58 +261,135 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
   }
 
   useEffect(() => {
+    if (!fontsReady || !host.current) return
     registerIslandBlocks()
-    const workspace = Blockly.inject(host.current!, {
-      toolbox: islandToolbox, theme: islandTheme(), renderer: 'zelos', sounds: false, trashcan: true,
-      grid: { spacing: 24, length: 2, colour: '#ddd6be', snap: true }, move: { scrollbars: true, drag: true, wheel: false },
-      zoom: { controls: true, wheel: true, startScale: 0.81, minScale: 0.35, maxScale: 1.5 },
+    const workspace = Blockly.inject(host.current, {
+      toolbox: islandToolbox, theme: islandTheme(), renderer: 'zelos', sounds: false, trashcan: false,
+      grid: { spacing: 28, length: 2, colour: '#e3d9bd', snap: true }, move: { scrollbars: true, drag: true, wheel: false },
+      zoom: { controls: false, wheel: true, startScale: 0.78, minScale: 0.35, maxScale: 1.6, scaleSpeed: 1.15 },
     })
     ws.current = workspace
+    const toolbox = workspace.getToolbox() as Blockly.Toolbox
+    const hosts: Record<string, HTMLElement> = {}
+    for (const id of Object.keys(railIcons)) {
+      const div = (toolbox.getToolboxItemById(id) as Blockly.ToolboxCategory | null)?.getDiv()
+      const row = div?.querySelector('.blocklyToolboxCategory')
+      if (!div || !row) continue
+      div.classList.add('lp-cat', `lp-cat-${id}`)
+      const tile = document.createElement('span')
+      tile.className = 'lp-cat-tile'
+      row.prepend(tile)
+      hosts[id] = tile
+    }
+    setRail(hosts)
+    const bin = binRef.current ? new CompostBin(binRef.current, setCompost) : null
+    if (bin) workspace.getComponentManager().addComponent({
+      component: bin, weight: 1,
+      capabilities: [Blockly.ComponentManager.Capability.DELETE_AREA, Blockly.ComponentManager.Capability.DRAG_TARGET],
+    })
     const fallback = islandWorkspaceState(initial.current.map)
     try {
       Blockly.serialization.workspaces.load(initial.current.editor ?? fallback, workspace)
       if (!workspace.getBlockById('island')) throw new Error('Missing island block')
     } catch { Blockly.serialization.workspaces.load(fallback, workspace) }
+    regroupIsland(workspace)
+    focusIsland(workspace, workspace.getBlockById(selectedRef.current) ?? islandOf(workspace))
     workspace.clearUndo()
     const observer = new ResizeObserver(() => Blockly.svgResize(workspace))
-    observer.observe(host.current!)
+    observer.observe(host.current)
+    // A piece follows the island it sits on: after its position changes, move its block under that island.
+    const regroupSoon = () => {
+      window.clearTimeout(regroupTimer.current)
+      regroupTimer.current = window.setTimeout(() => {
+        if (workspace.isDragging() || Blockly.WidgetDiv.isVisible()) return regroupSoon()
+        if (!regroupIsland(workspace)) return
+        focusIsland(workspace, workspace.getBlockById(selectedRef.current))
+        sync(workspace)
+      }, 450)
+    }
+    const settle = () => window.setTimeout(() => {
+      if (workspace.isDragging()) return
+      focusIsland(workspace, workspace.getBlockById(selectedRef.current))
+    }, 0)
     const listener = (event: Blockly.Events.Abstract) => {
+      // Every island stays open while a block is being carried or picked, so any of them can take it.
+      if (event.type === Blockly.Events.TOOLBOX_ITEM_SELECT) openIslands(workspace)
+      if (event.type === Blockly.Events.BLOCK_DRAG) {
+        if ((event as Blockly.Events.BlockDrag).isStart) openIslands(workspace)
+        else settle()
+      }
+      if (event.type === Blockly.Events.BLOCK_MOVE) {
+        const moved = (event as Blockly.Events.BlockMove).blockId
+        window.setTimeout(() => {
+          const block = moved ? workspace.getBlockById(moved) : null
+          if (block && snapToIsland(block)) { focusIsland(workspace, block); sync(workspace) }
+        }, 0)
+      }
+      if (event.type === Blockly.Events.BLOCK_CHANGE) {
+        const change = event as Blockly.Events.BlockChange
+        if (change.element === 'field' && ['X', 'Z', 'WIDTH', 'DEPTH'].includes(change.name ?? '')) regroupSoon()
+      }
       if (event.type === Blockly.Events.SELECTED) {
         const id = (event as Blockly.Events.Selected).newElementId
-        if (id && workspace.getBlockById(id)) { setSelectedId(id); setPlacing(null) }
+        if (id && workspace.getBlockById(id) && id !== selectedRef.current) { selectedRef.current = id; setSelectedId(id); setPlacing(null); setCardOpen(true) }
       }
       if (!event.isUiEvent && !workspace.isDragging()) sync(workspace)
     }
     workspace.addChangeListener(listener)
     capture.current = () => sync(workspace)
     setReady(true)
-    return () => { capture.current = null; observer.disconnect(); workspace.dispose(); ws.current = null }
-  }, [])
+    return () => { window.clearTimeout(regroupTimer.current); capture.current = null; observer.disconnect(); bin?.dispose(); workspace.dispose(); ws.current = null }
+  }, [fontsReady])
 
   const selected = ready && ws.current ? ws.current.getBlockById(selectedId) ?? ws.current.getBlockById('island') : null
   const positionable = selected && !isRuleBlock(selected)
-  const selectedPoint = positionable ? blockPoint(selected, placing === 'end' ? 'TX' : 'X', placing === 'end' ? 'TZ' : 'Z') : null
-  const pieces = [{ id: 'island', name: 'Island settings' }, ...map.land.map(({ id }, index) => ({ id, name: 'Land ' + (index + 1) })),
-    ...map.bridges, ...map.objects, ...map.rules.map((rule, index) => ({ id: rule.id, name: (rule.kind === 'finish' ? 'Finish rule ' : 'Unlock rule ') + (index + 1) }))]
+  const selectedPoint = positionable ? blockPoint(selected) : null
+  const selectedEnd = selected && isSpanBlock(selected) ? blockPoint(selected, 'TX', 'TZ') : null
+  const followers: string[] = []
+  if (selected?.type === landBlock) {
+    const index = map.land.findIndex(({ id }) => id === selected.id)
+    if (index >= 0) {
+      followers.push(...map.objects.filter((piece) => nearestLand(map.land, piece) === index).map(({ id }) => id))
+      if (nearestLand(map.land, map.spawn) === index) followers.push('island')
+    }
+  }
+  const owners = (point: Point) => nearestLand(map.land, point)
+  const pieces = [{ id: 'island', name: 'Island settings', group: 'Story' },
+    ...map.land.flatMap(({ id, terrain = 'meadow' }, index) => {
+      const group = `Land ${index + 1} · ${terrain === 'plain' ? 'bare' : terrain}`
+      return [{ id, name: 'Land ' + (index + 1), group },
+        ...[...map.bridges, ...(map.rivers ?? []), ...(map.roads ?? [])].filter(({ from }) => owners(from) === index).map(({ id: bridge, name }) => ({ id: bridge, name, group })),
+        ...map.objects.filter((object) => owners(object) === index).map(({ id: object, name }) => ({ id: object, name, group }))]
+    }),
+    ...[...[...map.bridges, ...(map.rivers ?? []), ...(map.roads ?? [])].filter(({ from }) => owners(from) < 0), ...map.objects.filter((object) => owners(object) < 0)]
+      .map(({ id, name }) => ({ id, name, group: 'Between islands' })),
+    ...map.rules.map((rule, index) => ({ id: rule.id, name: (rule.kind === 'finish' ? 'Finish rule ' : 'Unlock rule ') + (index + 1), group: 'Rules' }))]
   const attached = !!selected && pieces.some(({ id }) => id === selected.id)
 
   function select(id: string) {
     if (!id) return
+    selectedRef.current = id
     setSelectedId(id)
     setPlacing(null)
+    setCardOpen(true)
     const block = ws.current?.getBlockById(id)
-    if (block instanceof Blockly.BlockSvg) ws.current?.centerOnBlock(id, true)
+    if (block instanceof Blockly.BlockSvg && ws.current) {
+      focusIsland(ws.current, block)
+      ws.current.centerOnBlock(id, true)
+      block.select()
+    }
   }
 
-  function addBlock() {
+  function addBlock(type: string) {
     const workspace = ws.current
     const root = workspace?.getBlockById('island')
-    const entry = islandBlockLibrary.flatMap(({ blocks }) => blocks).find(({ type }) => type === newType)
+    const entry = islandBlockLibrary.flatMap(({ blocks }) => blocks).find((item) => item.type === type)
     if (!workspace || !root || !entry) return
     let tail = root.getInputTargetBlock(entry.section)
     while (tail?.getNextBlock()) tail = tail.getNextBlock()
     const connection = tail ? tail.nextConnection : root.getInput(entry.section)?.connection
     if (!connection) return
+    const at = controls.current?.center() ?? { x: 0, z: 0 }
     Blockly.Events.setGroup(true)
     let block: Blockly.BlockSvg
     try {
@@ -176,12 +397,34 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
       block.initSvg()
       block.render()
       connection.connect(block.previousConnection!)
+      if (isSpanBlock(block)) {
+        setBlockPoint(block, { x: at.x - 3, z: at.z })
+        setBlockPoint(block, { x: at.x + 3, z: at.z }, 'TX', 'TZ')
+      } else if (!isRuleBlock(block)) setBlockPoint(block, at)
     } finally { Blockly.Events.setGroup(false) }
+    regroupIsland(workspace)
+    focusIsland(workspace, block)
     workspace.hideChaff()
     workspace.centerOnBlock(block.id, true)
+    block.select()
     setSelectedId(block.id)
-    setPlacing(isRuleBlock(block) ? null : 'start')
+    setPlacing(null)
+    setCardOpen(true)
     setAdding(false)
+    sync(workspace)
+  }
+
+  function setStart() {
+    select('island')
+    setPlacing('start')
+  }
+
+  function remove() {
+    const block = selected
+    const workspace = ws.current
+    if (!block || !workspace || block.id === 'island' || !block.isDeletable()) return
+    block.dispose(true)
+    setSelectedId('island')
     sync(workspace)
   }
 
@@ -195,7 +438,38 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
       else setBlockPoint(block, point)
     } finally { Blockly.Events.setGroup(false) }
     sync(workspace)
-    setPlacing(block.type === bridgeBlock && placing === 'start' ? 'end' : null)
+    setPlacing(isSpanBlock(block) && placing === 'start' ? 'end' : null)
+  }
+
+  function finishDrag(point: Point, end: boolean, id: string) {
+    const workspace = ws.current
+    const block = workspace?.getBlockById(id)
+    if (!block || !workspace || isRuleBlock(block)) return
+    const before = blockPoint(block, end ? 'TX' : 'X', end ? 'TZ' : 'Z')
+    Blockly.Events.setGroup(true)
+    try {
+      setBlockPoint(block, point, end ? 'TX' : 'X', end ? 'TZ' : 'Z')
+      if (block.type === landBlock) carryWithIsland(workspace, block, { x: point.x - before.x, z: point.z - before.z })
+    } finally { Blockly.Events.setGroup(false) }
+    sync(workspace)
+    if (placing) setPlacing(isSpanBlock(block) && !end ? 'end' : null)
+  }
+
+  /** Moving an island takes everything standing on it along, including the start flag and bridge ends. */
+  function carryWithIsland(workspace: Blockly.WorkspaceSvg, land: Blockly.Block, delta: Point) {
+    const index = map.land.findIndex(({ id }) => id === land.id)
+    if (index < 0) return
+    const on = (point: Point) => nearestLand(map.land, point) === index
+    const shift = (block: Blockly.Block, x: string, z: string) => {
+      const point = blockPoint(block, x, z)
+      if (on(point)) setBlockPoint(block, { x: clampWorld(point.x + delta.x), z: clampWorld(point.z + delta.z) }, x, z)
+    }
+    for (const piece of workspace.getAllBlocks(false)) {
+      if (isObjectBlock(piece)) shift(piece, 'X', 'Z')
+      else if (isSpanBlock(piece)) { shift(piece, 'X', 'Z'); shift(piece, 'TX', 'TZ') }
+    }
+    const start = workspace.getBlockById('island')
+    if (start) shift(start, 'X', 'Z')
   }
 
   function saveData(data: object) {
@@ -204,59 +478,205 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
     sync(ws.current)
   }
 
+  function toggleDrawer(open = !layout.open) { setLayout((current) => ({ ...current, open })) }
+  function startResize(event: PointerEvent<HTMLDivElement>) {
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    resizing.current = { x: event.clientX, width: drawerWidth }
+    setWide(false)
+  }
+  function resize(event: PointerEvent<HTMLDivElement>) {
+    const start = resizing.current
+    if (start) setLayout((current) => ({ ...current, width: clampDrawer(start.width + event.clientX - start.x, limit) }))
+  }
+  function resizeKey(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.shiftKey ? 80 : 24
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      setWide(false)
+      setLayout((current) => ({ ...current, width: clampDrawer(drawerWidth + (event.key === 'ArrowRight' ? step : -step), limit) }))
+    } else if (event.key === 'Enter') toggleDrawer(false)
+  }
+
+  const kind = selected?.type === worldStart ? 'Story & start' : selected?.type === landBlock ? 'Land' : selected?.type === bridgeBlock ? 'Bridge' : selected?.type === riverBlock ? 'River' : selected?.type === roadBlock ? 'Road'
+    : selected && isObjectBlock(selected) ? (objectFromBlock(selected).kind === 'keeper' ? 'Character' : buildingKinds.has(objectFromBlock(selected).kind) ? 'Building · ' + objectLabels[objectFromBlock(selected).kind] : objectLabels[objectFromBlock(selected).kind])
+      : selected && isRuleBlock(selected) ? 'Rule' : 'Piece'
+  const heading = pieces.find(({ id }) => id === selected?.id)?.name ?? 'Loose block'
+
   let inspector: ReactNode = null
   if (selected?.type === worldStart) inspector = <>
+    <Field label="World"><select aria-label="World" value={String(selected.getFieldValue('THEME'))}
+      onChange={(event) => selected.setFieldValue(event.target.value, 'THEME')}>
+      {Object.values(expeditions).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    </select></Field>
+    <Field label="Explorer"><select aria-label="Explorer" value={String(selected.getFieldValue('PLAYER'))}
+      onChange={(event) => selected.setFieldValue(event.target.value, 'PLAYER')}>
+      {Object.entries(characterLooks).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
+    </select></Field>
     <EditText label="Story introduction" value={map.intro} onChange={(intro) => saveData({ intro, ending: map.ending })} multiline />
     <EditText label="Story ending" value={map.ending} onChange={(ending) => saveData({ intro: map.intro, ending })} limit={100} />
   </>
-  else if (selected?.type === bridgeBlock) inspector = <EditText label="Bridge name" limit={60}
-    value={String(selected.getFieldValue('NAME'))} onChange={(name) => selected.setFieldValue(name, 'NAME')} />
+  else if (selected?.type === landBlock) inspector = <>
+    <Chips label="Island type" value={(String(selected.getFieldValue('STYLE')) || 'auto') as IslandStyle | 'auto'} options={styleChoices}
+      onChange={(id) => selected.setFieldValue(id, 'STYLE')} />
+    <Chips label="Shape" value={String(selected.getFieldValue('SHAPE')) as IslandShape} options={shapeChoices}
+      onChange={(id) => selected.setFieldValue(id, 'SHAPE')} />
+    <Chips label="Terrain" value={String(selected.getFieldValue('TERRAIN')) as IslandTerrain} options={terrainChoices}
+      onChange={(id) => selected.setFieldValue(id, 'TERRAIN')} />
+    {String(selected.getFieldValue('TERRAIN')) !== 'plain' && <>
+      <Chips label="Scenery on this island" value={(String(selected.getFieldValue('AMOUNT')) || 'normal') as SceneryAmount} options={amountChoices}
+        onChange={(id) => selected.setFieldValue(id, 'AMOUNT')} />
+      <button type="button" className="toy-btn small island-shuffle"
+        onClick={() => selected.setFieldValue((Number(selected.getFieldValue('SEED')) + 1) % 100, 'SEED')}><Shuffle size={14} /> Shuffle the scenery</button>
+    </>}
+    <Size label="Width" value={Number(selected.getFieldValue('WIDTH'))} min={4} max={80} onCommit={(value) => selected.setFieldValue(value, 'WIDTH')} />
+    <Size label="Depth" value={Number(selected.getFieldValue('DEPTH'))} min={4} max={80} onCommit={(value) => selected.setFieldValue(value, 'DEPTH')} />
+    <p className="island-tip">Leave a little water between islands, then join them with a bridge.</p>
+  </>
+  else if (selected?.type === riverBlock) inspector = <>
+    <EditText label="River name" limit={60} value={String(selected.getFieldValue('NAME'))} onChange={(name) => selected.setFieldValue(name, 'NAME')} />
+    <Size label="Width" value={Number(selected.getFieldValue('WIDTH'))} min={1} max={8} onCommit={(value) => selected.setFieldValue(value, 'WIDTH')} />
+    <p className="island-tip">Drag the yellow end for the source and the orange end for the mouth. Players can't wade across, so add a bridge over it.</p>
+  </>
+  else if (selected?.type === roadBlock) inspector = <>
+    <EditText label="Road name" limit={60} value={String(selected.getFieldValue('NAME'))} onChange={(name) => selected.setFieldValue(name, 'NAME')} />
+    <Size label="Width" value={Number(selected.getFieldValue('WIDTH'))} min={0.8} max={4} onCommit={(value) => selected.setFieldValue(value, 'WIDTH')} />
+    <p className="island-tip">Drag the yellow end for the start and the orange end for the finish. Stepping stones and lamp posts appear along it.</p>
+  </>
+  else if (selected?.type === bridgeBlock) inspector = <>
+    <EditText label="Bridge name" limit={60} value={String(selected.getFieldValue('NAME'))} onChange={(name) => selected.setFieldValue(name, 'NAME')} />
+    <p className="island-tip">Drag the yellow end to move the start and the orange end to move the finish.</p>
+  </>
   else if (selected && isObjectBlock(selected)) {
     const object = objectFromBlock(selected)
-    const { id, name, kind, character, x, z, ...details } = object
+    const { id, name, kind: objectKind, character, x, z, turn, size, ...details } = object
     inspector = <ObjectDetails key={id} object={{ ...object, name: String(selected.getFieldValue('NAME')) }} onName={(value) => selected.setFieldValue(value, 'NAME')}
-      onDetails={(changes) => saveData({ ...details, ...changes })} />
+      onDetails={(changes) => saveData({ ...details, ...changes })}
+      onTurn={(degrees) => selected.setFieldValue(degrees, 'TURN')}
+      onSize={(radius) => selected.setFieldValue(radius, 'SIZE')} />
   } else if (selected && isRuleBlock(selected)) inspector =
     <RuleDetails rule={ruleFromBlock(selected)} map={map} onChange={({ target, after }) => saveData({ target, after })} />
 
+  const groups = [...new Set(pieces.map(({ group }) => group))]
+  const spaces = { '--drawer-w': `${drawerWidth}px`, '--drawer-space': layout.open ? `${drawerWidth + 28}px` : '0px',
+    '--card-space': cardOpen ? `${cardWidth + 28}px` : '0px' } as CSSProperties
+
   return (
-    <div className="island-editor-layout">
-      <section className="island-block-panel" aria-label="Island blocks">
-        <div className="island-panel-bar">
-          <h2>Island blocks</h2>
-          <button type="button" className="toy-btn small" aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={16} /> Add block</button>
-          <button type="button" className="toy-btn small icon" title="Undo" aria-label="Undo" onClick={() => ws.current?.undo(false)}><Undo2 size={16} /></button>
-          <button type="button" className="toy-btn small icon" title="Redo" aria-label="Redo" onClick={() => ws.current?.undo(true)}><Redo2 size={16} /></button>
-          <button type="button" className="toy-btn small icon" title="Find the island block" aria-label="Find the island block" onClick={() => select('island')}><LocateFixed size={16} /></button>
-        </div>
-        {adding && <div className="island-add-block">
-          <select aria-label="Block to add" value={newType} onChange={(event) => setNewType(event.target.value)}>
-            {islandBlockLibrary.map(({ name, blocks }) => <optgroup key={name} label={name}>
-              {blocks.map(({ type, label }) => <option key={type} value={type}>{label}</option>)}
-            </optgroup>)}
-          </select>
-          <button className="toy-btn small lime" type="button" onClick={addBlock}>Add to island</button>
-        </div>}
-        <div ref={host} className="island-blockly" />
-      </section>
-      <section className="island-preview-panel" aria-label="Island preview">
+    <div className={'island-shell' + (layout.open ? ' drawer-open' : '')} style={spaces}>
+      <div className="island-stage-view">
         <div className={'island-preview-frame' + (placing ? ' placing' : '')}>
-          <IslandPreview map={sceneMap} selected={selectedPoint} placing={!!placing} onPlace={place} />
-          {placing && <p className="island-placement" role="status">{selected?.type === bridgeBlock
-            ? (placing === 'start' ? 'Click the start of the bridge' : 'Click the end of the bridge') : 'Click where this block should go'}</p>}
+          <IslandPreview map={sceneMap} selected={selectedPoint} selectedId={selected?.id ?? 'island'} selectedEnd={selectedEnd} followers={followers} placing={!!placing} controls={controls}
+            onPlace={place} onDragEnd={finishDrag} onSelect={select} />
         </div>
-        <div className="island-inspector">
-          <div className="island-inspector-head">
-            <Pick label="Selected block" value={selected?.id ?? 'island'} choices={attached || !selected ? pieces : [...pieces, { id: selected.id, name: 'Loose block' }]}
-              onChange={select} placeholder="Choose a block" />
-            {positionable && <button className="toy-btn small" type="button" aria-pressed={!!placing}
-              onClick={() => setPlacing(placing ? null : 'start')}><Crosshair size={16} /> {placing ? 'Cancel placement' : 'Place on map'}</button>}
+        {placing && <p className="island-placement" role="status">{selected && isSpanBlock(selected)
+          ? (placing === 'start' ? 'Click the start' : 'Click the end')
+          : selected?.type === worldStart ? 'Click where the explorer starts' : 'Click where this should go'}</p>}
+        <button type="button" className="toy-btn small island-start-btn" onClick={setStart}><Flag size={14} /> Set start point</button>
+        <div className="lp-dock island-view-dock" role="toolbar" aria-label="Map view">
+          <button type="button" title="Zoom out" aria-label="Zoom out the map" onClick={() => controls.current?.zoomBy(1 / 1.3)}><ZoomOut size={16} /></button>
+          <button type="button" title="Zoom in" aria-label="Zoom in on the map" onClick={() => controls.current?.zoomBy(1.3)}><ZoomIn size={16} /></button>
+          <i />
+          <button type="button" title="Turn left" aria-label="Turn the map left" onClick={() => controls.current?.turn(-Math.PI / 4)}><RotateCcw size={16} /></button>
+          <button type="button" title="Turn right" aria-label="Turn the map right" onClick={() => controls.current?.turn(Math.PI / 4)}><RotateCw size={16} /></button>
+          <i />
+          <button type="button" title="Fit the whole map and reset the view" aria-label="Fit the whole map" onClick={() => controls.current?.fit()}><Scan size={16} /></button>
+        </div>
+        <p className="island-hints"><b>Click</b> to select · <b>drag</b> a piece to move it · <b>right-drag</b> to turn · <b>scroll</b> to zoom · <b>drag</b> to pan</p>
+      </div>
+
+      {!layout.open && <button type="button" className="toy-btn island-open-blocks" onClick={() => toggleDrawer(true)}><PanelLeftOpen size={16} /> Blocks</button>}
+      <section className="lp-drawer island-drawer" aria-label="Island blocks" aria-hidden={!layout.open} inert={!layout.open}>
+        <div className="drawer-head">
+          <span className="drawer-title"><Puzzle size={17} /> Blocks</span>
+          <span className="pg-count">{pieces.length - 1} pieces</span>
+          <button type="button" className={'toy-btn small' + (adding ? ' pressed' : '')} aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={15} /> Add</button>
+          <button type="button" className="toy-btn small icon" title={wide ? 'Make narrower' : 'Make wider'} aria-label={wide ? 'Make the blocks panel narrower' : 'Make the blocks panel wider'}
+            onClick={() => setWide(!wide)}>{wide ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
+          <button type="button" className="toy-btn small icon" title="Hide blocks" aria-label="Hide the blocks panel" onClick={() => toggleDrawer(false)}><ChevronLeft size={16} /></button>
+        </div>
+        {adding && (
+          <div className="island-palette" aria-label="Add a block">
+            <label className="island-search">
+              <Search size={15} />
+              <input type="search" placeholder="Search pieces…" aria-label="Search pieces" value={query} onChange={(event) => setQuery(event.target.value)} />
+            </label>
+            {!query.trim() && <div className="island-tabs" role="tablist" aria-label="Piece groups">
+              {islandBlockLibrary.map(({ id, name }) => {
+                const Icon = railIcons[id as keyof typeof railIcons]
+                return <button key={id} type="button" role="tab" aria-selected={tab === id} className={`island-tab island-tab-${id}` + (tab === id ? ' on' : '')}
+                  onClick={() => setTab(id)}><Icon size={15} strokeWidth={2.4} />{name}</button>
+              })}
+            </div>}
+            <div className="island-add-list" role={query.trim() ? undefined : 'tabpanel'}>
+              {(query.trim()
+                ? islandBlockLibrary.flatMap(({ blocks }) => blocks).filter(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()))
+                : islandBlockLibrary.find(({ id }) => id === tab)!.blocks
+              ).map(({ type, label }) => <button key={type} type="button" onClick={() => addBlock(type)}>{label}</button>)}
+              {query.trim() && !islandBlockLibrary.some(({ blocks }) => blocks.some(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()))) &&
+                <span className="island-none">Nothing called “{query.trim()}”.</span>}
+            </div>
+            <p>New pieces appear in the middle of your view. Drag them where you like.</p>
           </div>
-          {selected && !attached && <p role="status">Snap this block into its section on the island block to build it.</p>}
-          {selected?.type === landBlock && <p>Set the size on the land block, or move it with Place on map.</p>}
-          {inspector}
+        )}
+        <div className="lp-blockly-wrap">
+          <div ref={host} className="lp-blockly pg-blockly island-blockly" />
+          <div className="lp-dock" role="toolbar" aria-label="Editor tools">
+            <button type="button" title="Undo" aria-label="Undo" onClick={() => ws.current?.undo(false)}><Undo2 size={16} /></button>
+            <button type="button" title="Redo" aria-label="Redo" onClick={() => ws.current?.undo(true)}><Redo2 size={16} /></button>
+            <i />
+            <button type="button" title="Zoom out" aria-label="Zoom out blocks" onClick={() => ws.current?.zoomCenter(-1)}><ZoomOut size={16} /></button>
+            <button type="button" title="Zoom in" aria-label="Zoom in blocks" onClick={() => ws.current?.zoomCenter(1)}><ZoomIn size={16} /></button>
+            <button type="button" title="Tidy up" aria-label="Tidy up blocks" onClick={() => ws.current?.cleanUp()}><WandSparkles size={16} /></button>
+          </div>
+          <button ref={binRef} type="button" className={`lp-compost ${compost}`} tabIndex={-1} title="Drop blocks here to remove them" aria-label="Compost bin">
+            <Recycle size={19} /><span>{compost === 'hover' ? 'Drop to compost' : compost === 'munch' ? 'Composted!' : 'Compost'}</span>
+          </button>
         </div>
+        <div className="island-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the blocks panel" aria-valuenow={drawerWidth}
+          aria-valuemin={320} aria-valuemax={limit} tabIndex={0} onPointerDown={startResize} onPointerMove={resize}
+          onPointerUp={() => { resizing.current = null }} onPointerCancel={() => { resizing.current = null }} onKeyDown={resizeKey}
+          onDoubleClick={() => setWide(!wide)}><span /></div>
       </section>
+
+      {cardOpen ? (
+        <aside className="island-card" aria-label="Selected piece" style={{ '--course': expeditions[map.theme].accent } as CSSProperties}>
+          <button type="button" className="card-close" aria-label="Hide details" onClick={() => setCardOpen(false)}><X size={16} /></button>
+          <p className="card-eyebrow">{kind}</p>
+          <h2>{heading}</h2>
+          {positionable && selectedPoint && (
+            <div className="island-where">
+              <span>{selected && isSpanBlock(selected) && selectedEnd
+                ? `from ${selectedPoint.x}, ${selectedPoint.z} → ${selectedEnd.x}, ${selectedEnd.z}`
+                : `${selected?.type === worldStart ? 'start' : 'at'} ${selectedPoint.x}, ${selectedPoint.z}`}</span>
+              <button className="toy-btn small" type="button" aria-pressed={!!placing} onClick={() => setPlacing(placing ? null : 'start')}>
+                <Crosshair size={14} /> {placing ? 'Cancel' : 'Click to place'}</button>
+            </div>
+          )}
+          {selected && !attached && <p className="island-tip" role="status">Snap this block into its section on the island block to build it.</p>}
+          <div className="island-fields">{inspector}</div>
+          <details className="island-pieces">
+            <summary>All pieces ({pieces.length})</summary>
+            {groups.map((group) => (
+              <div key={group}>
+                <h3>{group}</h3>
+                <ul>{pieces.filter((piece) => piece.group === group).map((piece) => (
+                  <li key={piece.id}><button type="button" aria-current={piece.id === selected?.id} onClick={() => select(piece.id)}>{piece.name}</button></li>
+                ))}</ul>
+              </div>
+            ))}
+          </details>
+          {selected && selected.id !== 'island' && selected.isDeletable() && (
+            <button type="button" className="toy-btn small island-remove" onClick={remove}><Trash2 size={14} /> Remove this piece</button>
+          )}
+        </aside>
+      ) : (
+        <button type="button" className="toy-btn island-open-card" onClick={() => setCardOpen(true)}><SlidersHorizontal size={16} /> Details</button>
+      )}
+
+      {Object.entries(rail).map(([id, target]) => {
+        const Icon = railIcons[id as keyof typeof railIcons]
+        return createPortal(<Icon size={22} strokeWidth={2.4} />, target, id)
+      })}
     </div>
   )
 }
@@ -272,6 +692,7 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
   const [saveError, setSaveError] = useState(false)
   const projectTitle = title.trim() || 'Untitled island'
   const preview = useMemo(() => playableIsland(projectTitle, map), [projectTitle, map])
+  const theme = expeditions[map.theme]
 
   useEffect(() => { if (!play) document.title = 'Sprout — ' + projectTitle }, [projectTitle, play])
   function save(change: Parameters<typeof updateIslandDraft>[1]) {
@@ -295,23 +716,36 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
   if (play) return <IslandPlay map={preview} project={{ look: characterLooks[map.player].look, controls:
     <button className="toy-btn small" type="button" onClick={() => setPlay(false)}><ArrowLeft size={16} /> Back to editor</button> }} />
 
+  const status = saveError ? 'This browser could not save your edits.' : message
   return (
     <main className="lp-app island-editor">
-      <header className="island-editor-top">
-        <a href="/atelier" className="toy-btn small" onClick={(event) => { event.preventDefault(); navigate('/atelier') }}><ArrowLeft size={16} /> My Projects</a>
-        <label><span>Project name</span><input value={title} aria-label="Project name" maxLength={60}
-          onChange={(event) => { setTitle(event.target.value); save({ title: event.target.value.trim() || 'Untitled island' }) }} /></label>
-        <button type="button" className="toy-btn small lime" onClick={() => start('play')}><Play size={16} /> Play test</button>
-        <button type="button" className="toy-btn small" onClick={() => start('share')}><Share2 size={16} /> Share</button>
-        <a className="toy-btn small" href="/arena/jam" onClick={(event) => { event.preventDefault(); navigate('/arena/jam') }}>Island Jam</a>
-      </header>
-      {(message || saveError) && <p className="island-editor-status" role="status">{saveError ? 'This browser could not save your edits.' : message}</p>}
-    <BlockWorkspace title={projectTitle} map={map} editor={editor.current} capture={capture} onChange={(next, state) => {
+      <div className="lp-stage" style={{ background: theme.palette.sky }} />
+      <BlockWorkspace title={projectTitle} map={map} editor={editor.current} capture={capture} onChange={(next, state) => {
         editor.current = state
         setMap(next)
         setMessage('')
         save({ map: next, editor: state })
       }} />
+      <header className="hud-top">
+        <div className="hud-left">
+          <a className="toy-btn brand-pill" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }} title="Back to the island">
+            <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>sprout<b>.</b>
+          </a>
+          <a className="toy-btn yellow" href="/atelier" onClick={(event) => { event.preventDefault(); navigate('/atelier') }}><ArrowLeft size={16} /> My Projects</a>
+        </div>
+        <div className={'quest island-quest' + (status ? ' warn' : '')}>
+          <div className="quest-level" style={{ background: theme.accent }}><span className="pg-world-emoji">🏝️</span><small>MAKE</small></div>
+          <div className="quest-body">
+            <input className="island-title" aria-label="Project name" value={title} maxLength={60}
+              onChange={(event) => { setTitle(event.target.value); save({ title: event.target.value.trim() || 'Untitled island' }) }} />
+            <p className="quest-hint" role="status">{status || 'Saved automatically · click anything on the map to edit it'}</p>
+          </div>
+        </div>
+        <div className="hud-right">
+          <button type="button" className="toy-btn lime" onClick={() => start('play')}><Play size={16} /> Play test</button>
+          <button type="button" className="toy-btn" onClick={() => start('share')}><Share2 size={16} /> Share</button>
+        </div>
+      </header>
       {share && <ProjectShare onClose={() => setShare(false)} snapshot={() => ({ version: 2, title: projectTitle, map })} />}
     </main>
   )

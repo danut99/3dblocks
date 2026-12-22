@@ -232,9 +232,8 @@ const projected = new Vector3()
 const forward = new Vector3()
 
 /** Keeps the HTML labels glued to their spot in the world, shrinking with distance like map pins. */
-function PinTracker({ pins, card, cardFor, player, model, minLeft }: {
-  pins: RefObject<Map<string, HTMLElement>>; card: RefObject<HTMLElement | null>; cardFor: string | null
-  player: RefObject<PlayerState>; model: IslandModel; minLeft: number
+function PinTracker({ pins, player, model }: {
+  pins: RefObject<Map<string, HTMLElement>>; player: RefObject<PlayerState>; model: IslandModel
 }) {
   const { camera, size } = useThree()
   const anchors = useMemo(() => places.map((place) => [place.id, place.x, placeY(place.id), place.z] as const), [])
@@ -256,13 +255,6 @@ function PinTracker({ pins, card, cardFor, player, model, minLeft }: {
         element.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) scale(${MathUtils.clamp(26 / distance, 0.5, 1.05).toFixed(3)})`
         element.style.zIndex = String(1000 - Math.round(distance))
         element.style.visibility = ahead ? '' : 'hidden'
-      }
-      if (key === cardFor && card.current) {
-        const width = card.current.offsetWidth
-        const height = card.current.offsetHeight
-        const left = sx > size.width * 0.55 ? sx - width - 120 : sx + 120
-        const top = MathUtils.clamp(sy - height * 0.4, 84, Math.max(84, size.height - height - 16))
-        card.current.style.transform = `translate(${MathUtils.clamp(left, minLeft + 12, Math.max(minLeft + 12, size.width - width - 12)).toFixed(1)}px, ${top.toFixed(1)}px)`
       }
     }
   })
@@ -489,12 +481,12 @@ const skies = {
 }
 
 export default function World({
-  model, focus, near, drawerWidth, view, look, player, walkTo, orbit, teleportCount, inputEnabled, pins, card, cardFor,
+  model, focus, near, drawerWidth, view, look, player, walkTo, orbit, teleportCount, inputEnabled, pins,
   onNear, onActivate, onWalkStart, onPortal, watchPlace, onWatchCameraReady, onWatchBuildComplete, fallback,
 }: {
   model: IslandModel; focus: PlaceId | null; near: PlaceId | null; drawerWidth: number; view: View; look: Look
   player: RefObject<PlayerState>; walkTo: RefObject<WalkTarget>; orbit: RefObject<Orbit>; teleportCount: number; inputEnabled: boolean
-  pins: RefObject<Map<string, HTMLElement>>; card: RefObject<HTMLElement | null>; cardFor: string | null
+  pins: RefObject<Map<string, HTMLElement>>
   onNear: (id: PlaceId | null) => void; onActivate: (id: PlaceId) => void; onWalkStart: () => void; onPortal: () => void
   watchPlace: PlaceId | null; onWatchCameraReady: (id: PlaceId) => void; onWatchBuildComplete: (id: PlaceId) => void
   fallback: ReactNode
@@ -557,7 +549,7 @@ export default function World({
         onSettled={watchPlace ? () => onWatchCameraReady(watchPlace) : undefined} />
       {model.life.friends > 0 && <Friends count={model.life.friends} player={player} bubbles={friendBubbles}
         greet={inputEnabled && view === 'play' && !focus} />}
-      <PinTracker pins={pins} card={card} cardFor={cardFor} player={player} model={model} minLeft={drawerWidth} />
+      <PinTracker pins={pins} player={player} model={model} />
     </Canvas>
     {model.life.friends > 0 && <FriendBubbles count={model.life.friends} bubbles={friendBubbles} />}
   </>

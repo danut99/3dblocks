@@ -1,14 +1,24 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
-import type { RefObject } from 'react'
-import { Shape, Vector3 } from 'three'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { ThreeEvent } from '@react-three/fiber'
+import type { ReactNode, RefObject } from 'react'
+import { AlwaysStencilFunc, BufferGeometry, Color, DoubleSide, Fog, EqualStencilFunc, Float32BufferAttribute, KeepStencilOp, Plane, Raycaster, RepeatWrapping, ReplaceStencilOp, Shape, Vector2, Vector3 } from 'three'
 import type { Group, Mesh, OrthographicCamera } from 'three'
 import Avatar, { defaultLook } from '../world/Avatar'
 import type { Look, Motion } from '../world/Avatar'
 import type { Point } from '../world/terrain'
-import { bridgeWidth, complete, distance, interactive, reach, shoreline } from './maps'
-import type { Crossing, Expedition, Island, Site } from './maps'
+import { bridgeWidth, buildingKinds, colourKinds, footprint, complete, distance, interactive, islandLook, radiusKinds, reachOf, riverPoints, shoreline } from './maps'
+import type { Crossing, Expedition, Island, IslandTerrain, River, Site } from './maps'
+import { Bench, FlowerBed, Hedge, Pad, PlaceModel } from '../world/Buildings'
+import { Cottage, FootballField, Gazebo, Lighthouse, MarketStall, Playground, TennisCourt, Windmill } from '../world/Venues'
+import type { PlaceOptions } from '../landing/blocks'
+import { placeById } from '../world/places'
+import type { Place } from '../world/places'
+import { canvasTexture } from '../world/labels'
 import { characterLooks } from './islandProject'
+
+/** A click moves less than this many pixels; anything more is a pan. */
+const clickSlop = 4
 
 export type Walker = Point & { heading: number }
 export const walkKeys: Record<string, [number, number]> = {
@@ -49,13 +59,22 @@ function Lamp({ color, lit, height, size = 0.32 }: { color: string; lit: boolean
   )
 }
 
-function CrossingMesh({ bridge, open, cloud }: { bridge: Crossing; open: boolean; cloud: boolean }) {
+function CrossingMesh({ bridge, open, cloud, onSelect }: {
+  bridge: Crossing; open: boolean; cloud: boolean; onSelect?: (id: string) => void
+}) {
   const { from, to } = bridge
   const length = distance(from, to)
   const count = Math.ceil(length / 0.5)
   const wood = cloud ? '#cfab83' : '#806253'
   return (
-    <group position={[from.x, 0, from.z]} rotation-y={Math.atan2(to.x - from.x, to.z - from.z)}>
+    <group position={[from.x, 0, from.z]} rotation-y={Math.atan2(to.x - from.x, to.z - from.z)}
+      onPointerOver={() => { if (onSelect) document.body.style.cursor = 'pointer' }}
+      onPointerOut={() => { document.body.style.cursor = '' }}
+      onClick={(event) => {
+        if (!onSelect || !bridge.id || event.delta >= clickSlop) return
+        event.stopPropagation()
+        onSelect(bridge.id)
+      }}>
       {Array.from({ length: count }, (_, i) => (open || i < 2 || i >= count - 2) &&
         <Box key={i} at={[0, -0.07, length * (i + 0.5) / count]} size={[bridgeWidth, 0.17, length / count - 0.035]}
           color={i % 3 === 0 ? (cloud ? '#ecce9f' : '#ab8464') : wood} />)}
@@ -84,27 +103,380 @@ function terrainShape(island: Island) {
   return shape
 }
 
-function Tree({ at, cloud }: { at: XYZ; cloud: boolean }) {
+/** The island's top as many small triangles, so the grass can vary in colour like the landing island. */
+const terrainPatch: Partial<Record<IslandTerrain, string>> = { forest: '#2c6a47', flowers: '#b9dc7e', rocky: '#929a95', grass: '#5aab45' }
+
+function groundGeometry(island: Island, base: Color, edge: Color, terrain?: IslandTerrain) {
+  const patchColor = terrain && terrainPatch[terrain] ? new Color(terrainPatch[terrain]) : null
+  const rings = 12
+  const segments = 72
+  const light = base.clone().offsetHSL(0, 0.02, 0.035)
+  const dark = base.clone().offsetHSL(0, 0, -0.035)
+  const color = new Color()
+  const positions: number[] = []
+  const colors: number[] = []
+  const point = (i: number, j: number) => {
+    const t = i / rings
+    const a = (j / segments) * Math.PI * 2
+    const r = shoreline(island, a) * t
+    const x = Math.cos(a) * island.rx * r
+    const z = Math.sin(a) * island.rz * r
+    const noise = (Math.sin((x + island.x) * 0.31) + Math.cos((z + island.z) * 0.27) + Math.sin((x + z + island.x + island.z) * 0.17)) / 6 + 0.5
+    color.copy(light).lerp(dark, noise)
+    if (patchColor) {
+      const patch = Math.sin((x + island.x) * 0.13 + 1) * Math.cos((z + island.z) * 0.11 - (x + island.x) * 0.05)
+      if (patch > 0.15) color.lerp(patchColor, Math.min(0.8, (patch - 0.15) * 1.3))
+    }
+    if (t > 0.88) color.lerp(edge, Math.min(0.55, (t - 0.88) * 6))
+    return [x, z, color.r, color.g, color.b] as const
+  }
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < segments; j++) {
+      for (const [a, b] of [[i, j], [i + 1, j + 1], [i + 1, j], [i, j], [i, j + 1], [i + 1, j + 1]]) {
+        const [x, z, r, g, bl] = point(a, b)
+        positions.push(x, 0, z)
+        colors.push(r, g, bl)
+      }
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** Where scenery goes: a ring along the shore, plus inner rings on bigger islands so they don't look empty. */
+function decorSpots(island: Island, index: number, grass: boolean) {
+  const perimeter = 2 * Math.PI * Math.sqrt((island.rx ** 2 + island.rz ** 2) / 2)
+  const base = Math.max(12, Math.min(72, Math.round(perimeter / 3.4)))
+  const rings = island.rx > 10 ? [0.84, 0.58, 0.3] : grass ? [0.84, 0.55] : [0.84]
+  return rings.flatMap((ring, k) => {
+    const n = Math.max(6, Math.round(base * ring * (grass ? 2 : 1)))
+    return Array.from({ length: n }, (_, j) => ({ j: j + k * 1000, a: j * Math.PI * 2 / n + index * 0.19 + k * 0.7, ring }))
+  })
+}
+
+type Scenic = { kind: 'tree' | 'rock' | 'pebble' | 'flowers' | 'grass'; x: number; z: number; s: number; r: number }
+
+/** A repeatable pseudo-random number from a few inputs, so scenery doesn't jump around while you edit. */
+function hash(...values: number[]) {
+  let h = 2166136261
+  for (const value of values) { h ^= Math.floor(value * 1000) | 0; h = Math.imul(h, 16777619) }
+  h ^= h >>> 13
+  h = Math.imul(h, 0x5bd1e995)
+  h ^= h >>> 15
+  return (h >>> 0) / 4294967296
+}
+
+function segmentDistance(a: Point, b: Point, p: Point) {
+  const dx = b.x - a.x
+  const dz = b.z - a.z
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+  return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t)
+}
+
+/** Everything scenery has to keep clear of: pieces, bridges, water, roads, and the start. */
+function makeBlocked(map: Expedition) {
+  const lines = [
+    ...(map.rivers ?? []).map((river) => ({ line: riverPoints(river), pad: river.width / 2 + 1.4 })),
+    ...(map.roads ?? []).map((road) => ({ line: riverPoints(road, 28, 0.6), pad: road.width / 2 + 1.3 })),
+  ]
+  return (p: Point, extra = 0) =>
+    distance(p, map.spawn) < 3 + extra ||
+    map.sites.some((site) => distance(p, site) < (buildingKinds.has(site.kind) ? footprint(site.kind) : site.kind === 'clearing' ? (site.size ?? radiusKinds.clearing)
+      : site.kind === 'pond' ? (site.size ?? radiusKinds.pond) + 1.6 : 2.4) + extra) ||
+    map.crossings.some(({ from, to }) => segmentDistance(from, to, p) < bridgeWidth / 2 + 1.4 + extra) ||
+    lines.some(({ line, pad }) => line.some((a, i) => line[i + 1] && segmentDistance(a, line[i + 1], p) < pad + extra))
+}
+
+/** A few natural clusters (groves, boulders, flower patches, grass clumps) with open ground between them. */
+function scatterIsland(island: Island, index: number, terrain: IslandTerrain, blocked: (p: Point, extra?: number) => boolean): Scenic[] {
+  if (terrain === 'plain') return []
+  const area = Math.PI * island.rx * island.rz
+  const plan = {
+    forest: { per: 260, min: 1, max: 16, gap: 8 }, rocky: { per: 380, min: 1, max: 10, gap: 9 },
+    flowers: { per: 140, min: 2, max: 24, gap: 4.5 }, grass: { per: 110, min: 2, max: 26, gap: 4 }, meadow: { per: 200, min: 2, max: 18, gap: 6 },
+  }[terrain]
+  if (island.amount === 'none') return []
+  const factor = island.amount === 'few' ? 2.2 : island.amount === 'lots' ? 0.5 : 1
+  const wanted = Math.max(plan.min, Math.min(Math.round(plan.max * (island.amount === 'lots' ? 1.6 : 1)), Math.round(area / (plan.per * factor))))
+  const seed = index * 7919 + island.x * 13 + island.z * 29 + (island.variation ?? 0) * 104729
+  const inside = (p: Point) => {
+    const dx = (p.x - island.x) / island.rx
+    const dz = (p.z - island.z) / island.rz
+    return Math.hypot(dx, dz) < shoreline(island, Math.atan2(dz, dx)) * 0.9
+  }
+  const centers: Point[] = []
+  const items: Scenic[] = []
+  for (let k = 0; k < wanted * 14 && centers.length < wanted; k++) {
+    const a = hash(seed, k, 1) * Math.PI * 2
+    const f = Math.sqrt(hash(seed, k, 2)) * 0.8
+    const c = { x: island.x + Math.cos(a) * island.rx * shoreline(island, a) * f, z: island.z + Math.sin(a) * island.rz * shoreline(island, a) * f }
+    if (blocked(c, 1) || centers.some((other) => distance(c, other) < plan.gap)) continue
+    centers.push(c)
+    const pick = terrain === 'meadow' ? ['grass', 'flowers', 'tree'][Math.floor(hash(seed, k, 3) * 3)] : terrain === 'forest' ? 'tree' : terrain === 'rocky' ? 'rock' : terrain
+    const around = (n: number, radius: number, kind: Scenic['kind'], size: [number, number], spacing = 0) => {
+      const placed: Point[] = []
+      for (let i = 0; i < n * 4 && placed.length < n; i++) {
+        const b = hash(seed, k, 10 + i) * Math.PI * 2
+        const d = Math.sqrt(hash(seed, k, 40 + i)) * radius
+        const p = { x: c.x + Math.cos(b) * d, z: c.z + Math.sin(b) * d }
+        if (!inside(p) || blocked(p) || placed.some((other) => distance(p, other) < spacing)) continue
+        placed.push(p)
+        items.push({ kind, x: p.x, z: p.z, s: size[0] + hash(seed, k, 70 + i) * (size[1] - size[0]), r: hash(seed, k, 90 + i) * 6 })
+      }
+    }
+    if (pick === 'tree') around(terrain === 'meadow' ? 1 + Math.floor(hash(seed, k, 4) * 2) : 3 + Math.floor(hash(seed, k, 4) * 4), 3.4, 'tree', [0.8, 1.25], 1.7)
+    else if (pick === 'rock') { around(2 + Math.floor(hash(seed, k, 4) * 3), 1.8, 'rock', [0.8, 1.7], 1.3); around(3 + Math.floor(hash(seed, k, 5) * 4), 2.8, 'pebble', [0.7, 1.3]) }
+    else if (pick === 'flowers') around(6 + Math.floor(hash(seed, k, 4) * 5), 2.3, 'flowers', [0.9, 1.3], 0.7)
+    else around(5 + Math.floor(hash(seed, k, 4) * 5), 2.1, 'grass', [0.8, 1.4], 0.6)
+  }
+  return items
+}
+
+/** One tree, boulder, pebble, flower patch or grass tuft, placed in world coordinates. */
+function ScenicPiece({ item, n, origin, cloud, stone, edge, ground, colour }: {
+  item: Scenic; n: number; origin: Point; cloud: boolean; stone: string; edge: string; ground: string; colour?: string
+}) {
+  return (
+    <group position={[item.x - origin.x, 0, item.z - origin.z]} rotation-y={item.r} scale={item.s}>
+      {item.kind === 'tree' && <Tree at={[0, 0, 0]} cloud={cloud} colour={colour} />}
+      {item.kind === 'rock' && <><Ball at={[0, 0.24, 0]} size={[0.72, 0.52, 0.6]} color={colour ? shade(colour, n % 2 ? -0.05 : 0) : n % 2 ? '#73847f' : stone} /><Ball at={[0.48, 0.11, 0.18]} size={[0.31, 0.28, 0.3]} color={colour ? shade(colour, 0.1) : edge} /></>}
+      {item.kind === 'pebble' && <Ball at={[0, 0.06, 0]} size={[0.2, 0.11, 0.17]} color={colour ? shade(colour, n % 2 ? 0.08 : -0.02) : n % 2 ? '#a9b0ab' : stone} />}
+      {item.kind === 'flowers' && <FlowerPatch colour={colour} />}
+      {item.kind === 'grass' && <GrassPatch light={edge} dark={ground} />}
+    </group>
+  )
+}
+
+/** A bunch you place yourself: a grove, a flower bed, or a pile of boulders filling a circle. */
+function Bunch({ kind, radius, seed, cloud, colour }: { kind: 'grove' | 'blossoms' | 'boulders'; radius: number; seed: number; cloud: boolean; colour?: string }) {
+  const items = useMemo(() => {
+    const area = Math.PI * radius * radius
+    const plan = {
+      grove: { item: 'tree' as const, n: area / 7, spacing: 1.7, size: [0.8, 1.25] },
+      blossoms: { item: 'flowers' as const, n: area / 1.8, spacing: 0.7, size: [0.9, 1.3] },
+      boulders: { item: 'rock' as const, n: area / 5, spacing: 1.3, size: [0.8, 1.7] },
+    }[kind]
+    const out: Scenic[] = []
+    const fill = (item: Scenic['kind'], count: number, spacing: number, size: number[], salt: number) => {
+      const placed: Scenic[] = []
+      for (let i = 0; i < count * 6 && placed.length < count; i++) {
+        const a = hash(seed, salt + i, 1) * Math.PI * 2
+        const d = Math.sqrt(hash(seed, salt + i, 2)) * radius
+        const p = { x: Math.cos(a) * d, z: Math.sin(a) * d }
+        if (placed.some((other) => distance(p, other) < spacing)) continue
+        placed.push({ kind: item, ...p, s: size[0] + hash(seed, salt + i, 3) * (size[1] - size[0]), r: hash(seed, salt + i, 4) * 6 })
+      }
+      out.push(...placed)
+    }
+    fill(plan.item, Math.max(1, Math.round(plan.n)), plan.spacing, plan.size, 0)
+    if (kind === 'boulders') fill('pebble', Math.round(area / 2.5), 0, [0.7, 1.3], 500)
+    return out
+  }, [kind, radius, seed])
+  return <>{items.map((item, n) => <ScenicPiece key={n} item={item} n={n} origin={{ x: 0, z: 0 }} cloud={cloud} stone="#8d9692" edge="#93c47a" ground="#6db551" colour={colour} />)}</>
+}
+
+function terrainColor(base: string, terrain: IslandTerrain | undefined) {
+  const color = new Color(base)
+  if (terrain === 'forest') color.lerp(new Color('#315f53'), 0.42)
+  if (terrain === 'flowers') color.lerp(new Color('#9fcf78'), 0.25)
+  if (terrain === 'rocky') color.lerp(new Color('#7f8790'), 0.55)
+  return color
+}
+
+/** A lighter or darker version of a chosen colour, so one pick still looks natural. */
+const shade = (colour: string, amount: number) => new Color(colour).offsetHSL(0, 0, amount).getStyle()
+
+function FlowerPatch({ colour }: { colour?: string }) {
+  return <group>
+    {[[-0.42, -0.1], [0.05, 0.22], [0.38, -0.22], [-0.15, 0.4]].map(([x, z], i) =>
+      <group key={i} position={[x, 0, z]}>
+        <Box at={[0, 0.17, 0]} size={[0.055, 0.34, 0.055]} color="#4f7049" />
+        <Ball at={[0, 0.38, 0]} size={[0.2, 0.13, 0.2]} color={colour ? shade(colour, [0, 0.06, -0.05, 0.1][i]) : ['#f2a2b5', '#ffe59a', '#d4b0ec', '#f6bf8d'][i]} />
+      </group>)}
+  </group>
+}
+
+function Tree({ at, cloud, colour }: { at: XYZ; cloud: boolean; colour?: string }) {
   return (
     <group position={at}>
       <mesh position-y={0.82} rotation-z={0.17}>
         <cylinderGeometry args={[0.12, 0.26, 1.75, 6]} /><meshStandardMaterial color={cloud ? '#a77478' : '#635751'} />
       </mesh>
-      <Ball at={[-0.26, 1.84, 0]} size={cloud ? [0.98, 0.84, 0.91] : [1.32, 0.82, 0.83]} color={cloud ? '#df9bb9' : '#3f716c'} />
-      <Ball at={[0.53, 1.42, 0.07]} size={cloud ? [0.78, 0.64, 0.74] : [0.72, 0.95, 0.69]} color={cloud ? '#f5bcce' : '#588777'} />
-      <Ball at={[-0.9, 1.36, 0.23]} size={[0.53, 0.68, 0.49]} color={cloud ? '#f2cece' : '#6a957b'} />
+      <Ball at={[-0.26, 1.84, 0]} size={cloud ? [0.98, 0.84, 0.91] : [1.32, 0.82, 0.83]} color={colour ? shade(colour, -0.06) : cloud ? '#df9bb9' : '#3f716c'} />
+      <Ball at={[0.53, 1.42, 0.07]} size={cloud ? [0.78, 0.64, 0.74] : [0.72, 0.95, 0.69]} color={colour ? colour : cloud ? '#f5bcce' : '#588777'} />
+      <Ball at={[-0.9, 1.36, 0.23]} size={[0.53, 0.68, 0.49]} color={colour ? shade(colour, 0.07) : cloud ? '#f2cece' : '#6a957b'} />
     </group>
   )
 }
 
-function Landscape({ map, found, preview }: Pick<Props, 'map' | 'found'> & { preview?: boolean }) {
+/** A flat strip that follows a line, with texture coordinates running along it. */
+function ribbon(line: { x: number; z: number }[], width: number) {
+  const positions: number[] = []
+  const uvs: number[] = []
+  const index: number[] = []
+  let along = 0
+  line.forEach((point, i) => {
+    const before = line[Math.max(0, i - 1)]
+    const after = line[Math.min(line.length - 1, i + 1)]
+    const length = Math.hypot(after.x - before.x, after.z - before.z) || 1
+    const nx = -(after.z - before.z) / length * width / 2
+    const nz = (after.x - before.x) / length * width / 2
+    if (i) along += Math.hypot(point.x - line[i - 1].x, point.z - line[i - 1].z)
+    positions.push(point.x + nx, 0, point.z + nz, point.x - nx, 0, point.z - nz)
+    uvs.push(0, along / width, 1, along / width)
+    if (i < line.length - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+  })
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+// Water and paths are only drawn where an island's top has been drawn, so they never float past a shore.
+const onGround = { stencilWrite: true, stencilRef: 1, stencilFunc: AlwaysStencilFunc, stencilZPass: ReplaceStencilOp }
+const onlyOnGround = { stencilWrite: true, stencilRef: 1, stencilFunc: EqualStencilFunc, stencilFail: KeepStencilOp, stencilZFail: KeepStencilOp, stencilZPass: KeepStencilOp }
+
+const overLandOf = (map: Expedition) => (point: Point) => map.islands.some((island) => {
+  const dx = (point.x - island.x) / island.rx
+  const dz = (point.z - island.z) / island.rz
+  return Math.hypot(dx, dz) <= shoreline(island, Math.atan2(dz, dx))
+})
+
+type LineProps = { line: River; onSelect?: (id: string) => void; overLand: (point: Point) => boolean }
+
+/** Pointer handling shared by rivers and roads: clicking the part over land selects the piece. */
+function linePointer({ line, onSelect, overLand }: LineProps) {
+  return {
+    onPointerOver: (event: ThreeEvent<PointerEvent>) => { if (onSelect && overLand(event.point)) document.body.style.cursor = 'pointer' },
+    onPointerOut: () => { document.body.style.cursor = '' },
+    onClick: (event: ThreeEvent<MouseEvent>) => {
+      if (!onSelect || !line.id || event.delta >= clickSlop || !overLand(event.point)) return
+      event.stopPropagation()
+      onSelect(line.id)
+    },
+  }
+}
+
+/** The landing island's river: sandy banks and a rippling, flowing surface. */
+function RiverMesh(props: LineProps) {
+  const { line: river } = props
+  const points = useMemo(() => riverPoints(river), [river.from.x, river.from.z, river.to.x, river.to.z])
+  const water = useMemo(() => ribbon(points, river.width), [points, river.width])
+  const bank = useMemo(() => ribbon(points, river.width + 1.5), [points, river.width])
+  const texture = useMemo(() => {
+    const t = canvasTexture(128, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#5cc0e8'
+      ctx.fillRect(0, 0, w, h)
+      ctx.strokeStyle = '#ffffffaa'
+      ctx.lineWidth = 4
+      for (let i = 0; i < 9; i++) {
+        const x = (i * 37) % w
+        const y = (i * 71) % h
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.lineTo(x + 18, y + 4)
+        ctx.stroke()
+      }
+    })
+    t.wrapS = t.wrapT = RepeatWrapping
+    return t
+  }, [])
+  useFrame((_, dt) => { texture.offset.y -= Math.min(dt, 0.05) * 0.25 })
+  return (
+    <group {...linePointer(props)}>
+      <mesh geometry={bank} position-y={0.02} renderOrder={2}>
+        <meshStandardMaterial color="#e3cf95" roughness={1} side={DoubleSide} {...onlyOnGround} />
+      </mesh>
+      <mesh geometry={water} position-y={0.03} renderOrder={3}>
+        <meshStandardMaterial map={texture} roughness={0.15} metalness={0.05} emissive="#2a8fc0" emissiveIntensity={0.12} side={DoubleSide} {...onlyOnGround} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Stepping stones and lamp posts, like the avenue on the landing island. */
+function RoadMesh(props: LineProps & { accent: string }) {
+  const { line: road, overLand, accent } = props
+  const points = useMemo(() => riverPoints(road, 28, 0.6), [road.from.x, road.from.z, road.to.x, road.to.z])
+  const base = useMemo(() => ribbon(points, road.width + 0.5), [points, road.width])
+  const dust = useMemo(() => ribbon(points, road.width), [points, road.width])
+  const { stones, lamps } = useMemo(() => {
+    const stones: { x: number; z: number; r: number; k: number }[] = []
+    const lamps: { x: number; z: number }[] = []
+    let travelled = 0
+    let nextStone = 0.3
+    let nextLamp = 3
+    let lampSide = 1
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]
+      const b = points[i]
+      const step = Math.hypot(b.x - a.x, b.z - a.z)
+      const angle = Math.atan2(b.x - a.x, b.z - a.z)
+      while (nextStone < travelled + step) {
+        const t = (nextStone - travelled) / (step || 1)
+        const jitter = Math.sin(nextStone * 12.9898) * 0.5
+        const point = { x: a.x + (b.x - a.x) * t + Math.cos(angle) * jitter * road.width * 0.5, z: a.z + (b.z - a.z) * t - Math.sin(angle) * jitter * road.width * 0.5 }
+        if (overLand(point)) stones.push({ ...point, r: nextStone * 3, k: stones.length })
+        nextStone += 0.55
+      }
+      while (nextLamp < travelled + step) {
+        const t = (nextLamp - travelled) / (step || 1)
+        const point = { x: a.x + (b.x - a.x) * t + Math.cos(angle) * (road.width / 2 + 0.7) * lampSide, z: a.z + (b.z - a.z) * t - Math.sin(angle) * (road.width / 2 + 0.7) * lampSide }
+        if (overLand(point)) lamps.push(point)
+        lampSide = -lampSide
+        nextLamp += 6
+      }
+      travelled += step
+    }
+    return { stones, lamps }
+  }, [points, road.width, overLand])
+  return (
+    <group {...linePointer(props)}>
+      <mesh geometry={base} position-y={0.018} renderOrder={2}>
+        <meshStandardMaterial color="#d9c89a" roughness={1} side={DoubleSide} {...onlyOnGround} />
+      </mesh>
+      <mesh geometry={dust} position-y={0.024} renderOrder={3}>
+        <meshStandardMaterial color="#efe3bf" roughness={1} side={DoubleSide} {...onlyOnGround} />
+      </mesh>
+      {stones.map(({ x, z, r, k }) => (
+        <mesh key={k} position={[x, 0.05, z]} rotation-y={r} scale={[0.3 + (k % 3) * 0.05, 0.05, 0.24]}>
+          <icosahedronGeometry args={[1, 0]} /><meshStandardMaterial color={k % 2 ? '#f6efdb' : '#e9dfc3'} flatShading />
+        </mesh>
+      ))}
+      {lamps.map(({ x, z }, k) => (
+        <group key={k} position={[x, 0, z]}>
+          <mesh position-y={0.75}><cylinderGeometry args={[0.05, 0.07, 1.5, 6]} /><meshStandardMaterial color="#1b211d" /></mesh>
+          <mesh position-y={1.6}><sphereGeometry args={[0.18, 10, 8]} /><meshStandardMaterial color="#ffd77a" emissive={accent} emissiveIntensity={0.9} /></mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+function Landscape({ map, found, preview, onSelect }: Pick<Props, 'map' | 'found'> & {
+  preview?: boolean; onSelect?: (id: string) => void
+}) {
   const { palette } = map
   const cloud = map.id === 'cloudgarden'
   const shapes = useMemo(() => map.islands.map(terrainShape), [map])
+  const overLand = useMemo(() => overLandOf(map), [map])
+  const scenery = useMemo(() => {
+    const blocked = makeBlocked(map)
+    return map.islands.map((island, i) => island.terrain ? scatterIsland(island, i, island.terrain, blocked) : [])
+  }, [map])
+  const tops = useMemo(() => map.islands.map((island) => {
+    const look = islandLook(island, map.id)
+    return groundGeometry(island, terrainColor(look.ground, island.terrain), new Color(look.edge), island.terrain)
+  }), [map])
   return (
     <>
       <mesh position-y={cloud ? -9 : -0.53} rotation-x={-Math.PI / 2}>
-        <planeGeometry args={[220, 220]} /><meshStandardMaterial color={cloud ? '#c1abdf' : '#2c5366'} roughness={0.86} />
+        <planeGeometry args={[2400, 2400]} /><meshStandardMaterial color={cloud ? '#c1abdf' : '#2c5366'} roughness={0.86} />
       </mesh>
       {Array.from({ length: 28 }, (_, i) => {
         const x = Math.sin(i * 5.71) * (15 + i * 0.7)
@@ -118,26 +490,58 @@ function Landscape({ map, found, preview }: Pick<Props, 'map' | 'found'> & { pre
               <ringGeometry args={[0.94, 1, 24]} /><meshBasicMaterial color="#699d9e" transparent opacity={0.37} depthWrite={false} />
             </mesh>
       })}
-      {map.islands.map(({ x, z, rx, rz }, i) => (
-        <group key={i} position={[x, 0, z]}>
-          <mesh position-y={cloud ? -2.35 : -0.55} rotation-x={-Math.PI / 2}>
-            <extrudeGeometry args={[shapes[i], { depth: cloud ? 2.2 : 0.45, bevelEnabled: false }]} />
-            <meshStandardMaterial color={palette.stone} flatShading roughness={1} />
-          </mesh>
+      {map.islands.map(({ id, x, z, rx, rz, terrain }, i) => {
+        const look = islandLook(map.islands[i], map.id)
+        const cloud = look.cloud
+        return (
+        <Follow key={i} id={id}>
+        <group position={[x, 0, z]}
+          onPointerOver={() => { if (onSelect) document.body.style.cursor = 'pointer' }}
+          onPointerOut={() => { document.body.style.cursor = '' }}
+          onClick={(event) => {
+          if (!onSelect || !id || event.delta >= clickSlop) return
+          event.stopPropagation()
+          onSelect(id)
+        }}>
+          {map.islands[i].style === 'main' ? ['#a8774c', '#93643f', '#875a38', '#7a5133'].map((color, k) => (
+            <mesh key={k} position-y={-0.15 - 0.9 * (k + 1)} scale={[1 - k * 0.2, 1 - k * 0.2, 1]} rotation-x={-Math.PI / 2}>
+              <extrudeGeometry args={[shapes[i], { depth: 0.9, bevelEnabled: false }]} />
+              <meshStandardMaterial color={color} flatShading roughness={1} />
+            </mesh>
+          )) : (
+            <mesh position-y={cloud ? -2.35 : -0.55} rotation-x={-Math.PI / 2}>
+              <extrudeGeometry args={[shapes[i], { depth: cloud ? 2.2 : 0.45, bevelEnabled: false }]} />
+              <meshStandardMaterial color={look.stone} flatShading roughness={1} />
+            </mesh>
+          )}
           <mesh position-y={-0.15} rotation-x={-Math.PI / 2}>
-            <extrudeGeometry args={[shapes[i], { depth: 0.15, bevelEnabled: false }]} /><meshStandardMaterial color={palette.edge} />
+            <extrudeGeometry args={[shapes[i], { depth: 0.15, bevelEnabled: false }]} /><meshStandardMaterial color={look.edge} />
           </mesh>
-          <mesh position-y={0.004} rotation-x={-Math.PI / 2}>
-            <shapeGeometry args={[shapes[i]]} /><meshStandardMaterial color={palette.ground} />
+          <mesh geometry={tops[i]} position-y={0.004} renderOrder={1}>
+            <meshStandardMaterial vertexColors side={DoubleSide} {...onGround} />
           </mesh>
-          {Array.from({ length: 12 }, (_, j) => {
-            const a = j * Math.PI / 6 + i * 0.19
-            const edge = shoreline(map.islands[i], a) * 0.84
+          {scenery[i].map((item, n) => <ScenicPiece key={'scenic' + n} item={item} n={n} origin={{ x, z }} cloud={cloud} stone={look.stone} edge={look.edge} ground={look.ground} />)}
+          {terrain === undefined && decorSpots(map.islands[i], i, false).map(({ j, a, ring }) => {
+            const edge = shoreline(map.islands[i], a) * ring
             const sx = Math.cos(a) * rx * edge
             const sz = Math.sin(a) * rz * edge
             const nearCrossing = map.crossings.some(({ from, to }) => distance({ x: x + sx, z: z + sz }, from) < 3 || distance({ x: x + sx, z: z + sz }, to) < 3)
             if (nearCrossing) return null
-            if (j % 5 === 0 && !map.sites.some((site) => distance({ x: x + sx, z: z + sz }, site) < 3)) {
+            if (terrain === 'grass') {
+              return nearCrossing || map.sites.some((site) => distance({ x: x + sx, z: z + sz }, site) < 1.6) ? null
+                : <group key={j} position={[sx, 0, sz]} rotation-y={a}><GrassPatch light={look.edge} dark={look.ground} /></group>
+            }
+            if (terrain === 'rocky' && !map.sites.some((site) => distance({ x: x + sx, z: z + sz }, site) < 2.5)) {
+              return <group key={j} position={[sx, 0, sz]} rotation-y={a}>
+                <Ball at={[0, 0.24, 0]} size={[0.72, 0.52, 0.6]} color={j % 2 ? '#73847f' : look.stone} />
+                <Ball at={[0.48, 0.11, 0.18]} size={[0.31, 0.28, 0.3]} color={look.edge} />
+              </group>
+            }
+            if (terrain === 'flowers') {
+              return <group key={j} position={[sx, 0, sz]} rotation-y={a}><FlowerPatch /></group>
+            }
+            if ((j % 5 === 0 || terrain === 'forest' && j % 3 === 0) &&
+              !map.sites.some((site) => distance({ x: x + sx, z: z + sz }, site) < 3)) {
               return <Tree key={j} at={[sx, 0, sz]} cloud={cloud} />
             }
             return cloud
@@ -152,12 +556,16 @@ function Landscape({ map, found, preview }: Pick<Props, 'map' | 'found'> & { pre
             if (Math.hypot((end.x - x) / rx, (end.z - z) / rz) > 0.85) return null
             return [0.27, 0.48, 0.69].map((fraction, j) => <Ball key={index + '-' + side + '-' + j}
               at={[(end.x - x) * fraction + (j % 2 - 0.5) * 0.4, 0.02, (end.z - z) * fraction]}
-              size={[0.43 + j * 0.06, 0.04, 0.32]} color={palette.trail} />)
+              size={[0.43 + j * 0.06, 0.04, 0.32]} color={look.trail} />)
           }))}
         </group>
-      ))}
+        </Follow>
+        )
+      })}
+      {(map.roads ?? []).map((road, i) => <RoadMesh key={'road' + (road.id ?? i)} line={road} onSelect={onSelect} overLand={overLand} accent={map.accent} />)}
+      {(map.rivers ?? []).map((river, i) => <RiverMesh key={'river' + (river.id ?? i)} line={river} onSelect={onSelect} overLand={overLand} />)}
       {map.crossings.map((bridge, i) => distance(bridge.from, bridge.to) > 0.1 &&
-        <CrossingMesh key={i} bridge={bridge} open={preview || complete(bridge.requires, found)} cloud={cloud} />)}
+        <CrossingMesh key={i} bridge={bridge} open={preview || complete(bridge.requires, found)} cloud={cloud} onSelect={onSelect} />)}
     </>
   )
 }
@@ -217,7 +625,105 @@ function Ribbons() {
   )
 }
 
-function Landmark({ site, lit, angle, accent, cloud }: { site: Site; lit: boolean; angle: number; accent: string; cloud: boolean }) {
+/** A tuft of grass blades, leaning a little in different directions. */
+function GrassPatch({ light, dark }: { light: string; dark: string }) {
+  const blades = useMemo(() => Array.from({ length: 11 }, (_, i) => {
+    const a = i * 2.4
+    const r = 0.1 + (i % 4) * 0.2
+    return { x: Math.cos(a) * r, z: Math.sin(a) * r, h: 0.4 + (i * 0.37) % 0.4, lean: Math.cos(a) * 0.35, tilt: Math.sin(a) * 0.35, k: i }
+  }), [])
+  return (
+    <group>
+      {blades.map(({ x, z, h, lean, tilt, k }) => (
+        <mesh key={k} position={[x, h / 2, z]} rotation={[tilt, 0, -lean]}>
+          <coneGeometry args={[0.055, h, 4]} /><meshStandardMaterial color={k % 2 ? light : dark} flatShading />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/** Like the landing island's pond: a sandy bank, lily pads, and a duck paddling in circles. */
+function Pond({ radius }: { radius: number }) {
+  const duck = useRef<Group>(null)
+  useFrame(({ clock }) => {
+    if (!duck.current) return
+    const a = clock.elapsedTime * 0.35
+    duck.current.position.set(Math.cos(a) * radius * 0.55, 0.05, Math.sin(a) * radius * 0.55)
+    duck.current.rotation.y = -a
+  })
+  const pads = useMemo(() => Array.from({ length: 7 }, (_, i) => {
+    const a = i * 2.1
+    const reach = radius * (0.25 + (i % 3) * 0.22)
+    return { x: Math.cos(a) * reach, z: Math.sin(a) * reach, s: 0.3 + (i % 2) * 0.14 }
+  }), [radius])
+  return (
+    <group>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.02} renderOrder={2}>
+        <circleGeometry args={[radius + 0.7, 32]} /><meshStandardMaterial color="#e3cf95" roughness={1} {...onlyOnGround} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.03} renderOrder={3}>
+        <circleGeometry args={[radius, 32]} /><meshStandardMaterial color="#5cc0e8" roughness={0.12} emissive="#2a8fc0" emissiveIntensity={0.12} {...onlyOnGround} />
+      </mesh>
+      {pads.map((pad, i) => (
+        <group key={i} position={[pad.x, 0.045, pad.z]}>
+          <mesh rotation-x={-Math.PI / 2}><circleGeometry args={[pad.s, 10, 0.3, Math.PI * 1.8]} /><meshStandardMaterial color="#4fa84a" side={DoubleSide} /></mesh>
+          {i % 3 === 0 && <mesh position-y={0.08}><sphereGeometry args={[0.12, 8, 6]} /><meshStandardMaterial color="#ffb3c7" /></mesh>}
+        </group>
+      ))}
+      <group ref={duck}>
+        <mesh scale={[0.3, 0.22, 0.4]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#fffaf0" /></mesh>
+        <mesh position={[0, 0.25, 0.28]} scale={0.16}><sphereGeometry args={[1, 10, 8]} /><meshStandardMaterial color="#fffaf0" /></mesh>
+        <mesh position={[0, 0.24, 0.46]} rotation-x={Math.PI / 2}><coneGeometry args={[0.06, 0.14, 6]} /><meshStandardMaterial color="#f2a33a" /></mesh>
+      </group>
+    </group>
+  )
+}
+
+const wingColors = ['#ff8a5b', '#f2b632', '#a58bff', '#4f8ff0', '#ff6fa5', '#fbf6e9']
+
+/** A few butterflies drifting around one spot. */
+function ButterflyFlock() {
+  const group = useRef<Group>(null)
+  const seeds = useMemo(() => Array.from({ length: 6 }, (_, i) => ({
+    radius: 0.8 + (i * 0.37) % 2.2, speed: 0.35 + (i % 3) * 0.12, phase: i * 1.7, height: 0.9 + (i % 4) * 0.4,
+  })), [])
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    group.current?.children.forEach((butterfly, i) => {
+      const s = seeds[i]
+      const a = t * s.speed + s.phase
+      butterfly.position.set(Math.cos(a) * s.radius + Math.sin(a * 3) * 0.3, s.height + Math.sin(t * 2 + i) * 0.25, Math.sin(a) * s.radius * 0.85)
+      butterfly.rotation.y = -a
+      const flap = Math.sin(t * 18 + i) * 0.9
+      butterfly.children[0].rotation.z = flap
+      butterfly.children[1].rotation.z = -flap
+    })
+  })
+  return (
+    <group ref={group}>
+      {seeds.map((_, i) => (
+        <group key={i} scale={0.22}>
+          {[-1, 1].map((side) => (
+            <group key={side}>
+              <mesh position-x={side * 0.5} rotation-x={-Math.PI / 2}>
+                <circleGeometry args={[0.55, 6]} /><meshStandardMaterial color={wingColors[i % wingColors.length]} side={DoubleSide} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+    </group>
+  )
+}
+
+const buildingPlaces: Partial<Record<Site['kind'], Place['id']>> = {
+  gate: 'gate', workshop: 'workshop', atelier: 'lab', arena: 'arena', clubhouse: 'school', cafe: 'cafe', park: 'park', portal: 'portal',
+}
+const venueKinds: ReadonlySet<string> = new Set(['football', 'tennis', 'playground', 'house', 'shop', 'lighthouse', 'windmill', 'gazebo'])
+const buildingPaint: Partial<Record<Site['kind'], string>> = { workshop: 'rainbow', arena: 'sun', cafe: 'coral', portal: 'lime' }
+
+function Landmark({ site, lit, angle, accent, cloud, preview }: { site: Site; lit: boolean; angle: number; accent: string; cloud: boolean; preview?: boolean }) {
   const marker = useRef<Mesh>(null)
   useFrame(({ clock }) => { if (marker.current) marker.current.position.y = 0.65 + Math.sin(clock.elapsedTime * 2.2) * 0.13 })
   return (
@@ -260,22 +766,47 @@ function Landmark({ site, lit, angle, accent, cloud }: { site: Site; lit: boolea
         <Ball at={[0.17, 0.21, 0]} size={[0.48, 0.24, 0.44]} color={cloud ? '#ae876c' : '#506c67'} />
         {!lit && <mesh ref={marker} rotation-z={0.4}><octahedronGeometry args={[0.16, 0]} /><meshBasicMaterial color="#fff4b7" /></mesh>}
       </>}
-      {site.kind === 'tree' && <Tree at={[0, 0, 0]} cloud={cloud} />}
+      {site.kind === 'tree' && <Tree at={[0, 0, 0]} cloud={cloud} colour={site.colour} />}
       {site.kind === 'rocks' && <>
-        <Ball at={[-0.31, 0.25, 0]} size={[0.64, 0.48, 0.53]} color={cloud ? '#a498ba' : '#507986'} />
-        <Ball at={[0.42, 0.14, 0.25]} size={[0.34, 0.29, 0.34]} color={cloud ? '#cbc2d8' : '#6d8d85'} />
+        <Ball at={[-0.31, 0.25, 0]} size={[0.64, 0.48, 0.53]} color={site.colour ?? (cloud ? '#a498ba' : '#507986')} />
+        <Ball at={[0.42, 0.14, 0.25]} size={[0.34, 0.29, 0.34]} color={site.colour ? shade(site.colour, 0.1) : cloud ? '#cbc2d8' : '#6d8d85'} />
       </>}
       {site.kind === 'flowers' && [
         [-0.38, 0, '#f0a3b1'], [0.17, 0.32, '#ffc58f'], [0.41, -0.26, '#ffec9d'], [-0.28, -0.39, '#d4a9ef'],
       ].map(([x, z, color]) => <group key={color} position={[Number(x), 0, Number(z)]}>
         <Box at={[0, 0.21, 0]} size={[0.07, 0.42, 0.07]} color="#52784b" />
-        <Ball at={[0, 0.45, 0]} size={[0.25, 0.16, 0.25]} color={String(color)} />
+        <Ball at={[0, 0.45, 0]} size={[0.25, 0.16, 0.25]} color={site.colour ? shade(site.colour, (Number(x) + Number(z)) * 0.1) : String(color)} />
       </group>)}
       {site.kind === 'sign' && <>
         <Box at={[0, 0.47, 0]} size={[0.12, 0.94, 0.12]} color="#8c6358" />
         <Box at={[0, 1.03, 0]} size={[1.11, 0.48, 0.16]} color="#e2b27d" />
         <Box at={[0.04, 1.04, 0.085]} size={[0.55, 0.045, 0.025]} color="#765955" />
       </>}
+      {buildingPlaces[site.kind] && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180}>
+        <Pad radius={placeById[buildingPlaces[site.kind]!].radius} color={placeById[buildingPlaces[site.kind]!].color} />
+        <PlaceModel id={buildingPlaces[site.kind]!} options={{ text: site.name, color: buildingPaint[site.kind] ?? '', count: 2, flag: true } satisfies PlaceOptions} />
+      </group>}
+      {site.kind === 'grass' && <GrassPatch light="#8fd16a" dark="#6db551" />}
+      {site.kind === 'pond' && <Pond radius={site.size ?? radiusKinds.pond} />}
+      {(site.kind === 'grove' || site.kind === 'blossoms' || site.kind === 'boulders') &&
+        <Bunch kind={site.kind} radius={site.size ?? radiusKinds[site.kind]} seed={site.x * 13 + site.z * 7} cloud={cloud} colour={site.colour} />}
+      {site.kind === 'clearing' && preview && <mesh rotation-x={-Math.PI / 2} position-y={0.06}>
+        <ringGeometry args={[(site.size ?? radiusKinds.clearing) - 0.18, site.size ?? radiusKinds.clearing, 48]} /><meshBasicMaterial color="#fff4b7" transparent opacity={0.85} />
+      </mesh>}
+      {site.kind === 'butterflies' && <ButterflyFlock />}
+      {venueKinds.has(site.kind) && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180}>
+        {site.kind === 'football' && <FootballField name={site.name} />}
+        {site.kind === 'tennis' && <TennisCourt name={site.name} />}
+        {site.kind === 'playground' && <Playground />}
+        {site.kind === 'house' && <Cottage />}
+        {site.kind === 'shop' && <MarketStall name={site.name} />}
+        {site.kind === 'lighthouse' && <Lighthouse />}
+        {site.kind === 'windmill' && <Windmill />}
+        {site.kind === 'gazebo' && <Gazebo />}
+      </group>}
+      {site.kind === 'bench' && <Bench at={[0, 0, 0]} rotation={-(site.turn ?? 0) * Math.PI / 180} />}
+      {site.kind === 'hedge' && <Hedge at={[0, 0, 0]} length={3} rotation={-(site.turn ?? 0) * Math.PI / 180} />}
+      {site.kind === 'flowerbed' && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180}><FlowerBed at={[0, 0, 0]} width={2.4} /></group>}
       {site.kind === 'switch' && <>
         <Box at={[0, 0.12, 0]} size={[0.85, 0.23, 0.82]} color="#8c7d91" />
         <group rotation-z={lit ? -0.63 : 0.63}>
@@ -296,13 +827,74 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, groun
   const last = useRef<Site | null>(null)
   const center = useMemo(() => new Vector3(map.spawn.x, 0, map.spawn.z), [map])
   const projected = useMemo(() => new Vector3(), [])
-  const { camera, size } = useThree()
+  const { camera, size, gl } = useThree()
+  // Right-drag turns and tilts the view, the wheel (or a pinch) zooms.
+  const orbit = useRef({ yaw: 0, tilt: 0, zoom: 1 })
+  const fogBase = useRef<[number, number] | null>(null)
+  useEffect(() => {
+    const element = gl.domElement
+    let turning: { id: number; x: number; y: number } | null = null
+    const touches = new Map<number, { x: number; y: number }>()
+    const zoomBy = (factor: number) => { orbit.current.zoom = Math.min(1.9, Math.max(0.45, orbit.current.zoom * factor)) }
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') touches.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (event.button !== 2) return
+      turning = { id: event.pointerId, x: event.clientX, y: event.clientY }
+      element.setPointerCapture(event.pointerId)
+      element.style.cursor = 'grabbing'
+    }
+    const onMove = (event: PointerEvent) => {
+      const touch = touches.get(event.pointerId)
+      if (touch && touches.size === 2) {
+        const other = [...touches].find(([id]) => id !== event.pointerId)![1]
+        const before = Math.hypot(touch.x - other.x, touch.y - other.y)
+        const after = Math.hypot(event.clientX - other.x, event.clientY - other.y)
+        if (before > 0 && after > 0) zoomBy(before / after)
+      }
+      if (touch) touches.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (!turning || turning.id !== event.pointerId) return
+      orbit.current.yaw -= (event.clientX - turning.x) * 0.008
+      orbit.current.tilt = Math.min(0.6, Math.max(-0.22, orbit.current.tilt + (event.clientY - turning.y) * 0.005))
+      turning = { ...turning, x: event.clientX, y: event.clientY }
+    }
+    const onUp = (event: PointerEvent) => {
+      touches.delete(event.pointerId)
+      if (turning?.id !== event.pointerId) return
+      turning = null
+      element.style.cursor = ''
+    }
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      zoomBy(Math.exp(event.deltaY * (event.ctrlKey ? 0.01 : 0.0012)))
+    }
+    const onMenu = (event: MouseEvent) => event.preventDefault()
+    element.addEventListener('pointerdown', onDown)
+    element.addEventListener('pointermove', onMove)
+    element.addEventListener('pointerup', onUp)
+    element.addEventListener('pointercancel', onUp)
+    element.addEventListener('wheel', onWheel, { passive: false })
+    element.addEventListener('contextmenu', onMenu)
+    return () => {
+      element.removeEventListener('pointerdown', onDown)
+      element.removeEventListener('pointermove', onMove)
+      element.removeEventListener('pointerup', onUp)
+      element.removeEventListener('pointercancel', onUp)
+      element.removeEventListener('wheel', onWheel)
+      element.removeEventListener('contextmenu', onMenu)
+    }
+  }, [gl])
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.06)
     const pos = walker.current
+    const { yaw } = orbit.current
     let x = 0
     let z = 0
-    if (!paused) for (const code of keys.current) { x += walkKeys[code][0]; z += walkKeys[code][1] }
+    if (!paused) for (const code of keys.current) {
+      // Keys follow the view: up always walks away from the camera.
+      const [kx, kz] = walkKeys[code]
+      x += kx * Math.cos(yaw) + kz * Math.sin(yaw)
+      z += -kx * Math.sin(yaw) + kz * Math.cos(yaw)
+    }
     if (x || z) waypoints.current = []
     else if (!paused) {
       const step = waypoints.current[0]
@@ -338,18 +930,28 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, groun
     center.x += (pos.x - center.x) * (1 - Math.exp(-5 * dt))
     center.z += (pos.z - center.z) * (1 - Math.exp(-5 * dt))
     const narrow = size.width < 640
-    camera.position.set(center.x, narrow ? 18 : 15, center.z + (narrow ? 18 : 16))
-    camera.lookAt(center.x, 0, center.z - (narrow ? 2.1 : 3.2))
+    const pitch = (narrow ? Math.PI / 4 : Math.atan2(15, 16)) + orbit.current.tilt
+    const reach = (narrow ? 25.5 : 21.9) * orbit.current.zoom
+    const lead = narrow ? 2.1 : 3.2
+    const back = { x: Math.sin(yaw), z: Math.cos(yaw) }
+    camera.position.set(center.x + back.x * Math.cos(pitch) * reach, Math.sin(pitch) * reach, center.z + back.z * Math.cos(pitch) * reach)
+    camera.lookAt(center.x - back.x * lead, 0, center.z - back.z * lead)
     camera.updateMatrixWorld()
+    const fog = state.scene.fog
+    if (fog instanceof Fog) {
+      fogBase.current ??= [fog.near, fog.far]
+      fog.near = fogBase.current[0] * orbit.current.zoom
+      fog.far = fogBase.current[1] * orbit.current.zoom
+    }
 
     let near: Site | null = null
     for (const site of map.sites) {
       if (!interactive(site)) continue
       const dist = distance(pos, site)
-      if (dist < reach && (!near || dist < distance(pos, near))) near = site
+      if (dist < reachOf(site) && (!near || dist < distance(pos, near))) near = site
       const pin = pins.current.get(site.id)
       if (!pin) continue
-      const height = site.kind === 'beacon' ? 4.35 : site.kind === 'greenhouse' || site.kind === 'vane' ? 3.5 : site.kind === 'lantern' ? 2.5 : 1.85
+      const height = site.kind === 'lighthouse' ? 8.6 : site.kind === 'windmill' ? 7 : buildingKinds.has(site.kind) ? 4.4 : site.kind === 'beacon' ? 4.35 : site.kind === 'greenhouse' || site.kind === 'vane' ? 3.5 : site.kind === 'lantern' ? 2.5 : 1.85
       projected.set(site.x, height, site.z).project(camera)
       const sx = (projected.x / 2 + 0.5) * size.width
       const sy = (0.5 - projected.y / 2) * size.height
@@ -369,9 +971,21 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, groun
   )
 }
 
-function Scenery({ map, found, angles, preview }: Pick<Props, 'map' | 'found' | 'angles'> & { preview?: boolean }) {
+function Scenery({ map, found, angles, preview, onSelect, onGrab }: Pick<Props, 'map' | 'found' | 'angles'> & {
+  preview?: boolean; onSelect?: (id: string) => void; onGrab?: (event: ThreeEvent<PointerEvent>, site: Site) => void
+}) {
   const { palette } = map
   const cloud = map.id === 'cloudgarden'
+  // Pieces take the look of the island they stand on, not of the whole world.
+  const cloudAt = (site: Point) => {
+    let best = map.islands[0]
+    let bestDistance = Infinity
+    for (const island of map.islands) {
+      const d = Math.hypot((site.x - island.x) / island.rx, (site.z - island.z) / island.rz)
+      if (d < bestDistance) { best = island; bestDistance = d }
+    }
+    return best ? islandLook(best, map.id).cloud : cloud
+  }
   const particles = useMemo(() => Float32Array.from(Array.from({ length: 90 }, (_, i) => [
     Math.sin(i * 5.81) * (8 + (i % 13)), 0.7 + i % 7 * 0.51, Math.cos(i * 4.18) * (8 + i % 16),
   ]).flat()), [])
@@ -382,8 +996,18 @@ function Scenery({ map, found, angles, preview }: Pick<Props, 'map' | 'found' | 
       <ambientLight intensity={cloud ? 1.28 : 0.9} />
       <hemisphereLight args={[palette.light, palette.stone, 1.15]} />
       <directionalLight position={[-10, 18, 8]} intensity={cloud ? 1.8 : 1.25} color={palette.light} />
-      <Landscape map={map} found={found} preview={preview} />
-      {map.sites.map((site) => <Landmark key={site.id} site={site} lit={found.includes(site.id)} angle={angles[site.id] ?? (found.includes(site.id) ? (site.choices?.answer ?? 0) * 0.95 - 0.7 : 0)} accent={map.accent} cloud={cloud} />)}
+      <Landscape map={map} found={found} preview={preview} onSelect={onSelect} />
+      {map.sites.map((site) => <Follow key={site.id} id={site.id}><group
+        onPointerOver={() => { if (onSelect || onGrab) document.body.style.cursor = onGrab ? 'grab' : 'pointer' }}
+        onPointerOut={() => { if (!handleDrag.active) document.body.style.cursor = '' }}
+        onPointerDown={(event) => onGrab?.(event, site)}
+        onClick={(event) => {
+        if (!onSelect || event.delta >= clickSlop) return
+        event.stopPropagation()
+        onSelect(site.id)
+      }}>
+        <Landmark site={site} lit={found.includes(site.id)} angle={angles[site.id] ?? (found.includes(site.id) ? (site.choices?.answer ?? 0) * 0.95 - 0.7 : 0)} accent={map.accent} cloud={cloudAt(site)} preview={preview} />
+      </group></Follow>)}
       <points><bufferGeometry><bufferAttribute attach="attributes-position" args={[particles, 3]} /></bufferGeometry>
         <pointsMaterial color={cloud ? '#fff1d2' : '#e5f69b'} size={0.13} opacity={0.8} transparent depthWrite={false} />
       </points>
@@ -394,7 +1018,7 @@ function Scenery({ map, found, angles, preview }: Pick<Props, 'map' | 'found' | 
 export default function ExpeditionScene(props: Props) {
   const { map, found, angles, paused, onWalk } = props
   return (
-    <Canvas dpr={[0.8, 1.4]} camera={{ fov: 47, near: 0.1, far: 180 }} gl={{ antialias: true }}
+    <Canvas dpr={[0.8, 1.4]} camera={{ fov: 47, near: 0.3, far: 1400 }} gl={{ antialias: true, stencil: true }}
       fallback={<div className="expedition-webgl">This island needs a browser with WebGL enabled.</div>}>
       <Scenery map={map} found={found} angles={angles} />
       <mesh rotation-x={-Math.PI / 2} position-y={0.022} onClick={(event) => {
@@ -405,42 +1029,330 @@ export default function ExpeditionScene(props: Props) {
   )
 }
 
-function PreviewCamera({ map }: { map: Expedition }) {
-  const { camera, size } = useThree()
-  const { x, z, width, depth } = useMemo(() => {
-    const minX = Math.min(map.spawn.x - 3, ...map.islands.map(({ x, rx }) => x - rx), ...map.sites.map(({ x }) => x - 1))
-    const maxX = Math.max(map.spawn.x + 3, ...map.islands.map(({ x, rx }) => x + rx), ...map.sites.map(({ x }) => x + 1))
-    const minZ = Math.min(map.spawn.z - 3, ...map.islands.map(({ z, rz }) => z - rz), ...map.sites.map(({ z }) => z - 1))
-    const maxZ = Math.max(map.spawn.z + 3, ...map.islands.map(({ z, rz }) => z + rz), ...map.sites.map(({ z }) => z + 1))
-    return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, width: maxX - minX + 10, depth: maxZ - minZ + 10 }
-  }, [map])
-  useFrame(() => {
+export type PreviewControls = { zoomBy: (factor: number) => void; turn: (angle: number) => void; fit: () => void; center: () => Point }
+
+const defaultPitch = Math.atan2(70, 45)
+
+/** Set while a handle is being dragged so the map does not pan at the same time. */
+const handleDrag = { active: false }
+
+/** Scene groups that can follow the pointer while something is dragged, by piece id. */
+const movable = new Map<string, Group>()
+
+/** Wraps a piece so a drag can slide it around before the blocks are updated. */
+function Follow({ id, children }: { id?: string; children: ReactNode }) {
+  const group = useRef<Group>(null)
+  useEffect(() => {
+    const current = group.current
+    if (!id || !current) return
+    movable.set(id, current)
+    return () => { if (movable.get(id) === current) movable.delete(id) }
+  }, [id])
+  return <group ref={group}>{children}</group>
+}
+
+function ViewControls({ map, controls }: { map: Expedition; controls: RefObject<PreviewControls | null> }) {
+  const { camera, size, gl } = useThree()
+  // yaw turns the map around, pitch tilts it between a low side view and straight down.
+  const view = useRef({ x: 0, z: 0, zoom: 10, yaw: 0, pitch: defaultPitch })
+  const fitted = useRef(false)
+  const latest = useRef({ map, size })
+  latest.current = { map, size }
+  const floor = useMemo(() => new Plane(new Vector3(0, 1, 0), 0), [])
+  const ray = useMemo(() => new Raycaster(), [])
+  const ndc = useMemo(() => new Vector2(), [])
+
+  const apply = () => {
+    // Keep the view inside the world the blocks can describe.
+    view.current.x = Math.min(110, Math.max(-110, view.current.x))
+    view.current.z = Math.min(110, Math.max(-110, view.current.z))
     const ortho = camera as OrthographicCamera
-    ortho.zoom = Math.max(0.1, Math.min(size.width / width, size.height / depth, 39))
-    ortho.position.set(x, 70, z + 45)
-    ortho.lookAt(x, 0, z)
+    ortho.zoom = view.current.zoom
+    const { yaw, pitch } = view.current
+    ortho.position.set(view.current.x + Math.sin(yaw) * Math.cos(pitch) * 83, Math.sin(pitch) * 83, view.current.z + Math.cos(yaw) * Math.cos(pitch) * 83)
+    ortho.lookAt(view.current.x, 0, view.current.z)
     ortho.updateProjectionMatrix()
     ortho.updateMatrixWorld()
+  }
+  const ground = (clientX: number, clientY: number) => {
+    const rect = gl.domElement.getBoundingClientRect()
+    ndc.set((clientX - rect.left) / rect.width * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
+    ray.setFromCamera(ndc, camera)
+    return ray.ray.intersectPlane(floor, new Vector3())
+  }
+  const clampZoom = (zoom: number) => Math.min(90, Math.max(2.5, zoom))
+  const zoomAt = (factor: number, clientX?: number, clientY?: number) => {
+    const before = clientX === undefined ? null : ground(clientX, clientY!)
+    view.current.zoom = clampZoom(view.current.zoom * factor)
+    apply()
+    const after = before && ground(clientX!, clientY!)
+    if (before && after) { view.current.x += before.x - after.x; view.current.z += before.z - after.z; apply() }
+  }
+  const fit = () => {
+    const { map: current, size: box } = latest.current
+    const minX = Math.min(current.spawn.x - 3, ...current.islands.map(({ x, rx }) => x - rx), ...current.sites.map(({ x }) => x - 1))
+    const maxX = Math.max(current.spawn.x + 3, ...current.islands.map(({ x, rx }) => x + rx), ...current.sites.map(({ x }) => x + 1))
+    const minZ = Math.min(current.spawn.z - 3, ...current.islands.map(({ z, rz }) => z - rz), ...current.sites.map(({ z }) => z - 1))
+    const maxZ = Math.max(current.spawn.z + 3, ...current.islands.map(({ z, rz }) => z + rz), ...current.sites.map(({ z }) => z + 1))
+    view.current = {
+      x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, yaw: 0, pitch: defaultPitch,
+      zoom: clampZoom(Math.min(box.width / (maxX - minX + 8), box.height / (maxZ - minZ + 12), 39)),
+    }
+    apply()
+  }
+
+  useEffect(() => {
+    controls.current = {
+      zoomBy: (factor) => zoomAt(factor),
+      turn: (angle) => { view.current.yaw += angle; apply() },
+      fit,
+      center: () => ({ x: Math.max(-100, Math.min(100, Math.round(view.current.x * 2) / 2)), z: Math.max(-100, Math.min(100, Math.round(view.current.z * 2) / 2)) }),
+    }
+    const element = gl.domElement
+    const pointers = new Map<number, { x: number; y: number }>()
+    let travelled = 0
+    let turning = false
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      zoomAt(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0016)), event.clientX, event.clientY)
+    }
+    const onDown = (event: PointerEvent) => {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      travelled = 0
+      turning = event.button === 2
+      if (turning) element.setPointerCapture(event.pointerId)
+    }
+    const onMenu = (event: MouseEvent) => event.preventDefault()
+    const onMove = (event: PointerEvent) => {
+      const last = pointers.get(event.pointerId)
+      if (!last || handleDrag.active) return
+      const next = { x: event.clientX, y: event.clientY }
+      if (pointers.size === 2) {
+        const other = [...pointers].find(([id]) => id !== event.pointerId)![1]
+        const before = Math.hypot(last.x - other.x, last.y - other.y)
+        const after = Math.hypot(next.x - other.x, next.y - other.y)
+        pointers.set(event.pointerId, next)
+        if (before > 0 && after > 0) zoomAt(after / before, (next.x + other.x) / 2, (next.y + other.y) / 2)
+        return
+      }
+      if (turning) {
+        pointers.set(event.pointerId, next)
+        element.style.cursor = 'grabbing'
+        // Turn around the middle of the view, so what you look at stays in place.
+        view.current.yaw -= (next.x - last.x) * 0.008
+        view.current.pitch = Math.min(1.5, Math.max(0.45, view.current.pitch + (next.y - last.y) * 0.005))
+        apply()
+        return
+      }
+      travelled += Math.hypot(next.x - last.x, next.y - last.y)
+      if (travelled < clickSlop) return
+      if (!element.hasPointerCapture(event.pointerId)) element.setPointerCapture(event.pointerId)
+      element.style.cursor = 'grabbing'
+      const from = ground(last.x, last.y)
+      const to = ground(next.x, next.y)
+      pointers.set(event.pointerId, next)
+      if (from && to) { view.current.x += from.x - to.x; view.current.z += from.z - to.z; apply() }
+    }
+    const onUp = (event: PointerEvent) => {
+      turning = false
+      handleDrag.active = false
+      pointers.delete(event.pointerId)
+      if (!pointers.size) element.style.cursor = ''
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    element.addEventListener('pointerdown', onDown)
+    element.addEventListener('pointermove', onMove)
+    element.addEventListener('pointerup', onUp)
+    element.addEventListener('pointercancel', onUp)
+    element.addEventListener('contextmenu', onMenu)
+    return () => {
+      element.removeEventListener('contextmenu', onMenu)
+      controls.current = null
+      element.removeEventListener('wheel', onWheel)
+      element.removeEventListener('pointerdown', onDown)
+      element.removeEventListener('pointermove', onMove)
+      element.removeEventListener('pointerup', onUp)
+      element.removeEventListener('pointercancel', onUp)
+    }
+  }, [gl, camera])
+
+  useFrame(() => {
+    if (!fitted.current && size.width > 0) { fitted.current = true; fit() }
+    else apply()
   })
   return null
 }
 
-export function IslandPreview({ map, selected, placing, onPlace }: {
-  map: Expedition; selected: Point | null; placing: boolean; onPlace: (point: Point) => void
-}) {
+/** The yellow (start) or orange (finish) ring under the selected piece. It stays the same size on screen at any zoom. */
+function DragHandle({ point, end, onGrab }: { point: Point; end: boolean; onGrab: (event: ThreeEvent<PointerEvent>) => void }) {
+  const ring = useRef<Group>(null)
+  const hit = useRef<Mesh>(null)
+  const look = useMemo(() => new Vector3(), [])
+  useFrame(({ camera }) => {
+    const scale = Math.max(0.6, 30 / (camera as OrthographicCamera).zoom)
+    ring.current?.scale.setScalar(scale)
+    // The grab area floats toward the camera along its view line, so it lands on the ring on screen but sits in front of buildings.
+    camera.getWorldDirection(look).multiplyScalar(-20 / scale)
+    hit.current?.position.copy(look)
+  })
+  const color = end ? '#e88348' : '#fff3a7'
   return (
-    <Canvas orthographic dpr={[0.8, 1.2]} camera={{ near: 0.1, far: 210 }}>
-      <PreviewCamera map={map} />
-      <Scenery map={map} found={[]} angles={{}} preview />
-      <mesh position={[map.spawn.x, 0.075, map.spawn.z]} rotation-x={-Math.PI / 2}>
-        <circleGeometry args={[0.42, 24]} /><meshBasicMaterial color="#fff4b7" />
+    <Follow id={end ? '__end' : '__start'}>
+      <group ref={ring} position={[point.x, 0.11, point.z]}
+        onPointerOver={() => { document.body.style.cursor = 'grab' }}
+        onPointerOut={() => { if (!handleDrag.active) document.body.style.cursor = '' }}>
+        <mesh ref={hit} onPointerDown={onGrab}>
+          <sphereGeometry args={[1, 16, 10]} />
+          <meshBasicMaterial transparent opacity={0} colorWrite={false} depthWrite={false} />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position-y={0.01}>
+          <ringGeometry args={[0.62, 0.86, 36]} /><meshBasicMaterial color={color} />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position-y={0.012}>
+          <ringGeometry args={[0.86, 0.95, 36]} /><meshBasicMaterial color="#1b211d" />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position-y={0.015}>
+          <circleGeometry args={[0.13, 18]} /><meshBasicMaterial color={color} />
+        </mesh>
+      </group>
+    </Follow>
+  )
+}
+
+type Drag = { id: string; end: boolean; origin: Point; grab: Point; follow: string[]; lift: number; latest: Point; moved: boolean; x: number; y: number }
+
+type PreviewProps = {
+  map: Expedition
+  selected: Point | null
+  selectedId: string
+  selectedEnd?: Point | null
+  /** Pieces that travel with the selected one, like everything standing on a selected island. */
+  followers: string[]
+  placing: boolean
+  controls: RefObject<PreviewControls | null>
+  onPlace: (point: Point) => void
+  onDragEnd: (point: Point, end: boolean, id: string) => void
+  onSelect: (id: string) => void
+}
+
+/**
+ * Everything inside the editor canvas. Pieces are dragged with window pointer events, so they keep
+ * following the cursor however fast it moves, and they slide in the scene until you let go; only then
+ * do the blocks change.
+ */
+function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placing, controls, onPlace, onDragEnd, onSelect }: PreviewProps) {
+  const { camera, gl } = useThree()
+  const floor = useMemo(() => new Plane(new Vector3(0, 1, 0), 0), [])
+  const ray = useMemo(() => new Raycaster(), [])
+  const ndc = useMemo(() => new Vector2(), [])
+  const drag = useRef<Drag | null>(null)
+  const pending = useRef<string[]>([])
+  const latest = useRef({ onDragEnd })
+  latest.current = { onDragEnd }
+
+  const groundAt = (clientX: number, clientY: number) => {
+    const rect = gl.domElement.getBoundingClientRect()
+    ndc.set((clientX - rect.left) / rect.width * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
+    ray.setFromCamera(ndc, camera)
+    return ray.ray.intersectPlane(floor, new Vector3())
+  }
+  const offset = (ids: string[], dx: number, dz: number, lift: number) => ids.forEach((id) => movable.get(id)?.position.set(dx, lift, dz))
+
+  // The new positions arrive with the next map, in the same frame the offsets are cleared.
+  useLayoutEffect(() => {
+    offset(pending.current, 0, 0, 0)
+    pending.current = []
+  }, [map])
+
+  const stop = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', cancel)
+    handleDrag.active = false
+    document.body.style.cursor = ''
+  }
+  const move = (event: PointerEvent) => {
+    const current = drag.current
+    if (!current) return
+    if (!current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) < clickSlop) return
+    const hit = groundAt(event.clientX, event.clientY)
+    if (!hit) return
+    const snap = (value: number) => Math.max(-100, Math.min(100, Math.round(value * 4) / 4))
+    current.latest = { x: snap(hit.x + current.grab.x), z: snap(hit.z + current.grab.z) }
+    current.moved = true
+    document.body.style.cursor = 'grabbing'
+    offset(current.follow, current.latest.x - current.origin.x, current.latest.z - current.origin.z, current.lift)
+  }
+  const up = () => {
+    const current = drag.current
+    drag.current = null
+    stop()
+    if (!current) return
+    const changed = current.moved && (current.latest.x !== current.origin.x || current.latest.z !== current.origin.z)
+    if (!changed) { offset(current.follow, 0, 0, 0); return }
+    offset(current.follow, current.latest.x - current.origin.x, current.latest.z - current.origin.z, 0)
+    pending.current = current.follow
+    latest.current.onDragEnd(current.latest, current.end, current.id)
+  }
+  const cancel = () => {
+    const current = drag.current
+    drag.current = null
+    stop()
+    if (current) offset(current.follow, 0, 0, 0)
+  }
+  useEffect(() => () => { drag.current = null; stop() }, [])
+
+  const grab = (event: ThreeEvent<PointerEvent>, id: string, origin: Point, end: boolean, follow: string[], lift = 0) => {
+    if (event.nativeEvent.button !== 0 || drag.current) return
+    event.stopPropagation()
+    const hit = groundAt(event.nativeEvent.clientX, event.nativeEvent.clientY)
+    if (!hit) return
+    offset(pending.current, 0, 0, 0)
+    pending.current = []
+    drag.current = { id, end, origin, grab: { x: origin.x - hit.x, z: origin.z - hit.z }, follow, lift, latest: origin, moved: false,
+      x: event.nativeEvent.clientX, y: event.nativeEvent.clientY }
+    handleDrag.active = true
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+  }
+
+  return (
+    <>
+      <ViewControls map={map} controls={controls} />
+      <Scenery map={map} found={[]} angles={{}} preview onSelect={placing ? undefined : onSelect}
+        onGrab={placing ? undefined : (event, site) => {
+          if (event.nativeEvent.button !== 0) return
+          if (site.id !== selectedId) onSelect(site.id)
+          grab(event, site.id, site, false, [site.id, '__start'], 0.35)
+        }} />
+      <Follow id="island">
+        <group position={[map.spawn.x, 0.075, map.spawn.z]}
+          onPointerOver={() => { document.body.style.cursor = placing ? '' : 'grab' }} onPointerOut={() => { if (!handleDrag.active) document.body.style.cursor = '' }}
+          onPointerDown={(event) => {
+            if (placing || event.nativeEvent.button !== 0) return
+            if (selectedId !== 'island') onSelect('island')
+            grab(event, 'island', map.spawn, false, ['island', '__start'], 0.35)
+          }}>
+          <mesh rotation-x={-Math.PI / 2}><ringGeometry args={[0.5, 0.72, 28]} /><meshBasicMaterial color="#fff4b7" /></mesh>
+          <mesh position={[0, 0.75, 0]}><boxGeometry args={[0.1, 1.5, 0.1]} /><meshStandardMaterial color="#1b211d" /></mesh>
+          <mesh position={[0.42, 1.28, 0]}><boxGeometry args={[0.8, 0.46, 0.05]} /><meshStandardMaterial color="#c5ef5a" /></mesh>
+        </group>
+      </Follow>
+      {selected && <DragHandle point={selected} end={false}
+        onGrab={(event) => grab(event, selectedId, selected, false, [...new Set([selectedId, ...followers, '__start'])])} />}
+      {selectedEnd && <DragHandle point={selectedEnd} end onGrab={(event) => grab(event, selectedId, selectedEnd, true, ['__end'])} />}
+      <mesh position-y={0.022} rotation-x={-Math.PI / 2} onClick={(event) => { if (placing && event.delta < clickSlop) onPlace(event.point) }}>
+        <planeGeometry args={[220, 220]} /><meshBasicMaterial visible={false} />
       </mesh>
-      {selected && <mesh position={[selected.x, 0.085, selected.z]} rotation-x={-Math.PI / 2}>
-        <ringGeometry args={[0.76, 0.93, 30]} /><meshBasicMaterial color="#fff3a7" />
-      </mesh>}
-      <mesh position-y={0.022} rotation-x={-Math.PI / 2} onClick={(event) => { if (placing && event.delta < 7) onPlace(event.point) }}>
-        <planeGeometry args={[160, 160]} /><meshBasicMaterial visible={false} />
-      </mesh>
+    </>
+  )
+}
+
+export function IslandPreview(props: PreviewProps) {
+  return (
+    <Canvas orthographic dpr={[0.8, 1.2]} camera={{ near: 0.1, far: 210 }} gl={{ stencil: true }}>
+      <EditorLayer {...props} />
     </Canvas>
   )
 }

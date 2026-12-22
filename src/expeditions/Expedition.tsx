@@ -8,7 +8,7 @@ import { sfx } from '../world/sfx'
 import type { Point } from '../world/terrain'
 import ExpeditionScene, { walkKeys } from './ExpeditionScene'
 import type { Walker } from './ExpeditionScene'
-import { complete, distance, expeditionIds, expeditionPath, expeditions, interactive, loadDiscoveries, makeGround, reach, walkRoute } from './maps'
+import { complete, distance, expeditionIds, expeditionPath, expeditions, interactive, loadDiscoveries, makeGround, reachOf, walkRoute } from './maps'
 import type { Expedition as ExpeditionMap, ExpeditionId, Site } from './maps'
 import './expedition.css'
 
@@ -130,7 +130,7 @@ export function IslandPlay({ map, project }: {
   function move(target: Point, site?: Site) {
     setStatus('')
     pending.current = null
-    if (site && distance(walker.current, site) < reach) return examine(site)
+    if (site && distance(walker.current, site) < reachOf(site)) return examine(site)
     const path = walkRoute(walker.current, target, ground)
     if (!path) {
       waypoints.current = []
@@ -233,7 +233,7 @@ export function IslandPlay({ map, project }: {
         {near && !paused && <button className="toy-btn expedition-primary" type="button" onClick={() => examine(near)}>
           <kbd>E</kbd> {near.kind === 'secret' && !found.includes(near.id) ? 'Investigate the glimmer' : near.name}
         </button>}
-        <p className="expedition-controls"><Footprints size={15} /> <span>WASD, arrows, or tap the ground to walk</span></p>
+        <p className="expedition-controls"><Footprints size={15} /> <span>WASD, arrows, or tap the ground to walk · right-drag to turn · scroll to zoom</span></p>
       </div>
       {journal && (
         <StoryDialog title="Field journal" onClose={() => setJournal(false)}>

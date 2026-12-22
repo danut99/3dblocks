@@ -738,3 +738,12 @@ export function PlaceSite({ place, options, blockId, highlighted, onBuildComplet
     </>
   )
 }
+
+/** A building with its garden, without the build-on-a-plot extras. Used by the island editor. */
+export function PlaceModel({ id, options }: { id: Place['id']; options: PlaceOptions }) {
+  const Building = buildings[id]
+  const Compound = compounds[id]
+  return <><Building options={options} />{Compound && <Compound options={options} />}</>
+}
+
+export { Bench, Box, Flag, FlowerBed, Hedge, Pad, SignText }

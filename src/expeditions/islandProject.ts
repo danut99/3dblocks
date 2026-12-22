@@ -1,11 +1,13 @@
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
 import type { Point } from '../world/terrain'
-import { expeditions, interactive, makeGround, walkRoute } from './maps'
-import type { Character, Crossing, Expedition, ExpeditionId, Island, Site } from './maps'
+import { buildingKinds, expeditions, interactive, makeGround, walkRoute } from './maps'
+import type { Character, Crossing, Expedition, ExpeditionId, Island, River, Site } from './maps'
 
 export type LandPiece = Island & { id: string }
 export type BridgePiece = Omit<Crossing, 'requires'> & { id: string; name: string }
+export type RiverPiece = River & { id: string; name: string }
+export type RoadPiece = RiverPiece
 export type IslandObject = Omit<Site, 'requires'>
 export type IslandRule = { id: string; kind: 'unlock' | 'finish'; target: string; after: string[] }
 export type IslandProjectMap = {
@@ -16,6 +18,8 @@ export type IslandProjectMap = {
   player: Character
   land: LandPiece[]
   bridges: BridgePiece[]
+  rivers?: RiverPiece[]
+  roads?: RoadPiece[]
   objects: IslandObject[]
   rules: IslandRule[]
 }
@@ -31,6 +35,12 @@ export const objectLabels: Record<Site['kind'], string> = {
   keeper: 'Character', supply: 'Chest', lantern: 'Lantern', beacon: 'Signal tower', vane: 'Wind vane',
   observatory: 'Lookout', greenhouse: 'Greenhouse', secret: 'Hidden collectible', sign: 'Sign',
   switch: 'Switch', tree: 'Tree', flowers: 'Flower patch', rocks: 'Rocks',
+  gate: 'Welcome gate', workshop: 'Workshop', atelier: 'Atelier', arena: 'Quest arena', clubhouse: 'Clubhouse', cafe: 'Café',
+  park: 'Park & fountain', portal: 'Portal', bench: 'Bench', hedge: 'Hedge', flowerbed: 'Flower bed',
+  football: 'Football field', tennis: 'Tennis court', playground: 'Playground', house: 'Cottage', shop: 'Market stall',
+  lighthouse: 'Lighthouse', windmill: 'Windmill', gazebo: 'Gazebo',
+  pond: 'Pond', butterflies: 'Butterflies', grass: 'Grass patch',
+  grove: 'Grove of trees', blossoms: 'Flower bunch', boulders: 'Boulders', clearing: 'Clear ground',
 }
 
 const presets: Partial<Record<Site['kind'], [string, string, string]>> = {
@@ -47,7 +57,7 @@ const presets: Partial<Record<Site['kind'], [string, string, string]>> = {
 }
 
 export function newObject(kind: Site['kind'], point: Point, id: string, character: Character = 'guide'): IslandObject {
-  const [action, text, result] = presets[kind] ?? ['', '', '']
+  const [action, text, result] = presets[kind] ?? (buildingKinds.has(kind) ? ['Read more', '', 'You looked around.'] : ['', '', ''])
   return { ...point, id, kind, name: kind === 'keeper' ? characterLooks[character].name : objectLabels[kind], action, text, result,
     ...(kind === 'keeper' ? { character } : {}) }
 }
@@ -63,8 +73,8 @@ export function isIslandTemplate(id: string | undefined): id is IslandTemplateId
 
 export function islandTemplate(id: IslandTemplateId): IslandProjectMap {
   if (id === 'blank-island') return {
-    theme: 'cloudgarden', intro: '', ending: 'Adventure complete', spawn: { x: 0, z: 3 }, player: 'traveler',
-    land: [{ id: 'land-0', x: 0, z: 0, rx: 12, rz: 9 }], bridges: [], objects: [], rules: [],
+    theme: 'cloudgarden', intro: '', ending: 'Adventure complete', spawn: { x: 0, z: 10 }, player: 'traveler',
+    land: [{ id: 'land-0', x: 0, z: 0, rx: 24, rz: 19, shape: 'pebble', terrain: 'plain', style: 'main' }], bridges: [], objects: [], rules: [],
   }
   const base = expeditions[id]
   const rules: IslandRule[] = []
@@ -99,6 +109,7 @@ export function playableIsland(title: string, source: IslandProjectMap): Expedit
   })
   return {
     ...theme, name: title, introduction: source.intro, spawn: source.spawn, islands: source.land, finale: source.ending,
+    rivers: source.rivers ?? [], roads: source.roads ?? [],
     crossings: source.bridges.map((bridge) => ({ ...bridge, requires: prerequisites(bridge.id) })),
     sites: source.objects.map((object) => ({ ...object, requires: prerequisites(object.id) })), goals,
   }

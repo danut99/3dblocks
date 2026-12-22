@@ -1,17 +1,18 @@
 import { lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Compass, Flag, Flame, FolderOpen, Grid2X2, Plus, RotateCcw, Sprout, Wind } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Compass, Copy, Flag, Flame, FolderOpen, Grid2X2, Plus, RotateCcw, Sprout, Trash2, Wind } from 'lucide-react'
 import { navigate } from '../router'
 import { IslandPlay } from '../expeditions/Expedition'
 import { characterLooks, islandTemplate, islandTemplates, isIslandTemplate, playableIsland } from '../expeditions/islandProject'
 import type { IslandTemplateId } from '../expeditions/islandProject'
+import IslandThumb from '../expeditions/IslandThumb'
 import { expeditions } from '../expeditions/maps'
 import Playground from './Playground'
 import IslandJam, { getJamProject } from './IslandJam'
 import { arenaBestKey, arenaChallenges } from './arena'
 import { courses, GRID, key } from './levels'
 import type { Cell, MapDef } from './levels'
-import { createDraft, createIslandDraft, getDrafts, getSharedProject, getShowcase } from './projects'
+import { createDraft, createIslandDraft, deleteDraft, duplicateDraft, getDrafts, getSharedProject, getShowcase } from './projects'
 import type { IslandSharedProject, SharedProject, ShowcaseEntry } from './projects'
 import { arenaThemes, themes } from './themes'
 import '../expeditions/islandEditor.css'
@@ -33,10 +34,24 @@ function ProjectPage({ title, children }: { title: string; children: ReactNode }
   )
 }
 
+const timeAgo = (time?: number) => {
+  if (!time) return 'Saved in this browser'
+  const minutes = Math.max(0, Math.round((Date.now() - time) / 60000))
+  if (minutes < 1) return 'Edited just now'
+  if (minutes < 60) return `Edited ${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `Edited ${hours} h ago`
+  return `Edited ${Math.round(hours / 24)} d ago`
+}
+
+const templateIcons = { 'blank-island': Sprout, 'lantern-marsh': Flame, cloudgarden: Wind } as const
+
 export function Atelier({ id }: { id?: string }) {
-  const [drafts] = useState(getDrafts)
+  const [drafts, setDrafts] = useState(() => [...getDrafts()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)))
   const [error, setError] = useState('')
+  const [confirming, setConfirming] = useState<string | null>(null)
   const created = useRef(false)
+  const templates = useMemo(() => islandTemplates.flatMap((entry) => isIslandTemplate(entry.id) ? [{ ...entry, id: entry.id, map: islandTemplate(entry.id) }] : []), [])
   const openNew = (template?: IslandTemplateId, replace = false) => {
     try {
       const name = islandTemplates.find((entry) => entry.id === template)?.name
@@ -44,6 +59,14 @@ export function Atelier({ id }: { id?: string }) {
       navigate(`/atelier/${draft.id}`, replace)
     }
     catch { setError('This browser could not save the new project.') }
+  }
+  const remove = (projectId: string) => {
+    try { deleteDraft(projectId); setDrafts((list) => list.filter((entry) => entry.id !== projectId)); setConfirming(null) }
+    catch { setError('This browser could not delete the project.') }
+  }
+  const copy = (projectId: string) => {
+    try { const duplicate = duplicateDraft(projectId); setDrafts((list) => [{ ...duplicate }, ...list]) }
+    catch { setError('This browser could not copy the project.') }
   }
   useEffect(() => {
     if (isIslandTemplate(id) && !created.current) {
@@ -57,26 +80,27 @@ export function Atelier({ id }: { id?: string }) {
   if (draft?.version === 1) return <Playground activity="atelier" project={draft} />
   if (id === 'new') return (
     <ProjectPage title="New project">
-      <p>Start with your own walkable island or remix a story with its characters, objects, and rules already in place.</p>
+      <p className="project-lead">Pick a starting point. You can reshape everything later: islands, bridges, characters, and rules.</p>
       {error && <p role="alert">{error}</p>}
-      <ul className="project-grid island-template-grid">
-        {islandTemplates.map(({ id, name, description }) => {
-          if (!isIslandTemplate(id)) return null
-          const theme = expeditions[id === 'blank-island' ? 'cloudgarden' : id]
-          const Icon = id === 'lantern-marsh' ? Flame : id === 'cloudgarden' ? Wind : Sprout
+      <ul className="project-grid island-template-grid" aria-label="Starting points">
+        {templates.map(({ id, name, description, map }) => {
+          const Icon = templateIcons[id]
           return (
-            <li className="project-card" key={id}>
-              <div className="project-preview island-template-choice" style={{ '--template-sky': theme.palette.sky, '--template-accent': theme.accent } as CSSProperties} aria-hidden="true"><Icon /></div>
-              <div className="project-card-body island-template-body"><div><h2>{name}</h2><p>{description}</p></div>
-                <button className="toy-btn small lime" type="button" onClick={() => openNew(id)}>{id === 'blank-island' ? 'Create empty island' : 'Use ' + name} <ArrowRight size={14} /></button>
-              </div>
+            <li className="project-card start-card" key={id}>
+              <button type="button" className="start-card-button" onClick={() => openNew(id)} aria-label={id === 'blank-island' ? 'Start with an empty island' : `Start from ${name}`}>
+                <div className="project-preview"><IslandThumb map={map} /><span className="start-badge"><Icon size={18} /></span></div>
+                <div className="project-card-body">
+                  <div><h2>{name}</h2><p>{description}</p></div>
+                  <span className="toy-btn small lime">{id === 'blank-island' ? 'Start building' : 'Remix story'} <ArrowRight size={14} /></span>
+                </div>
+              </button>
             </li>
           )
         })}
       </ul>
       <div className="project-actions">
-        <button className="toy-btn small" type="button" onClick={() => openNew()}><Grid2X2 size={16} /> Create a grid level</button>
         <a className="toy-btn small" href="/atelier" onClick={(event) => { event.preventDefault(); navigate('/atelier') }}><ArrowLeft size={16} /> My Projects</a>
+        <button className="toy-btn small" type="button" onClick={() => openNew()}><Grid2X2 size={16} /> Make a top-down grid level instead</button>
       </div>
     </ProjectPage>
   )
@@ -88,13 +112,53 @@ export function Atelier({ id }: { id?: string }) {
   )
   return (
     <ProjectPage title="My Projects">
-      <div className="project-actions"><button className="toy-btn lime" type="button" onClick={() => navigate('/atelier/new')}><Plus size={18} /> New project</button></div>
+      <p className="project-lead">Everything you make is saved in this browser. Open a project to keep building, or start a new one.</p>
       {error && <p role="alert">{error}</p>}
-      {drafts.length === 0 && <p>Design a level, then use blocks to bring it to life. Your drafts are saved in this browser.</p>}
       <ul className="project-grid">
-        {drafts.map((entry) => <ProjectCard key={entry.id} entry={entry.version === 1
-          ? { id: entry.id, title: entry.title, world: entry.map.world }
-          : { id: entry.id, title: entry.title, world: entry.map.theme, island: true }} path="/atelier" label="Open" />)}
+        <li className="project-card new-card">
+          <button type="button" className="new-card-button" onClick={() => navigate('/atelier/new')}>
+            <span className="new-card-plus"><Plus size={28} strokeWidth={3} /></span>
+            <strong>New project</strong>
+            <span>Island, story, or grid level</span>
+          </button>
+        </li>
+        {drafts.map((entry) => {
+          const href = `/atelier/${entry.id}`
+          const island = entry.version === 2
+          const theme = island ? expeditions[entry.map.theme] : themes[entry.map.world]
+          const sky = 'palette' in theme ? theme.palette.sky : theme.sky
+          const details = island
+            ? `${entry.map.land.length} island${entry.map.land.length === 1 ? '' : 's'} · ${entry.map.objects.length} place${entry.map.objects.length === 1 ? '' : 's'}`
+            : `Grid level · ${theme.name}`
+          return (
+            <li className="project-card" key={entry.id}>
+              <a className="project-preview" href={href} style={{ background: sky }} aria-label={`Open ${entry.title}`}
+                onClick={(event) => { event.preventDefault(); navigate(href) }}>
+                {island ? <IslandThumb map={entry.map} /> : <span className="project-emoji">{courses.find(({ world }) => world === entry.map.world)?.emoji ?? '🛠️'}</span>}
+              </a>
+              <div className="project-card-body">
+                <div>
+                  <h2>{entry.title}</h2>
+                  <p>{details}</p>
+                  <p className="project-edited">{timeAgo(entry.updatedAt)}</p>
+                </div>
+                {confirming === entry.id ? (
+                  <div className="project-confirm" role="group" aria-label={`Delete ${entry.title}?`}>
+                    <span>Delete?</span>
+                    <button type="button" className="toy-btn small coral" onClick={() => remove(entry.id)}>Delete</button>
+                    <button type="button" className="toy-btn small" onClick={() => setConfirming(null)}>Keep</button>
+                  </div>
+                ) : (
+                  <div className="project-tools">
+                    <a className="toy-btn small lime" href={href} onClick={(event) => { event.preventDefault(); navigate(href) }}>Open <ArrowRight size={14} /></a>
+                    <button type="button" className="toy-btn small icon" title="Duplicate" aria-label={`Duplicate ${entry.title}`} onClick={() => copy(entry.id)}><Copy size={15} /></button>
+                    <button type="button" className="toy-btn small icon" title="Delete" aria-label={`Delete ${entry.title}`} onClick={() => setConfirming(entry.id)}><Trash2 size={15} /></button>
+                  </div>
+                )}
+              </div>
+            </li>
+          )
+        })}
       </ul>
     </ProjectPage>
   )
