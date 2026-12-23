@@ -58,7 +58,8 @@ export const riverDistance = (x: number, z: number) => nearestOn(allRiver, x, z)
 
 /* ---------- Hill ---------- */
 
-export const hill = { x: -16 * S, z: -15 * S, radius: 12, height: 2.2 }
+/** The Quest Arena stands on the flat top (`plateau`) so its round pad sits flush with the grass. */
+export const hill = { x: -16 * S, z: -15 * S, radius: 15, plateau: 7.5, height: 2.2 }
 export const pond = { x: 23 * S, z: -13 * S, radius: 4 }
 
 /* ---------- Paths ---------- */
@@ -127,7 +128,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t)
 
 export function groundHeight(x: number, z: number) {
   let y = 0
-  const h = Math.hypot(x - hill.x, z - hill.z) / hill.radius
+  const h = Math.max(0, Math.hypot(x - hill.x, z - hill.z) - hill.plateau) / (hill.radius - hill.plateau)
   if (h < 1) y += hill.height * smooth(1 - h)
   const r = riverDistance(x, z)
   if (r < 2.8) y -= 0.55 * smooth(1 - r / 2.8)
@@ -172,18 +173,30 @@ const edges: number[][] = nodes.map(() => [])
 }
 export const pathGraph = { nodes, edges }
 
-function clearLine(from: Point, to: Point) {
-  const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.5)
+type CanStand = (x: number, z: number) => boolean
+
+function clearLine(from: Point, to: Point, canStand: CanStand) {
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.25)
   for (let i = 1; i <= steps; i++) {
     const t = i / steps
-    if (!walkable(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)) return false
+    if (!canStand(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)) return false
   }
   return true
 }
 
 /** Waypoints from one spot to another: straight if possible, otherwise along the paths and over the bridges. */
-export function route(from: Point, to: Point): Point[] {
-  if (clearLine(from, to)) return [to]
+export function route(from: Point, to: Point, canStand: CanStand = walkable): Point[] {
+  // Aiming at a tree or a wall walks you up to it instead.
+  if (walkable(to.x, to.z) && !canStand(to.x, to.z)) {
+    const target = to
+    const gap = Math.hypot(target.x - from.x, target.z - from.z)
+    for (let back = 0.25; back < gap; back += 0.25) {
+      const t = back / gap
+      const p = { x: target.x + (from.x - target.x) * t, z: target.z + (from.z - target.z) * t }
+      if (canStand(p.x, p.z)) { to = p; break }
+    }
+  }
+  if (clearLine(from, to, canStand)) return [to]
   const start = nearestOn(nodes, from.x, from.z).index
   const goal = nearestOn(nodes, to.x, to.z).index
   const distance = new Array(nodes.length).fill(Infinity)
@@ -201,14 +214,15 @@ export function route(from: Point, to: Point): Point[] {
     }
   }
   const chain: Point[] = []
-  for (let node = goal; node >= 0; node = previous[node]) chain.unshift({ x: nodes[node].x, z: nodes[node].z })
-  return [...chain, ...(walkable(to.x, to.z) ? [to] : [])]
+  for (let node = goal; node >= 0; node = previous[node]) if (canStand(nodes[node].x, nodes[node].z)) chain.unshift({ x: nodes[node].x, z: nodes[node].z })
+  return [...chain, ...(canStand(to.x, to.z) ? [to] : [])]
 }
 
 /* ---------- Plazas ---------- */
 
 export const plazas = [
-  { x: -17 * S, z: 13 * S, radius: 5.5, color: '#f1e3c2' },
-  { x: 16 * S, z: 13 * S, radius: 5.5, color: '#e9d8bd' },
+  // Far enough south that they clear the Workshop and Clubhause plots.
+  { x: -17 * S, z: 10 * S, radius: 5.5, color: '#f1e3c2' },
+  { x: 16 * S, z: 10 * S, radius: 5.5, color: '#e9d8bd' },
   { x: 0, z: -6 * S, radius: 4.2, color: '#f1e3c2' },
 ]

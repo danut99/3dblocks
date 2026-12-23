@@ -23,6 +23,8 @@ import type { Cta, Place, PlaceId } from '../world/places'
 import { isMuted, setMuted, sfx } from '../world/sfx'
 import World, { isTyping } from '../world/World'
 import type { Orbit, PlayerState, View, WalkTarget } from '../world/World'
+import { canStand } from '../world/colliders'
+import { closeFriendTalk, toggleNearbyFriend } from '../world/Life'
 import { route } from '../world/terrain'
 import './landing.css'
 
@@ -330,7 +332,7 @@ export default function LandingBuilder() {
     const place = placeById[id]
     if (Math.hypot(player.current.x - place.x, player.current.z - place.z) > place.radius + 3) {
       autoWalk.current = true
-      walkTo.current = route(player.current, placeEntrance(place))
+      walkTo.current = route(player.current, placeEntrance(place), canStand)
     }
   }
 
@@ -487,12 +489,14 @@ export default function LandingBuilder() {
       }
       if (view === 'avatar') return
       if (event.key === 'Escape') {
+        if (closeFriendTalk()) return
         if (mapOpen) setMapOpen(false)
         else if (listOpen) setListOpen(false)
         else if (openCard) setOpenCard(null)
         else if (drawerOpen) openDrawer(false)
       } else if (event.code === 'KeyB') openDrawer(!drawerOpen)
       else if (event.code === 'KeyM') setMapOpen((open) => !open)
+      else if (event.code === 'KeyE' && view === 'play' && toggleNearbyFriend()) return
       else if (event.code === 'KeyE' && near) {
         if (near === 'portal' && model.places.portal) enterMeadow()
         else activate(near)

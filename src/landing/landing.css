@@ -331,21 +331,48 @@
 .pin-name > span { padding: 5px 10px; font-size: 12px; background: var(--ink); color: var(--cream); box-shadow: 0 3px 0 #00000040; cursor: default; pointer-events: none; }
 .pin-name > span::after { display: none; }
 
-.friend-bubble {
-  --bubble-width: min(220px, calc(100% - 24px));
-  position: absolute; z-index: 21; pointer-events: none; width: var(--bubble-width);
-  left: clamp(calc(12px + var(--bubble-width) / 2), var(--bubble-x), calc(100% - 12px - var(--bubble-width) / 2));
-  transform: translate(-50%, calc(-100% - 9px));
-  padding: 10px 12px; background: var(--cream); color: var(--ink);
-  border: 2.5px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink);
+/* Island friends: a speech icon over their head, the message opens on click. */
+.friend-talk { position: absolute; inset: 0; z-index: 21; pointer-events: none; }
+.friend-talk[hidden] { display: none; }
+.friend-talk-icon {
+  position: absolute; left: var(--bubble-x); top: var(--bubble-y); transform: translate(-50%, -100%);
+  width: 24px; height: 24px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
+  background: #2b2f8f; border: 2px solid var(--ink); border-radius: 50%; box-shadow: 0 2px 0 var(--ink);
+  animation: talk-bob 1.6s ease-in-out infinite;
 }
+.friend-talk-icon::after {
+  content: ''; position: absolute; left: 50%; bottom: -4px; width: 6px; height: 6px; background: inherit;
+  border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: translateX(-50%) rotate(45deg); border-bottom-right-radius: 2px;
+}
+.friend-talk-icon:hover, .friend-talk-icon:focus-visible { background: #3a3fb5; outline: none; }
+.friend-talk-icon:focus-visible { box-shadow: 0 2px 0 var(--ink), 0 0 0 3px #c5ef5a; }
+.friend-talk-dots { position: relative; z-index: 1; display: flex; gap: 2px; }
+.friend-talk-dots i { width: 3.5px; height: 3.5px; border-radius: 50%; background: #fff; }
+.friend-talk-badge {
+  position: absolute; top: -5px; right: -6px; width: 12px; height: 12px; display: grid; place-items: center;
+  background: #e8304a; color: #fff; border: 1.5px solid #fff; border-radius: 50%; font: 900 8px/1 var(--toy);
+}
+.friend-talk.read .friend-talk-badge { display: none; }
+.friend-talk[data-open] .friend-talk-icon { animation: none; }
+@keyframes talk-bob { 50% { translate: 0 -3px; } }
+@media (prefers-reduced-motion: reduce) { .friend-talk-icon { animation: none; } }
+.friend-bubble {
+  --bubble-width: min(190px, calc(100% - 24px));
+  position: absolute; width: var(--bubble-width); display: none;
+  left: clamp(calc(12px + var(--bubble-width) / 2), var(--bubble-x), calc(100% - 12px - var(--bubble-width) / 2));
+  top: var(--bubble-y); transform: translate(-50%, calc(-100% - 36px));
+  padding: 8px 10px; background: var(--cream); color: var(--ink);
+  border: 2.5px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink);
+  animation: card-in .25s cubic-bezier(.2, .9, .3, 1.25);
+}
+.friend-talk[data-open] .friend-bubble { display: block; }
 .friend-bubble::after {
   content: ''; position: absolute; left: 50%; bottom: -8px; width: 12px; height: 12px;
   background: inherit; border-right: 2.5px solid var(--ink); border-bottom: 2.5px solid var(--ink);
   transform: translateX(-50%) rotate(45deg); border-bottom-right-radius: 3px;
 }
-.friend-bubble strong { font: 900 14px/1.2 var(--toy); }
-.friend-bubble p { margin: 3px 0 0; font-size: 13px; line-height: 1.35; }
+.friend-bubble strong { font: 900 13px/1.2 var(--toy); }
+.friend-bubble p { margin: 2px 0 0; font-size: 12px; line-height: 1.35; }
 
 /* ---------- Info card ---------- */
 .place-card {

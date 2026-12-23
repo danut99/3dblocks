@@ -67,6 +67,10 @@
   color: var(--ink); font: 800 13px/1.1 var(--toy); cursor: pointer; pointer-events: auto; white-space: nowrap;
 }
 .expedition-pin:hover, .expedition-pin:focus-visible { background: var(--quest-accent); }
+.expedition-zoom {
+  position: absolute; z-index: 4; right: 16px; top: 50%; transform: translateY(-50%);
+  display: grid; gap: 8px;
+}
 .expedition-foot {
   position: absolute; z-index: 3; left: 12px; right: 12px; bottom: max(16px, env(safe-area-inset-bottom));
   display: grid; justify-items: center; gap: 8px; pointer-events: none;

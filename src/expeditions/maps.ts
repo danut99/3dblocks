@@ -5,14 +5,22 @@ export type Character = 'guide' | 'gardener' | 'mechanic' | 'traveler'
 export type Site = Point & {
   id: string
   name: string
-  kind: 'keeper' | 'supply' | 'lantern' | 'beacon' | 'vane' | 'observatory' | 'greenhouse' | 'secret' | 'sign' | 'switch' | 'tree' | 'flowers' | 'rocks' | 'pond' | 'butterflies' | 'grass' | 'grove' | 'blossoms' | 'boulders' | 'clearing' | BuildingKind
+  kind: 'keeper' | 'supply' | 'lantern' | 'beacon' | 'vane' | 'observatory' | 'greenhouse' | 'secret' | 'sign' | 'switch' | 'tree' | 'flowers' | 'rocks' | 'pond' | 'butterflies' | 'grass' | 'grove' | 'blossoms' | 'boulders' | 'clearing'
+    | 'pine' | 'palm' | 'willow' | 'cherry' | 'bush' | 'flowerbush' | 'lilies' | 'lake' | 'puddle' | DecorKind | BuildingKind
   character?: Character
   /** Which way a building faces, in degrees. */
   turn?: number
-  /** How wide a pond or bunch is, as a radius. */
+  /** Legacy radius used by ponds and by lake projects saved before width/depth were added. */
   size?: number
+  /** Lake dimensions are full width and depth; old projects fall back to `size` as a radius. */
+  width?: number
+  depth?: number
+  lakeShape?: IslandShape
+  outline?: number[]
   /** A chosen colour (#rrggbb) for trees, flowers and rocks; empty uses the island's own. */
   colour?: string
+  /** How much bigger or smaller a sports ground is drawn than its standard size. */
+  scale?: number
   text: string
   action: string
   result: string
@@ -21,30 +29,97 @@ export type Site = Point & {
   choices?: { options: string[]; answer: number }
 }
 export type BuildingKind = 'gate' | 'workshop' | 'atelier' | 'arena' | 'clubhouse' | 'cafe' | 'park' | 'portal' | 'bench' | 'hedge' | 'flowerbed'
-  | 'football' | 'tennis' | 'playground' | 'house' | 'shop' | 'lighthouse' | 'windmill' | 'gazebo'
+  | 'football' | 'tennis' | 'playground' | 'house' | 'shop' | 'lighthouse' | 'windmill' | 'gazebo' | 'shed' | 'boathouse' | 'clubmodern' | 'basketball' | 'padel'
+/** Small outdoor things: fences, furniture, lights, boats. Scenery you can turn, without a message. */
+export type DecorKind = 'fence' | 'wall' | 'gardengate' | 'posts' | 'hammock' | 'swing' | 'parasol' | 'lounger' | 'table' | 'stool' | 'beanbag' | 'fountain'
+  | 'lamppost' | 'groundlamp' | 'campfire' | 'torch' | 'pontoon' | 'rowboat' | 'canoe' | 'sailboat' | 'pool'
+  | 'lappool' | 'resortpool' | 'pergola' | 'parking' | 'palmrow' | 'floodlight'
+export const decorKinds: ReadonlySet<string> = new Set<DecorKind>([
+  'fence', 'wall', 'gardengate', 'posts', 'hammock', 'swing', 'parasol', 'lounger', 'table', 'stool', 'beanbag', 'fountain',
+  'lamppost', 'groundlamp', 'campfire', 'torch', 'pontoon', 'rowboat', 'canoe', 'sailboat', 'pool',
+  'lappool', 'resortpool', 'pergola', 'parking', 'palmrow', 'floodlight',
+])
+/** How a path looks on the ground. Older roads without one keep their lamp-lit avenue. */
+export type PathStyle = 'avenue' | 'dirt' | 'gravel' | 'pavers' | 'deck' | 'stepping'
+export type BridgeStyle = 'boardwalk' | 'arch' | 'rope' | 'stone'
+/** The pool's water, in its own turned frame. */
+export const poolSize = { w: 5, d: 3 }
+/** Water you can't walk through, as rectangles in each piece's own turned frame. */
+export const waterRects: Readonly<Record<string, { x: number; z: number; w: number; d: number }[]>> = {
+  pool: [{ x: 0, z: 0, ...poolSize }],
+  lappool: [{ x: 0, z: 0, w: 12, d: 6 }],
+  resortpool: [{ x: -1.5, z: -1.5, w: 8, d: 4 }, { x: 1, z: 2.3, w: 3, d: 4.6 }],
+}
+/** How far big decor reaches from its middle, so automatic scenery keeps clear. */
+export const decorReach: Readonly<Record<string, number>> = { pool: 4.2, lappool: 9, resortpool: 8.5, parking: 7.5, pergola: 3, palmrow: 4.5, fountain: 2.2 }
+export const pontoonSize = { w: 1.8, d: 5 }
 /** Buildings and parks from the main island. They set the scene but can't be used. */
 export const buildingKinds: ReadonlySet<string> = new Set<BuildingKind>([
   'gate', 'workshop', 'atelier', 'arena', 'clubhouse', 'cafe', 'park', 'portal', 'bench', 'hedge', 'flowerbed', 'football', 'tennis', 'playground', 'house', 'shop', 'lighthouse', 'windmill', 'gazebo',
+  'shed', 'boathouse', 'clubmodern', 'basketball', 'padel',
 ])
 /** How far a building reaches from its middle; scenery keeps clear of it. Sports grounds are bigger than houses. */
-export const footprint = (kind: string) => kind === 'football' ? 10.5 : kind === 'tennis' ? 7.4 : 6.5
-export const scenery: ReadonlySet<string> = new Set(['tree', 'flowers', 'rocks', 'pond', 'butterflies', 'grass', 'grove', 'blossoms', 'boulders', 'clearing', ...buildingKinds])
+export const footprint = (kind: string) => kind === 'tennis' ? 13.5 : kind === 'padel' ? 12.5
+  : kind === 'football' ? 10.5 : kind === 'clubmodern' || kind === 'basketball' ? 7.6
+  : kind === 'shed' ? 3.4 : kind === 'boathouse' ? 4.6 : 6.5
+export const scenery: ReadonlySet<string> = new Set(['tree', 'flowers', 'rocks', 'pond', 'butterflies', 'grass', 'grove', 'blossoms', 'boulders', 'clearing',
+  'pine', 'palm', 'willow', 'cherry', 'bush', 'flowerbush', 'lilies', 'lake', 'puddle', ...decorKinds, ...buildingKinds])
 /** Buildings only become something to talk to once you give them a message. */
 export const interactive = ({ kind, text }: Site) => !scenery.has(kind) || (buildingKinds.has(kind) && text.trim() !== '')
-export const reachOf = ({ kind }: Site) => buildingKinds.has(kind) ? footprint(kind) - 1.3 : reach
+/** Sports grounds whose surface the player can resize, with the size each starts at. */
+export const sportScales: Readonly<Record<string, number>> = { football: 1.5, tennis: 1, basketball: 1.4, padel: 1, playground: 1.3 }
+export const scaleRange = [0.6, 2.5] as const
+export const siteScale = (site: Pick<Site, 'kind' | 'scale'>) => site.scale ?? sportScales[site.kind] ?? 1
+export const siteFootprint = (site: Pick<Site, 'kind' | 'scale'>) => footprint(site.kind) * siteScale(site)
+export const reachOf = (site: Site) => buildingKinds.has(site.kind) ? siteFootprint(site) - 1.3 : reach
 /** Pieces with a radius, and how wide they start. */
-export const radiusKinds: Readonly<Record<string, number>> = { pond: 4, grove: 4, blossoms: 3, boulders: 2.5, clearing: 4 }
+export const radiusKinds: Readonly<Record<string, number>> = { pond: 4, lake: 8, puddle: 2, grove: 4, blossoms: 3, boulders: 2.5, clearing: 4 }
+/** The widest each of those may grow; a lake can be a small sea. */
+export const radiusMax = (kind: string) => kind === 'lake' ? 20 : kind === 'puddle' ? 4 : 10
+export const radiusMin = (kind: string) => kind === 'puddle' ? 1 : 2
+export const lakeShapes: [string, IslandShape][] = [['Smooth', 'pebble'], ['Round', 'round'], ['Cove', 'cove'], ['Jagged', 'jagged']]
+export const lakeWidth = (lake: Pick<Site, 'width' | 'size'>) => lake.width ?? (lake.size ?? radiusKinds.lake) * 2
+export const lakeDepth = (lake: Pick<Site, 'depth' | 'size'>) => lake.depth ?? (lake.size ?? radiusKinds.lake) * 2
+export const outlineHandleCount = 12
+export function outlineRadius(outline: number[] | undefined, angle: number, fallback: (angle: number) => number) {
+  if (!outline?.length) return fallback(angle)
+  const turn = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
+  const position = turn / (Math.PI * 2) * outline.length
+  const index = Math.floor(position)
+  const first = outline[index]
+  const second = outline[(index + 1) % outline.length]
+  return first + (second - first) * (position - index)
+}
+export function lakeShoreline(shape: IslandShape, angle: number, outline?: number[]) {
+  const bump = Math.sin(angle * 3 + 0.2) * 0.075 + Math.cos(angle * 5 - 0.4) * 0.045
+  const base = () => {
+    switch (shape) {
+      case 'round': return 1
+      case 'cove': return 1 + bump * 0.3 - Math.max(0, Math.cos(angle - 0.7)) ** 6 * 0.26
+      case 'jagged': return 1 + Math.sin(angle * 8) * 0.065 + bump * 0.35
+      default: return 1 + bump
+    }
+  }
+  return outlineRadius(outline, angle, base)
+}
+export function lakeContains(lake: Site, point: Point, padding = 0) {
+  const dx = (point.x - lake.x) / (lakeWidth(lake) / 2 + padding)
+  const dz = (point.z - lake.z) / (lakeDepth(lake) / 2 + padding)
+  return Math.hypot(dx, dz) <= lakeShoreline(lake.lakeShape ?? 'round', Math.atan2(dz, dx), lake.outline)
+}
 /** Pieces you can recolour, and which swatch set they use. */
-export const colourKinds: Readonly<Record<string, 'trees' | 'flowers' | 'rocks'>> = {
+export const colourKinds: Readonly<Record<string, 'trees' | 'flowers' | 'rocks' | 'fabric'>> = {
   tree: 'trees', grove: 'trees', flowers: 'flowers', blossoms: 'flowers', rocks: 'rocks', boulders: 'rocks',
+  pine: 'trees', willow: 'trees', bush: 'trees', flowerbush: 'flowers', cherry: 'flowers',
+  beanbag: 'fabric',
 }
 export type SceneryAmount = 'none' | 'few' | 'normal' | 'lots'
-export type River = { id?: string; from: Point; to: Point; width: number }
+export type River = { id?: string; from: Point; to: Point; width: number; style?: PathStyle; points?: Point[] }
 export type IslandShape = 'pebble' | 'round' | 'cove' | 'jagged'
 export type IslandTerrain = 'plain' | 'grass' | 'meadow' | 'flowers' | 'forest' | 'rocky'
 export type IslandStyle = 'main' | 'cloudgarden' | 'lantern-marsh' | 'meadow' | 'sand' | 'snow'
-export type Island = Point & { id?: string; rx: number; rz: number; shape?: IslandShape; terrain?: IslandTerrain; style?: IslandStyle; amount?: SceneryAmount; variation?: number }
-export type Crossing = { id?: string; from: Point; to: Point; requires?: string[] }
+export type Island = Point & { id?: string; rx: number; rz: number; shape?: IslandShape; terrain?: IslandTerrain; style?: IslandStyle; amount?: SceneryAmount; variation?: number; outline?: number[] }
+export type Crossing = { id?: string; from: Point; to: Point; requires?: string[]; style?: BridgeStyle }
 export type Expedition = {
   id: ExpeditionId
   name: string
@@ -190,7 +265,7 @@ export const complete = (requires: readonly string[] | undefined, found: readonl
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 export const bridgeWidth = 2.8
 export const reach = 2.35
-export const shoreline = (island: Island, angle: number) => {
+export const shoreline = (island: Island, angle: number) => outlineRadius(island.outline, angle, () => {
   const phase = island.x * 0.3 + island.z * 0.17
   const bump = Math.sin(angle * 3 + phase) * 0.08 + Math.cos(angle * 5 - phase) * 0.05
   switch (island.shape) {
@@ -199,6 +274,13 @@ export const shoreline = (island: Island, angle: number) => {
     case 'jagged': return 0.96 + Math.sin(angle * 8 + phase) * 0.055 + bump * 0.45
     default: return 1 + bump
   }
+})
+
+/** Control handles shown on uncustomized rivers and roads before their first bend is edited. */
+export function riverControlPoints(line: River, bend = 1): Point[] {
+  if (line.points?.length) return line.points
+  const path = riverPoints(line, 28, bend)
+  return [path[7], path[14], path[21]]
 }
 
 export function loadDiscoveries(map: Expedition): string[] {
@@ -209,7 +291,23 @@ export function loadDiscoveries(map: Expedition): string[] {
 }
 
 /** A gently winding line from one end of a river to the other, shared by drawing and walking. */
-export function riverPoints({ from, to }: River, steps = 28, bend = 1): Point[] {
+export function riverPoints({ from, to, points }: River, steps = 28, bend = 1): Point[] {
+  if (points?.length) {
+    const anchors = [from, ...points, to]
+    const count = Math.max(steps, anchors.length * 8)
+    return Array.from({ length: count + 1 }, (_, i) => {
+      const position = i / count * (anchors.length - 1)
+      const segment = Math.min(anchors.length - 2, Math.floor(position))
+      const t = position - segment
+      const p0 = anchors[Math.max(0, segment - 1)]
+      const p1 = anchors[segment]
+      const p2 = anchors[segment + 1]
+      const p3 = anchors[Math.min(anchors.length - 1, segment + 2)]
+      const interpolate = (a: number, b: number, c: number, d: number) =>
+        0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (-a + 3 * b - 3 * c + d) * t ** 3)
+      return { x: interpolate(p0.x, p1.x, p2.x, p3.x), z: interpolate(p0.z, p1.z, p2.z, p3.z) }
+    })
+  }
   const length = distance(from, to) || 1
   const nx = -(to.z - from.z) / length
   const nz = (to.x - from.x) / length
@@ -234,22 +332,155 @@ function inRiver(lines: readonly RiverLine[], { x, z }: Point) {
   }))
 }
 
+/** Whether a point lies inside a site's turned rectangle (w × d, centred on the site). */
+export function insideFrame(site: Site, point: Point, w: number, d: number, ox = 0, oz = 0) {
+  const a = (site.turn ?? 0) * Math.PI / 180
+  const dx = point.x - site.x
+  const dz = point.z - site.z
+  // Undo the site's turn (rotation-y of -turn) to measure in its own frame.
+  const lx = dx * Math.cos(a) + dz * Math.sin(a)
+  const lz = -dx * Math.sin(a) + dz * Math.cos(a)
+  return Math.abs(lx - ox) <= w / 2 && Math.abs(lz - oz) <= d / 2
+}
+
+/** A solid box in the site's own frame. Normally it grows with the site's size; `fixed` ones are already in real units. */
+type LocalRect = { x: number; z: number; w: number; d: number; fixed?: boolean }
+
+/** Four walls of a width × depth box, with door gaps (centre x, width) in the front (+z) wall. */
+function enclosureRects(width: number, depth: number, doors: [number, number][]): LocalRect[] {
+  const front: LocalRect[] = []
+  let from = -width / 2
+  for (const [x, door] of [...doors].sort((a, b) => a[0] - b[0])) {
+    front.push({ x: (from + x - door / 2) / 2, z: depth / 2, w: x - door / 2 - from, d: 0.28 })
+    from = x + door / 2
+  }
+  front.push({ x: (from + width / 2) / 2, z: depth / 2, w: width / 2 - from, d: 0.28 })
+  return [
+    { x: -width / 2, z: 0, w: 0.28, d: depth },
+    { x: width / 2, z: 0, w: 0.28, d: depth },
+    { x: 0, z: -depth / 2, w: width, d: 0.28 },
+    ...front,
+  ]
+}
+
+/** A prop that keeps its real size while its spot moves with the site's size (see the venues' counter-scaled props). */
+const prop = (x: number, z: number, w: number, d: number, scale: number): LocalRect => ({ x: x * scale, z: z * scale, w, d, fixed: true })
+
+/** Real geometry that a walker cannot pass through, expressed in the site's own frame. Mirrors Venues.tsx and Resort.tsx. */
+function solidRects(site: Site, scale: number): LocalRect[] {
+  switch (site.kind) {
+    case 'football': return [-1, 1].flatMap((side) => [
+      { x: side * 8.1, z: 0, w: 0.1, d: 2.5 },
+      { x: side * 7.75, z: -1.2, w: 0.7, d: 0.1 }, { x: side * 7.75, z: 1.2, w: 0.7, d: 0.1 },
+      prop(side * 7.4, -4.6, 0.15, 0.15, scale), prop(side * 7.4, 4.6, 0.15, 0.15, scale),
+      prop(side * 8.3, -5.35, 0.4, 0.4, scale), prop(side * 8.3, 5.35, 0.4, 0.4, scale),
+      prop(side * 2.4, 5.2, 2.05, 0.8, scale),
+      prop(side * 2.3, -5.75, 0.15, 0.15, scale),
+    ]).concat({ x: 0, z: -5.25, w: 9, d: 0.9 })
+    case 'basketball': return [
+      ...[-1, 1].map((side) => ({ x: side * (5.45 * scale + 1), z: 0, w: 0.6, d: 0.6, fixed: true })),
+      ...[[-6.45, -3.95], [6.45, -3.95], [-6.45, 3.95], [6.45, 3.95], [0, 4]].map(([x, z]) => prop(x, z, 0.22, 0.22, scale)),
+      prop(-2.8, 3.85, 2.2, 0.42, scale), prop(2.8, 3.85, 2.2, 0.42, scale),
+      prop(-1.6, -4.25, 0.12, 0.12, scale), prop(1.6, -4.25, 0.12, 0.12, scale),
+      { x: 0, z: -3.82, w: 6, d: 0.6 },
+    ]
+    case 'tennis': return [
+      { x: 0, z: 0, w: 0.2, d: 10.8 },
+      { x: 0, z: -6.4, w: 0.9, d: 0.9 },
+      { x: -2.2, z: 6.5, w: 2.3, d: 0.5 }, { x: 2.2, z: 6.5, w: 2.3, d: 0.5 },
+      { x: -3.85, z: 6.5, w: 0.6, d: 0.45 }, { x: 3.85, z: 6.5, w: 0.6, d: 0.45 },
+    ]
+    case 'padel': return [...enclosureRects(20.1, 10.1, [[-3.5, 2.2], [3.5, 2.2]]), { x: 0, z: 0, w: 0.2, d: 10.1 }]
+    case 'fence':
+    case 'wall':
+    case 'hedge': return [{ x: 0, z: 0, w: 3.15, d: site.kind === 'wall' ? 0.68 : 0.38 }]
+    case 'gardengate':
+      return [{ x: -0.9, z: 0, w: 0.3, d: 0.35 }, { x: 0.9, z: 0, w: 0.3, d: 0.35 }]
+    case 'posts':
+      return [-1.2, 0, 1.2].map((x) => ({ x, z: 0, w: 0.28, d: 0.28 }))
+    case 'bench': return [{ x: 0, z: 0, w: 1.8, d: 0.45 }]
+    case 'table': return [{ x: 0, z: 0, w: 1.3, d: 1.3 }]
+    case 'stool': return [{ x: 0, z: 0, w: 0.65, d: 0.65 }]
+    case 'beanbag': return [{ x: 0, z: 0, w: 1, d: 1 }]
+    case 'fountain': return [{ x: 0, z: 0, w: 3.4, d: 3.4 }]
+    case 'flowerbed': return [{ x: 0, z: 0, w: 2.5, d: 1.25 }]
+    default: return []
+  }
+}
+
+const solidRound = new Set<Site['kind']>([
+  'tree', 'pine', 'palm', 'willow', 'cherry', 'bush', 'flowerbush', 'rocks', 'boulders',
+  'house', 'shop', 'lighthouse', 'windmill', 'gazebo', 'shed', 'clubhouse', 'clubmodern', 'boathouse',
+])
+
+export function blockedBySite(site: Site, point: Point, pad = 0.36) {
+  if (solidRound.has(site.kind)) {
+    const radius = site.kind === 'rocks' ? 0.65 : site.kind === 'lighthouse' || site.kind === 'windmill' ? 1.6
+      : site.kind === 'tree' || site.kind === 'pine' || site.kind === 'willow' || site.kind === 'cherry' ? 0.55 : 1.35
+    return distance(site, point) < radius + pad
+  }
+  const scale = siteScale(site)
+  return solidRects(site, scale).some(({ x, z, w, d, fixed }) => fixed
+    ? insideFrame(site, point, w + pad * 2, d + pad * 2, x, z)
+    : insideFrame(site, point, w * scale + pad * 2, d * scale + pad * 2, x * scale, z * scale))
+}
+
+/** Where a crossing puts a walker: how far along it (0–1), or null when off it. */
+function alongBridge({ from, to }: Crossing, { x, z }: Point) {
+  const dx = to.x - from.x
+  const dz = to.z - from.z
+  const along = ((x - from.x) * dx + (z - from.z) * dz) / (dx * dx + dz * dz)
+  return along >= 0 && along <= 1 && Math.hypot(x - from.x - dx * along, z - from.z - dz * along) <= bridgeWidth / 2 ? along : null
+}
+
+/** How high an arched bridge lifts its deck at `t` (0–1) along it. */
+export const archRise = (length: number) => Math.min(1.1, length * 0.09)
+export const archHeight = (length: number, t: number) => Math.sin(Math.PI * Math.min(1, Math.max(0, t))) * archRise(length)
+
+/** Raised sports surfaces, in each ground's own frame (before its size scale): width, depth and the height of the top. */
+const surfaces: Readonly<Record<string, [number, number, number][]>> = {
+  football: [[17.4, 11.6, 0.03]],
+  tennis: [[26, 15, 0.03]],
+  basketball: [[13.4, 8.4, 0.03]],
+  padel: [[21.2, 11.4, 0.03]],
+}
+
+/** How high someone stands at a point: up on an arched bridge, on top of a court, otherwise on the ground. */
+export function standingHeight(map: Expedition, point: Point) {
+  let floor = 0
+  for (const site of map.sites) {
+    const layers = surfaces[site.kind]
+    if (!layers) continue
+    const scale = siteScale(site)
+    for (const [w, d, top] of layers) if (top > floor && insideFrame(site, point, w * scale, d * scale)) floor = top
+  }
+  for (const bridge of map.crossings) {
+    if (bridge.style !== 'arch') continue
+    const t = alongBridge(bridge, point)
+    if (t !== null) return Math.max(floor, archHeight(distance(bridge.from, bridge.to), t))
+  }
+  return floor
+}
+
 export function makeGround(map: Expedition, found: readonly string[]) {
   const bridges = map.crossings.filter((bridge) => complete(bridge.requires, found))
   const rivers = (map.rivers ?? []).map(riverLine)
-  const ponds = map.sites.filter(({ kind }) => kind === 'pond')
+  const water = map.sites.filter(({ kind }) => kind === 'pond' || kind === 'lake')
+  const pools = map.sites.filter(({ kind }) => waterRects[kind])
+  const pontoons = map.sites.filter(({ kind }) => kind === 'pontoon')
   return (point: Point) => (map.islands.some((island) => {
     const { x, z } = point
     const dx = (x - island.x) / island.rx
     const dz = (z - island.z) / island.rz
     return Math.hypot(dx, dz) <= shoreline(island, Math.atan2(dz, dx)) - 0.015
-  }) && !inRiver(rivers, point) && !ponds.some((pond) => Math.hypot(point.x - pond.x, point.z - pond.z) <= (pond.size ?? radiusKinds.pond))) || bridges.some(({ from, to }) => {
-    const { x, z } = point
-    const dx = to.x - from.x
-    const dz = to.z - from.z
-    const along = ((x - from.x) * dx + (z - from.z) * dz) / (dx * dx + dz * dz)
-    return along >= 0 && along <= 1 && Math.hypot(x - from.x - dx * along, z - from.z - dz * along) <= bridgeWidth / 2
-  })
+  }) && !inRiver(rivers, point)
+    && !water.some((pond) => pond.kind === 'lake'
+      ? lakeContains(pond, point)
+      : Math.hypot(point.x - pond.x, point.z - pond.z) <= (pond.size ?? radiusKinds[pond.kind]))
+    && !pools.some((pool) => waterRects[pool.kind].some(({ x, z, w, d }) => insideFrame(pool, point, w, d, x, z))))
+    && !map.sites.some((site) => blockedBySite(site, point))
+    || bridges.some((bridge) => alongBridge(bridge, point) !== null)
+    || pontoons.some((pontoon) => insideFrame(pontoon, point, pontoonSize.w, pontoonSize.d))
 }
 
 // Sample the same ground used by manual movement so click-to-walk respects closed crossings.

@@ -277,14 +277,17 @@ function Clubhause({ options }: { options: PlaceOptions }) {
   return (
     <group>
       <Box at={[0, 1.1, 0]} size={[3.8, 2.2, 2.8]} color="#e2554f" />
-      <mesh position={[0, 2.75, 0]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 1]} castShadow>
-        <cylinderGeometry args={[1.3, 1.3, 4.2, 3, 1]} />
-        <meshStandardMaterial color="#3b3f4a" flatShading />
-      </mesh>
+      {/* Gable roof: a triangular prism along x with its apex up, stretched to overhang the walls. */}
+      <group position-y={2.6} scale={[1, 0.62, 1.42]}>
+        <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[1.3, 1.3, 4.2, 3, 1]} />
+          <meshStandardMaterial color="#3b3f4a" flatShading />
+        </mesh>
+      </group>
       <Box at={[0, 0.8, 1.41]} size={[0.9, 1.6, 0.05]} color={cream} />
       {[-1.3, 1.3].map((x) => <Box key={x} at={[x, 1.3, 1.41]} size={[0.8, 0.8, 0.05]} color="#9fd8ff" emissive={0.25} />)}
       <SignText text={placeById.school.title.toUpperCase()} at={[0, 2, 1.48]} width={2.1} />
-      <group position={[0, 3.6, 0.6]}>
+      <group position={[0, 3.75, 0]}>
         <Box at={[0, 0, 0]} size={[0.8, 0.8, 0.8]} color={cream} />
         <mesh position-y={0.75} castShadow><coneGeometry args={[0.7, 0.7, 4]} /><meshStandardMaterial color="#3b3f4a" flatShading /></mesh>
         <group ref={bell} position={[0, 0.25, 0.42]}>
@@ -376,7 +379,10 @@ function Park({ options }: { options: PlaceOptions }) {
 function Portal({ options }: { options: PlaceOptions }) {
   const glow = paints[options.color] ?? paints.lime
   const swirl = useRef<Mesh>(null)
+  const swirlBack = useRef<Mesh>(null)
   const sparks = useRef<Group>(null)
+  const crystals = useRef<Group>(null)
+  const keystone = useRef<Mesh>(null)
   const label = useCanvasTexture(760, 190, `portal|${glow}`, (ctx, w, h) => {
     pill(ctx, 8, 8, w - 16, h - 30, glow, ink, 9, 12)
     ctx.fillStyle = ink
@@ -398,29 +404,79 @@ function Portal({ options }: { options: PlaceOptions }) {
       ctx.stroke()
     }
   })
+  const ringY = 2.55
   useFrame(({ clock }, dt) => {
+    const time = clock.elapsedTime
     if (swirl.current) swirl.current.rotation.z -= dt * 1.6
+    if (swirlBack.current) {
+      swirlBack.current.rotation.z += dt * 0.9
+      swirlBack.current.scale.setScalar(0.9 + Math.sin(time * 2) * 0.06)
+    }
+    if (keystone.current) { keystone.current.rotation.y = time * 1.5; keystone.current.position.y = ringY + 2.8 + Math.sin(time * 2) * 0.1 }
+    crystals.current?.children.forEach((child, i) => {
+      child.rotation.y = time * (i ? -1.2 : 1.2)
+      child.position.y = 3.95 + Math.sin(time * 1.8 + i * 2) * 0.12
+    })
+    // Sparks spiral in from the rim and vanish into the centre of the vortex.
     sparks.current?.children.forEach((child, i) => {
-      const t = (clock.elapsedTime * (0.35 + (i % 4) * 0.1) + i * 0.37) % 1
-      child.position.set(Math.sin(i * 2.4) * 1.6 * (1 - t * 0.4), 0.5 + t * 3.4, Math.cos(i) * 0.6)
-      child.scale.setScalar(Math.sin(t * Math.PI) * 0.15 + 0.001)
+      const t = (time * (0.3 + (i % 4) * 0.08) + i * 0.37) % 1
+      const a = i * 2.4 + t * 5
+      const r = 2.2 * (1 - t)
+      child.position.set(Math.cos(a) * r, ringY + Math.sin(a) * r, 0.35 + (1 - t) * 0.6)
+      child.scale.setScalar(Math.sin(t * Math.PI) * 0.13 + 0.001)
       child.rotation.set(t * 6, t * 4, 0)
     })
   })
+  const stone = '#e8dfc8'
   return (
     <group>
-      <mesh position-y={0.18} castShadow receiveShadow><cylinderGeometry args={[2.7, 2.9, 0.36, 12]} /><meshStandardMaterial color="#d9d2bd" flatShading /></mesh>
-      <mesh position-y={0.4} castShadow>
-        <torusGeometry args={[2.2, 0.36, 10, 28, Math.PI]} />
-        <meshStandardMaterial color={glow} emissive={glow} emissiveIntensity={0.25} flatShading />
-      </mesh>
-      <mesh ref={swirl} position-y={0.4}>
-        <circleGeometry args={[1.95, 40]} />
+      <mesh position-y={0.12} castShadow receiveShadow><cylinderGeometry args={[2.95, 3.1, 0.24, 12]} /><meshStandardMaterial color="#c9c1aa" flatShading /></mesh>
+      <mesh position-y={0.32} castShadow receiveShadow><cylinderGeometry args={[2.4, 2.55, 0.16, 12]} /><meshStandardMaterial color="#d9d2bd" flatShading /></mesh>
+      <mesh position-y={0.41} rotation-x={-Math.PI / 2}><ringGeometry args={[2.05, 2.2, 48]} /><meshBasicMaterial color={glow} toneMapped={false} /></mesh>
+      <mesh position={[0, 0.12, 3.05]} castShadow receiveShadow><boxGeometry args={[1.8, 0.24, 0.5]} /><meshStandardMaterial color="#c9c1aa" /></mesh>
+
+      <mesh position-y={ringY} castShadow><torusGeometry args={[2, 0.3, 10, 40]} /><meshStandardMaterial color={stone} flatShading /></mesh>
+      <mesh position-y={ringY}><torusGeometry args={[1.72, 0.07, 8, 56]} /><meshStandardMaterial color={glow} emissive={glow} emissiveIntensity={1.2} toneMapped={false} /></mesh>
+      {Array.from({ length: 10 }, (_, i) => {
+        const a = (i / 10) * Math.PI * 2 + Math.PI / 10
+        return [1, -1].map((side) => (
+          <mesh key={`${i}${side}`} position={[Math.cos(a) * 2, ringY + Math.sin(a) * 2, side * 0.29]} rotation-z={a}>
+            <boxGeometry args={[0.1, 0.22, 0.04]} /><meshBasicMaterial color={glow} toneMapped={false} />
+          </mesh>
+        ))
+      })}
+      <mesh ref={swirl} position-y={ringY}>
+        <circleGeometry args={[1.68, 48]} />
         <meshBasicMaterial map={vortex} side={DoubleSide} toneMapped={false} />
       </mesh>
-      <Board at={[0, 0.85, 2.6]} width={2.6} height={2.6 * 190 / 760} texture={label} depth={0.08} />
+      <mesh ref={swirlBack} position={[0, ringY, 0.02]}>
+        <circleGeometry args={[1.68, 48]} />
+        <meshBasicMaterial map={vortex} side={DoubleSide} transparent opacity={0.45} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <pointLight position={[0, ringY, 0.8]} color={glow} intensity={6} distance={7} />
+
+      {[-1, 1].map((side) => (
+        <group key={side} position-x={side * 2.6}>
+          <mesh position-y={0.55} castShadow><boxGeometry args={[0.85, 0.3, 0.85]} /><meshStandardMaterial color="#c9c1aa" /></mesh>
+          <mesh position-y={2.05} castShadow><cylinderGeometry args={[0.26, 0.36, 2.7, 4]} /><meshStandardMaterial color={stone} flatShading /></mesh>
+          <mesh position-y={3.45}><boxGeometry args={[0.7, 0.14, 0.7]} /><meshStandardMaterial color="#c9c1aa" /></mesh>
+          <mesh position={[-side * 0.4, ringY, 0]}><boxGeometry args={[0.5, 0.22, 0.3]} /><meshStandardMaterial color="#c9c1aa" /></mesh>
+        </group>
+      ))}
+      <group ref={crystals}>
+        {[-1, 1].map((side) => (
+          <mesh key={side} position={[side * 2.6, 3.95, 0]} scale={[1, 1.6, 1]}>
+            <octahedronGeometry args={[0.22, 0]} /><meshStandardMaterial color={glow} emissive={glow} emissiveIntensity={1} flatShading />
+          </mesh>
+        ))}
+      </group>
+      <mesh ref={keystone} position-y={ringY + 2.8} scale={[1, 1.4, 1]}>
+        <octahedronGeometry args={[0.28, 0]} /><meshStandardMaterial color="#f2b632" emissive="#f2b632" emissiveIntensity={0.6} metalness={0.4} roughness={0.3} flatShading />
+      </mesh>
+
+      <Board at={[0, 0.85, 3.4]} width={2.6} height={2.6 * 190 / 760} texture={label} depth={0.08} />
       <group ref={sparks}>
-        {Array.from({ length: 12 }, (_, i) => <mesh key={i}><boxGeometry args={[1, 1, 1]} /><meshBasicMaterial color={i % 2 ? glow : '#ffffff'} toneMapped={false} /></mesh>)}
+        {Array.from({ length: 16 }, (_, i) => <mesh key={i}><boxGeometry args={[1, 1, 1]} /><meshBasicMaterial color={i % 2 ? glow : '#ffffff'} toneMapped={false} /></mesh>)}
       </group>
     </group>
   )
@@ -690,23 +746,28 @@ function PortalCompound({ options }: { options: PlaceOptions }) {
   const glow = paints[options.color] ?? paints.lime
   const orbs = useRef<Group>(null)
   useFrame(({ clock }) => {
-    orbs.current?.children.forEach((orb, i) => { orb.position.y = 2.4 + Math.sin(clock.elapsedTime * 2 + i) * 0.2 })
+    orbs.current?.children.forEach((orb, i) => {
+      orb.position.y = 2.5 + Math.sin(clock.elapsedTime * 2 + i) * 0.2
+      orb.rotation.y = clock.elapsedTime * 1.2 + i
+    })
   })
+  // Starting at 0° leaves the front (+z, where the bridge lands) between two pillars.
+  const spots = Array.from({ length: 6 }, (_, i) => (i / 6) * Math.PI * 2).map((a) => [Math.cos(a) * 5, Math.sin(a) * 5] as const)
   return (
     <group>
-      {Array.from({ length: 6 }, (_, i) => {
-        const a = (i / 6) * Math.PI * 2 + Math.PI / 6
-        return <Box key={i} at={[Math.cos(a) * 5, 1, Math.sin(a) * 5]} size={[0.5, 2, 0.5]} color="#d9d2bd" />
-      })}
+      {spots.map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]}>
+          <mesh position-y={0.12} castShadow><boxGeometry args={[0.8, 0.24, 0.8]} /><meshStandardMaterial color="#c9c1aa" /></mesh>
+          <mesh position-y={1.1} castShadow><cylinderGeometry args={[0.2, 0.3, 1.8, 4]} /><meshStandardMaterial color="#e8dfc8" flatShading /></mesh>
+          <mesh position-y={2.05}><boxGeometry args={[0.55, 0.12, 0.55]} /><meshStandardMaterial color="#c9c1aa" /></mesh>
+        </group>
+      ))}
       <group ref={orbs}>
-        {Array.from({ length: 6 }, (_, i) => {
-          const a = (i / 6) * Math.PI * 2 + Math.PI / 6
-          return (
-            <mesh key={i} position={[Math.cos(a) * 5, 2.4, Math.sin(a) * 5]}>
-              <icosahedronGeometry args={[0.3, 0]} /><meshStandardMaterial color={glow} emissive={glow} emissiveIntensity={0.8} />
-            </mesh>
-          )
-        })}
+        {spots.map(([x, z], i) => (
+          <mesh key={i} position={[x, 2.5, z]}>
+            <octahedronGeometry args={[0.26, 0]} /><meshStandardMaterial color={glow} emissive={glow} emissiveIntensity={0.9} flatShading />
+          </mesh>
+        ))}
       </group>
     </group>
   )

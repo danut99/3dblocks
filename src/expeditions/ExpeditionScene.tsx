@@ -2,12 +2,14 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { ReactNode, RefObject } from 'react'
-import { AlwaysStencilFunc, BufferGeometry, Color, DoubleSide, Fog, EqualStencilFunc, Float32BufferAttribute, KeepStencilOp, Plane, Raycaster, RepeatWrapping, ReplaceStencilOp, Shape, Vector2, Vector3 } from 'three'
+import { AlwaysStencilFunc, BufferGeometry, Color, DoubleSide, EqualStencilFunc, Float32BufferAttribute, Fog, KeepStencilOp, Plane, Raycaster, RepeatWrapping, ReplaceStencilOp, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
 import type { Group, Mesh, OrthographicCamera } from 'three'
 import Avatar, { defaultLook } from '../world/Avatar'
 import type { Look, Motion } from '../world/Avatar'
 import type { Point } from '../world/terrain'
-import { bridgeWidth, buildingKinds, colourKinds, footprint, complete, distance, interactive, islandLook, radiusKinds, reachOf, riverPoints, shoreline } from './maps'
+import { archHeight, bridgeWidth, buildingKinds, colourKinds, decorReach, siteFootprint, siteScale, complete, distance, interactive, islandLook, lakeContains, lakeDepth, lakeShoreline, lakeWidth, outlineHandleCount, poolSize, radiusKinds, reachOf, riverControlPoints, riverPoints, shoreline, standingHeight } from './maps'
+import { decorModels } from './Decor'
+import { resortModels } from './Resort'
 import type { Crossing, Expedition, Island, IslandTerrain, River, Site } from './maps'
 import { Bench, FlowerBed, Hedge, Pad, PlaceModel } from '../world/Buildings'
 import { Cottage, FootballField, Gazebo, Lighthouse, MarketStall, Playground, TennisCourt, Windmill } from '../world/Venues'
@@ -16,6 +18,7 @@ import { placeById } from '../world/places'
 import type { Place } from '../world/places'
 import { canvasTexture } from '../world/labels'
 import { characterLooks } from './islandProject'
+import { kicker } from '../world/kicker'
 
 /** A click moves less than this many pixels; anything more is a pan. */
 const clickSlop = 4
@@ -63,9 +66,21 @@ function CrossingMesh({ bridge, open, cloud, onSelect }: {
   bridge: Crossing; open: boolean; cloud: boolean; onSelect?: (id: string) => void
 }) {
   const { from, to } = bridge
+  const style = bridge.style ?? 'boardwalk'
   const length = distance(from, to)
   const count = Math.ceil(length / 0.5)
   const wood = cloud ? '#cfab83' : '#806253'
+  const stone = style === 'stone'
+  // The deck height and tilt at a fraction along the bridge: arches rise, rope bridges sag a little.
+  const lift = (t: number) => style === 'arch' ? archHeight(length, t) : style === 'rope' ? -Math.sin(Math.PI * t) * 0.12 : 0
+  const slope = (t: number) => (lift(Math.min(1, t + 0.01)) - lift(Math.max(0, t - 0.01))) / (0.02 * length)
+  const plank = (i: number) => stone ? (i % 2 ? '#b9b6ab' : '#c9c5b8') : i % 3 === 0 ? (cloud ? '#ecce9f' : '#ab8464') : wood
+  const rail = (height: number, color: string, thick = 0.07, tall = 0.08) => Array.from({ length: count }, (_, i) => {
+    const t = (i + 0.5) / count
+    return <mesh key={'rail' + i} position={[0, lift(t) + height, length * t]} rotation-x={-Math.atan(slope(t))}>
+      <boxGeometry args={[thick, tall, length / count + 0.02]} /><meshStandardMaterial color={color} roughness={0.85} />
+    </mesh>
+  })
   return (
     <group position={[from.x, 0, from.z]} rotation-y={Math.atan2(to.x - from.x, to.z - from.z)}
       onPointerOver={() => { if (onSelect) document.body.style.cursor = 'pointer' }}
@@ -75,16 +90,44 @@ function CrossingMesh({ bridge, open, cloud, onSelect }: {
         event.stopPropagation()
         onSelect(bridge.id)
       }}>
-      {Array.from({ length: count }, (_, i) => (open || i < 2 || i >= count - 2) &&
-        <Box key={i} at={[0, -0.07, length * (i + 0.5) / count]} size={[bridgeWidth, 0.17, length / count - 0.035]}
-          color={i % 3 === 0 ? (cloud ? '#ecce9f' : '#ab8464') : wood} />)}
-      {[-1, 1].map((side) => (
+      {Array.from({ length: count }, (_, i) => {
+        const t = (i + 0.5) / count
+        return (open || i < 2 || i >= count - 2) &&
+          <mesh key={i} position={[0, lift(t) - 0.07, length * t]} rotation-x={-Math.atan(slope(t))}>
+            <boxGeometry args={[bridgeWidth, stone ? 0.3 : 0.17, length / count - (stone || style === 'arch' ? 0 : style === 'rope' ? 0.12 : 0.035)]} />
+            <meshStandardMaterial color={plank(i)} roughness={0.85} />
+          </mesh>
+      })}
+      {style === 'boardwalk' && [-1, 1].map((side) => (
         <group key={side} position-x={side * (bridgeWidth / 2 - 0.11)}>
           {[0.25, length - 0.25].map((z) => <Box key={z} at={[0, 0.35, z]} size={[0.17, 0.95, 0.17]} color={wood} />)}
           {open && <Box at={[0, 0.66, length / 2]} size={[0.07, 0.08, length - 0.5]} color={cloud ? '#faf3d6' : '#a49372'} />}
         </group>
       ))}
-      {!open && <Box at={[0, 0.43, 0.63]} size={[bridgeWidth, 0.18, 0.14]} color="#eaac75" />}
+      {style === 'arch' && [-1, 1].map((side) => (
+        <group key={side} position-x={side * (bridgeWidth / 2 - 0.1)}>
+          {Array.from({ length: Math.ceil(count / 2) + 1 }, (_, i) => {
+            const t = Math.min(1, (i * 2) / count)
+            return (open || t < 0.15 || t > 0.85) && <Box key={i} at={[0, lift(t) + 0.32, Math.min(length - 0.12, Math.max(0.12, length * t))]} size={[0.12, 0.7, 0.12]} color={wood} />
+          })}
+          {open && rail(0.66, '#e2554f', 0.1)}
+        </group>
+      ))}
+      {style === 'rope' && [-1, 1].map((side) => (
+        <group key={side} position-x={side * (bridgeWidth / 2 - 0.05)}>
+          {[0.2, length - 0.2].map((z) => <Box key={z} at={[0, 0.65, z]} size={[0.2, 1.5, 0.2]} color={wood} />)}
+          {open && rail(0.85, '#d9c89a', 0.05, 0.05)}
+          {open && Array.from({ length: Math.ceil(count / 2) }, (_, i) => {
+            const t = (i * 2 + 1) / count
+            return <Box key={'tie' + i} at={[0, lift(t) + 0.42, length * t]} size={[0.03, 0.86, 0.03]} color="#d9c89a" />
+          })}
+        </group>
+      ))}
+      {stone && <>
+        {open && [-1, 1].map((side) => <group key={side} position-x={side * (bridgeWidth / 2 - 0.15)}>{rail(0.25, '#a5a396', 0.3, 0.5)}</group>)}
+        {[-1, 1].flatMap((side) => [0.2, length - 0.2].map((z) => <Box key={'cap' + side + z} at={[side * (bridgeWidth / 2 - 0.15), 0.4, z]} size={[0.42, 0.8, 0.42]} color="#9a9e92" />))}
+      </>}
+      {!open && <Box at={[0, lift(0.12) + 0.43, 0.63]} size={[bridgeWidth, 0.18, 0.14]} color="#eaac75" />}
     </group>
   )
 }
@@ -184,8 +227,11 @@ function makeBlocked(map: Expedition) {
   ]
   return (p: Point, extra = 0) =>
     distance(p, map.spawn) < 3 + extra ||
-    map.sites.some((site) => distance(p, site) < (buildingKinds.has(site.kind) ? footprint(site.kind) : site.kind === 'clearing' ? (site.size ?? radiusKinds.clearing)
-      : site.kind === 'pond' ? (site.size ?? radiusKinds.pond) + 1.6 : 2.4) + extra) ||
+    map.sites.some((site) => site.kind === 'lake'
+      ? lakeContains(site, p, 1.6 + extra)
+      : distance(p, site) < (buildingKinds.has(site.kind) ? siteFootprint(site) : site.kind === 'clearing' ? (site.size ?? radiusKinds.clearing)
+        : site.kind === 'pond' || site.kind === 'puddle' ? (site.size ?? radiusKinds[site.kind]) + 1.6
+        : decorReach[site.kind] ?? 2.4) + extra) ||
     map.crossings.some(({ from, to }) => segmentDistance(from, to, p) < bridgeWidth / 2 + 1.4 + extra) ||
     lines.some(({ line, pad }) => line.some((a, i) => line[i + 1] && segmentDistance(a, line[i + 1], p) < pad + extra))
 }
@@ -312,28 +358,58 @@ function Tree({ at, cloud, colour }: { at: XYZ; cloud: boolean; colour?: string 
   )
 }
 
-/** A flat strip that follows a line, with texture coordinates running along it. */
+/** A flat, upward-facing strip that follows a line, with texture coordinates running along it.
+ * Built from one rectangle per segment plus a round joint at every bend, so tight bends never
+ * fold the strip over itself (folded triangles face down and flicker against the rest). */
 function ribbon(line: { x: number; z: number }[], width: number) {
   const positions: number[] = []
   const uvs: number[] = []
   const index: number[] = []
-  let along = 0
-  line.forEach((point, i) => {
-    const before = line[Math.max(0, i - 1)]
-    const after = line[Math.min(line.length - 1, i + 1)]
-    const length = Math.hypot(after.x - before.x, after.z - before.z) || 1
-    const nx = -(after.z - before.z) / length * width / 2
-    const nz = (after.x - before.x) / length * width / 2
-    if (i) along += Math.hypot(point.x - line[i - 1].x, point.z - line[i - 1].z)
-    positions.push(point.x + nx, 0, point.z + nz, point.x - nx, 0, point.z - nz)
-    uvs.push(0, along / width, 1, along / width)
-    if (i < line.length - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+  const half = width / 2
+  const vertex = (x: number, z: number, u: number, v: number) => {
+    positions.push(x, 0, z)
+    uvs.push(u, v)
+    return positions.length / 3 - 1
+  }
+  const alongs = line.map(() => 0)
+  line.forEach((point, i) => { if (i) alongs[i] = alongs[i - 1] + Math.hypot(point.x - line[i - 1].x, point.z - line[i - 1].z) })
+  line.forEach((a, i) => {
+    const b = line[i + 1]
+    if (!b) return
+    const length = Math.hypot(b.x - a.x, b.z - a.z)
+    if (!length) return
+    const nx = -(b.z - a.z) / length * half
+    const nz = (b.x - a.x) / length * half
+    const va = alongs[i] / width
+    const vb = alongs[i + 1] / width
+    const l0 = vertex(a.x + nx, a.z + nz, 0, va)
+    const r0 = vertex(a.x - nx, a.z - nz, 1, va)
+    const l1 = vertex(b.x + nx, b.z + nz, 0, vb)
+    const r1 = vertex(b.x - nx, b.z - nz, 1, vb)
+    index.push(l0, l1, r0, r0, l1, r1)
+  })
+  const sides = 14
+  line.slice(1, -1).forEach((point, j) => {
+    const i = j + 1
+    const length = Math.hypot(line[i + 1].x - line[i - 1].x, line[i + 1].z - line[i - 1].z) || 1
+    const tx = (line[i + 1].x - line[i - 1].x) / length
+    const tz = (line[i + 1].z - line[i - 1].z) / length
+    const v = alongs[i] / width
+    const ring = (k: number) => {
+      const angle = k / sides * Math.PI * 2
+      const ox = Math.cos(angle) * half
+      const oz = Math.sin(angle) * half
+      return vertex(point.x + ox, point.z + oz, 0.5 - (-tz * ox + tx * oz) / width, v + (tx * ox + tz * oz) / width)
+    }
+    const centre = vertex(point.x, point.z, 0.5, v)
+    const rim = Array.from({ length: sides }, (_, k) => ring(k))
+    rim.forEach((current, k) => index.push(centre, rim[(k + 1) % sides], current))
   })
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(positions.map((_, k) => k % 3 === 1 ? 1 : 0), 3))
   geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
   geometry.setIndex(index)
-  geometry.computeVertexNormals()
   return geometry
 }
 
@@ -365,7 +441,7 @@ function linePointer({ line, onSelect, overLand }: LineProps) {
 /** The landing island's river: sandy banks and a rippling, flowing surface. */
 function RiverMesh(props: LineProps) {
   const { line: river } = props
-  const points = useMemo(() => riverPoints(river), [river.from.x, river.from.z, river.to.x, river.to.z])
+  const points = useMemo(() => riverPoints(river), [river])
   const water = useMemo(() => ribbon(points, river.width), [points, river.width])
   const bank = useMemo(() => ribbon(points, river.width + 1.5), [points, river.width])
   const texture = useMemo(() => {
@@ -390,66 +466,117 @@ function RiverMesh(props: LineProps) {
   return (
     <group {...linePointer(props)}>
       <mesh geometry={bank} position-y={0.02} renderOrder={2}>
-        <meshStandardMaterial color="#e3cf95" roughness={1} side={DoubleSide} {...onlyOnGround} />
+        <meshStandardMaterial color="#e3cf95" roughness={1} {...onlyOnGround} />
       </mesh>
       <mesh geometry={water} position-y={0.03} renderOrder={3}>
-        <meshStandardMaterial map={texture} roughness={0.15} metalness={0.05} emissive="#2a8fc0" emissiveIntensity={0.12} side={DoubleSide} {...onlyOnGround} />
+        <meshStandardMaterial map={texture} roughness={0.15} metalness={0.05} emissive="#2a8fc0" emissiveIntensity={0.12} {...onlyOnGround} />
       </mesh>
     </group>
   )
 }
 
-/** Stepping stones and lamp posts, like the avenue on the landing island. */
+const pathLooks = {
+  avenue: { edge: '#d9c89a', top: '#efe3bf' },
+  dirt: { edge: '#9b7a52', top: '#b8946a' },
+  gravel: { edge: '#9a9e92', top: '#c4c6bd' },
+  pavers: { edge: '#8d8f88', top: '#b9b6ab' },
+  deck: { edge: '#7a5133', top: '#a8774c' },
+  stepping: null,
+}
+
+/** One spot every `gap` along a line, with the line's direction, kept to points over land. */
+function alongLine(points: Point[], gap: number, start: number, overLand: (p: Point) => boolean) {
+  const out: (Point & { angle: number; k: number })[] = []
+  let travelled = 0
+  let next = start
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    const step = Math.hypot(b.x - a.x, b.z - a.z)
+    const angle = Math.atan2(b.x - a.x, b.z - a.z)
+    while (next < travelled + step) {
+      const t = (next - travelled) / (step || 1)
+      const point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }
+      if (overLand(point)) out.push({ ...point, angle, k: out.length })
+      next += gap
+    }
+    travelled += step
+  }
+  return out
+}
+
+/** A path in one of several looks: the lamp-lit avenue, packed dirt, gravel, stone pavers, a wooden deck or stepping stones. */
 function RoadMesh(props: LineProps & { accent: string }) {
   const { line: road, overLand, accent } = props
-  const points = useMemo(() => riverPoints(road, 28, 0.6), [road.from.x, road.from.z, road.to.x, road.to.z])
-  const base = useMemo(() => ribbon(points, road.width + 0.5), [points, road.width])
+  const style = road.style ?? 'avenue'
+  const look = pathLooks[style]
+  const points = useMemo(() => riverPoints(road, 28, 0.6), [road])
+  const base = useMemo(() => ribbon(points, road.width + (style === 'deck' ? 0.15 : 0.5)), [points, road.width, style])
   const dust = useMemo(() => ribbon(points, road.width), [points, road.width])
-  const { stones, lamps } = useMemo(() => {
-    const stones: { x: number; z: number; r: number; k: number }[] = []
-    const lamps: { x: number; z: number }[] = []
-    let travelled = 0
-    let nextStone = 0.3
-    let nextLamp = 3
-    let lampSide = 1
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1]
-      const b = points[i]
-      const step = Math.hypot(b.x - a.x, b.z - a.z)
-      const angle = Math.atan2(b.x - a.x, b.z - a.z)
-      while (nextStone < travelled + step) {
-        const t = (nextStone - travelled) / (step || 1)
-        const jitter = Math.sin(nextStone * 12.9898) * 0.5
-        const point = { x: a.x + (b.x - a.x) * t + Math.cos(angle) * jitter * road.width * 0.5, z: a.z + (b.z - a.z) * t - Math.sin(angle) * jitter * road.width * 0.5 }
-        if (overLand(point)) stones.push({ ...point, r: nextStone * 3, k: stones.length })
-        nextStone += 0.55
-      }
-      while (nextLamp < travelled + step) {
-        const t = (nextLamp - travelled) / (step || 1)
-        const point = { x: a.x + (b.x - a.x) * t + Math.cos(angle) * (road.width / 2 + 0.7) * lampSide, z: a.z + (b.z - a.z) * t - Math.sin(angle) * (road.width / 2 + 0.7) * lampSide }
-        if (overLand(point)) lamps.push(point)
-        lampSide = -lampSide
-        nextLamp += 6
-      }
-      travelled += step
+  const details = useMemo(() => {
+    const w = road.width
+    if (style === 'avenue') {
+      const stones = alongLine(points, 0.55, 0.3, overLand).map((p) => {
+        const jitter = Math.sin((p.k * 0.55 + 0.3) * 12.9898) * 0.5
+        return { ...p, x: p.x + Math.cos(p.angle) * jitter * w * 0.5, z: p.z - Math.sin(p.angle) * jitter * w * 0.5 }
+      })
+      const lamps = alongLine(points, 6, 3, () => true).map((p, i) => {
+        const side = i % 2 ? -1 : 1
+        return { x: p.x + Math.cos(p.angle) * (w / 2 + 0.7) * side, z: p.z - Math.sin(p.angle) * (w / 2 + 0.7) * side }
+      }).filter(overLand)
+      return { stones, lamps }
     }
-    return { stones, lamps }
-  }, [points, road.width, overLand])
+    if (style === 'gravel') return { stones: alongLine(points, 0.12, 0.05, overLand).map((p) => {
+      const off = Math.sin(p.k * 7.31) * 0.45 * w
+      return { ...p, x: p.x + Math.cos(p.angle) * off, z: p.z - Math.sin(p.angle) * off }
+    }), lamps: [] }
+    if (style === 'pavers' || style === 'deck') return { stones: alongLine(points, style === 'deck' ? 0.32 : 0.6, 0.2, overLand), lamps: [] }
+    if (style === 'stepping') return { stones: alongLine(points, 0.85, 0.4, overLand).map((p) => {
+      const off = (p.k % 2 ? 1 : -1) * 0.18 * w
+      return { ...p, x: p.x + Math.cos(p.angle) * off, z: p.z - Math.sin(p.angle) * off }
+    }), lamps: [] }
+    return { stones: [], lamps: [] }
+  }, [points, road.width, overLand, style])
   return (
     <group {...linePointer(props)}>
-      <mesh geometry={base} position-y={0.018} renderOrder={2}>
-        <meshStandardMaterial color="#d9c89a" roughness={1} side={DoubleSide} {...onlyOnGround} />
-      </mesh>
-      <mesh geometry={dust} position-y={0.024} renderOrder={3}>
-        <meshStandardMaterial color="#efe3bf" roughness={1} side={DoubleSide} {...onlyOnGround} />
-      </mesh>
-      {stones.map(({ x, z, r, k }) => (
-        <mesh key={k} position={[x, 0.05, z]} rotation-y={r} scale={[0.3 + (k % 3) * 0.05, 0.05, 0.24]}>
+      {look && <>
+        <mesh geometry={base} position-y={0.018} renderOrder={2}>
+          <meshStandardMaterial color={look.edge} roughness={1} {...onlyOnGround} />
+        </mesh>
+        <mesh geometry={dust} position-y={0.024} renderOrder={3}>
+          <meshStandardMaterial color={look.top} roughness={style === 'deck' ? 0.7 : 1} {...onlyOnGround} />
+        </mesh>
+      </>}
+      {/* Stepping stones still need something to click on between the stones. */}
+      {!look && <mesh geometry={dust} position-y={0.012}><meshBasicMaterial transparent opacity={0} depthWrite={false} side={DoubleSide} /></mesh>}
+      {style === 'avenue' && details.stones.map(({ x, z, angle, k }) => (
+        <mesh key={k} position={[x, 0.05, z]} rotation-y={angle + k} scale={[0.3 + (k % 3) * 0.05, 0.05, 0.24]}>
           <icosahedronGeometry args={[1, 0]} /><meshStandardMaterial color={k % 2 ? '#f6efdb' : '#e9dfc3'} flatShading />
         </mesh>
       ))}
-      {lamps.map(({ x, z }, k) => (
-        <group key={k} position={[x, 0, z]}>
+      {style === 'gravel' && details.stones.map(({ x, z, k }) => (
+        <mesh key={k} position={[x, 0.035, z]} rotation-y={k} scale={[0.07 + (k % 3) * 0.02, 0.03, 0.06]}>
+          <icosahedronGeometry args={[1, 0]} /><meshStandardMaterial color={['#8f938a', '#d7d8d0', '#a9a698'][k % 3]} flatShading />
+        </mesh>
+      ))}
+      {style === 'pavers' && details.stones.map(({ x, z, angle, k }) => [-1, 1].map((side) => {
+        const off = side * road.width * 0.25 + (k % 2) * 0.1
+        return <mesh key={k + '-' + side} position={[x + Math.cos(angle) * off, 0.04, z - Math.sin(angle) * off]} rotation-y={angle}>
+          <boxGeometry args={[road.width * 0.46, 0.04, 0.54]} /><meshStandardMaterial color={(k + side) % 3 ? '#c9c5b8' : '#b3afa1'} roughness={0.9} />
+        </mesh>
+      }))}
+      {style === 'deck' && details.stones.map(({ x, z, angle, k }) => (
+        <mesh key={k} position={[x, 0.07, z]} rotation-y={angle}>
+          <boxGeometry args={[road.width + 0.1, 0.06, 0.28]} /><meshStandardMaterial color={k % 3 ? '#a8774c' : '#b98a5c'} roughness={0.8} />
+        </mesh>
+      ))}
+      {style === 'stepping' && details.stones.map(({ x, z, k }) => (
+        <mesh key={k} position={[x, 0.05, z]} rotation-y={k * 1.7} scale={[0.42 + (k % 3) * 0.05, 0.06, 0.36]}>
+          <cylinderGeometry args={[1, 1.05, 1, 9]} /><meshStandardMaterial color={k % 2 ? '#c9c5b8' : '#b3afa1'} flatShading />
+        </mesh>
+      ))}
+      {details.lamps.map(({ x, z }, k) => (
+        <group key={'lamp' + k} position={[x, 0, z]}>
           <mesh position-y={0.75}><cylinderGeometry args={[0.05, 0.07, 1.5, 6]} /><meshStandardMaterial color="#1b211d" /></mesh>
           <mesh position-y={1.6}><sphereGeometry args={[0.18, 10, 8]} /><meshStandardMaterial color="#ffd77a" emissive={accent} emissiveIntensity={0.9} /></mesh>
         </group>
@@ -475,10 +602,10 @@ function Landscape({ map, found, preview, onSelect }: Pick<Props, 'map' | 'found
   }), [map])
   return (
     <>
-      <mesh position-y={cloud ? -9 : -0.53} rotation-x={-Math.PI / 2}>
+      {!preview && <mesh position-y={cloud ? -9 : -0.53} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[2400, 2400]} /><meshStandardMaterial color={cloud ? '#c1abdf' : '#2c5366'} roughness={0.86} />
-      </mesh>
-      {Array.from({ length: 28 }, (_, i) => {
+      </mesh>}
+      {!preview && Array.from({ length: 28 }, (_, i) => {
         const x = Math.sin(i * 5.71) * (15 + i * 0.7)
         const z = Math.cos(i * 2.92) * (13 + i * 1.3)
         return cloud
@@ -680,6 +807,87 @@ function Pond({ radius }: { radius: number }) {
   )
 }
 
+function lakeGeometry(width: number, depth: number, shape: NonNullable<Site['lakeShape']>, profile?: number[]) {
+  const outline = new Shape()
+  for (let i = 0; i < 64; i++) {
+    const angle = i / 64 * Math.PI * 2
+    const radius = lakeShoreline(shape, angle, profile)
+    const x = Math.cos(angle) * width / 2 * radius
+    const z = -Math.sin(angle) * depth / 2 * radius
+    if (i === 0) outline.moveTo(x, z)
+    else outline.lineTo(x, z)
+  }
+  outline.closePath()
+  return new ShapeGeometry(outline)
+}
+
+/** Open water: a deep lake (or a small sea) with a sandy bank and slow ripples. */
+function Lake({ width, depth, shape, outline }: { width: number; depth: number; shape: NonNullable<Site['lakeShape']>; outline?: number[] }) {
+  const ripples = useRef<Group>(null)
+  const beach = useMemo(() => lakeGeometry(width + 2.2, depth + 2.2, shape, outline), [width, depth, shape, outline])
+  const water = useMemo(() => lakeGeometry(width, depth, shape, outline), [width, depth, shape, outline])
+  const deepWater = useMemo(() => lakeGeometry(width * 0.62, depth * 0.62, shape, outline), [width, depth, shape, outline])
+  useFrame(({ clock }) => {
+    ripples.current?.children.forEach((ring, i) => {
+      const t = (clock.elapsedTime * 0.25 + i / 3) % 1
+      ring.scale.setScalar(0.3 + t * 0.6)
+      ;((ring as Mesh).material as { opacity: number }).opacity = 0.35 * (1 - t)
+    })
+  })
+  return (
+    <group>
+      <mesh geometry={beach} rotation-x={-Math.PI / 2} position-y={0.02} renderOrder={2}>
+        <meshStandardMaterial color="#f2dfa7" roughness={1} {...onlyOnGround} />
+      </mesh>
+      <mesh geometry={water} rotation-x={-Math.PI / 2} position-y={0.03} renderOrder={3}>
+        <meshStandardMaterial color="#4fa6dc" roughness={0.1} emissive="#1f6fa8" emissiveIntensity={0.15} {...onlyOnGround} />
+      </mesh>
+      <mesh geometry={deepWater} rotation-x={-Math.PI / 2} position-y={0.035} renderOrder={3}>
+        <meshStandardMaterial color="#2f7fbf" roughness={0.1} transparent opacity={0.55} {...onlyOnGround} />
+      </mesh>
+      <group ref={ripples} position-y={0.045} scale={[width / 2, 1, depth / 2]}>
+        {[0, 1, 2].map((i) => <mesh key={i} rotation-x={-Math.PI / 2} position={[Math.cos(i * 2.1) * 0.35, 0, Math.sin(i * 2.1) * 0.35]}>
+          <ringGeometry args={[0.14, 0.18, 32]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.3} depthWrite={false} />
+        </mesh>)}
+      </group>
+    </group>
+  )
+}
+
+/** A shallow puddle you can splash through. */
+function Puddle({ radius }: { radius: number }) {
+  return (
+    <group scale={[1, 1, 0.72]}>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.02} renderOrder={2}>
+        <circleGeometry args={[radius + 0.25, 14]} /><meshStandardMaterial color="#8a7a5c" roughness={1} {...onlyOnGround} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.03} renderOrder={3}>
+        <circleGeometry args={[radius, 14]} /><meshStandardMaterial color="#8cc4dc" roughness={0.05} transparent opacity={0.85} {...onlyOnGround} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[radius * 0.3, 0.035, -radius * 0.2]}>
+        <circleGeometry args={[radius * 0.18, 10]} /><meshBasicMaterial color="#ffffff" transparent opacity={0.45} />
+      </mesh>
+    </group>
+  )
+}
+
+/** A clean, turquoise swimming pool with a stone rim and a ladder. */
+function Pool() {
+  const { w, d } = poolSize
+  return (
+    <group>
+      {[[0, -(d / 2 + 0.2), w + 0.8, 0.4], [0, d / 2 + 0.2, w + 0.8, 0.4]].map(([x, z, sx, sz]) => <Box key={z} at={[x, 0.08, z]} size={[sx, 0.16, sz]} color="#f4efe0" />)}
+      {[-1, 1].map((side) => <Box key={side} at={[side * (w / 2 + 0.2), 0.08, 0]} size={[0.4, 0.16, d]} color="#f4efe0" />)}
+      <mesh rotation-x={-Math.PI / 2} position-y={0.05}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#2fd0d6" roughness={0.05} emissive="#18a8b8" emissiveIntensity={0.25} /></mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.055}><planeGeometry args={[w * 0.92, d * 0.86]} /><meshStandardMaterial color="#6fe6e4" transparent opacity={0.5} /></mesh>
+      {[-1, 1].map((side) => <mesh key={side} position={[w / 2 - 0.5 + side * 0.18, 0.4, -d / 2 + 0.02]} rotation-x={Math.PI / 2}>
+        <torusGeometry args={[0.22, 0.03, 6, 12, Math.PI]} /><meshStandardMaterial color="#d9d2bd" metalness={0.6} roughness={0.3} />
+      </mesh>)}
+      <mesh position={[-w / 2 + 0.8, 0.09, d / 2 - 0.7]} rotation-x={-Math.PI / 2}><torusGeometry args={[0.3, 0.1, 8, 16]} /><meshStandardMaterial color="#ff6f61" /></mesh>
+    </group>
+  )
+}
+
 const wingColors = ['#ff8a5b', '#f2b632', '#a58bff', '#4f8ff0', '#ff6fa5', '#fbf6e9']
 
 /** A few butterflies drifting around one spot. */
@@ -726,6 +934,8 @@ const buildingPaint: Partial<Record<Site['kind'], string>> = { workshop: 'rainbo
 function Landmark({ site, lit, angle, accent, cloud, preview }: { site: Site; lit: boolean; angle: number; accent: string; cloud: boolean; preview?: boolean }) {
   const marker = useRef<Mesh>(null)
   useFrame(({ clock }) => { if (marker.current) marker.current.position.y = 0.65 + Math.sin(clock.elapsedTime * 2.2) * 0.13 })
+  const Resort = resortModels[site.kind]
+  const Decor = decorModels[site.kind]
   return (
     <group position={[site.x, 0, site.z]}>
       {site.kind === 'keeper' && <Avatar look={site.character ? characterLooks[site.character].look : { ...defaultLook,
@@ -794,8 +1004,13 @@ function Landmark({ site, lit, angle, accent, cloud, preview }: { site: Site; li
         <ringGeometry args={[(site.size ?? radiusKinds.clearing) - 0.18, site.size ?? radiusKinds.clearing, 48]} /><meshBasicMaterial color="#fff4b7" transparent opacity={0.85} />
       </mesh>}
       {site.kind === 'butterflies' && <ButterflyFlock />}
-      {venueKinds.has(site.kind) && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180}>
-        {site.kind === 'football' && <FootballField name={site.name} />}
+      {site.kind === 'lake' && <Lake width={lakeWidth(site)} depth={lakeDepth(site)} shape={site.lakeShape ?? 'round'} outline={site.outline} />}
+      {site.kind === 'puddle' && <Puddle radius={site.size ?? radiusKinds.puddle} />}
+      {site.kind === 'pool' && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180}><Pool /></group>}
+      {Resort && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180} scale={[siteScale(site), 1, siteScale(site)]}><Resort name={site.name} scale={siteScale(site)} /></group>}
+      {Decor && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180}><Decor colour={site.colour} /></group>}
+      {venueKinds.has(site.kind) && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180} scale={[siteScale(site), 1, siteScale(site)]}>
+        {site.kind === 'football' && <FootballField name={site.name} scale={siteScale(site)} />}
         {site.kind === 'tennis' && <TennisCourt name={site.name} />}
         {site.kind === 'playground' && <Playground />}
         {site.kind === 'house' && <Cottage />}
@@ -820,6 +1035,13 @@ function Landmark({ site, lit, angle, accent, cloud, preview }: { site: Site; li
 
 const keeperMotion = { current: { moving: false, wave: 0 } }
 
+/** Camera distance multiplier for the play view; on-screen buttons and the wheel both change it. */
+const playView = { zoom: 1 }
+const zoomLimits = [0.3, 2.6] as const
+export function zoomPlayView(factor: number) {
+  playView.zoom = Math.min(zoomLimits[1], Math.max(zoomLimits[0], playView.zoom * factor))
+}
+
 function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, ground, onArrive, found }: Props) {
   const avatar = useRef<Group>(null)
   const ring = useRef<Mesh>(null)
@@ -829,13 +1051,18 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, groun
   const projected = useMemo(() => new Vector3(), [])
   const { camera, size, gl } = useThree()
   // Right-drag turns and tilts the view, the wheel (or a pinch) zooms.
-  const orbit = useRef({ yaw: 0, tilt: 0, zoom: 1 })
+  const orbit = useRef({ yaw: 0, tilt: 0, get zoom() { return playView.zoom } })
   const fogBase = useRef<[number, number] | null>(null)
+  useEffect(() => {
+    kicker.active = true
+    return () => { kicker.active = false }
+  }, [])
   useEffect(() => {
     const element = gl.domElement
     let turning: { id: number; x: number; y: number } | null = null
     const touches = new Map<number, { x: number; y: number }>()
-    const zoomBy = (factor: number) => { orbit.current.zoom = Math.min(1.9, Math.max(0.45, orbit.current.zoom * factor)) }
+    playView.zoom = 1
+    const zoomBy = zoomPlayView
     const onDown = (event: PointerEvent) => {
       if (event.pointerType === 'touch') touches.set(event.pointerId, { x: event.clientX, y: event.clientY })
       if (event.button !== 2) return
@@ -916,9 +1143,12 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, groun
       pos.heading += Math.atan2(Math.sin(angle - pos.heading), Math.cos(angle - pos.heading)) * (1 - Math.exp(-13 * dt))
     }
     if (avatar.current) {
-      avatar.current.position.set(pos.x, 0, pos.z)
+      avatar.current.position.set(pos.x, standingHeight(map, pos), pos.z)
       avatar.current.rotation.y = pos.heading
     }
+    kicker.x = pos.x
+    kicker.z = pos.z
+    if (kicker.kicked) { kicker.kicked = false; motion.current.kick = 1 }
     if (ring.current) {
       const target = waypoints.current.at(-1)
       ring.current.visible = !!target
@@ -991,7 +1221,7 @@ function Scenery({ map, found, angles, preview, onSelect, onGrab }: Pick<Props, 
   ]).flat()), [])
   return (
     <>
-      <color attach="background" args={[palette.sky]} />
+      {!preview && <color attach="background" args={[palette.sky]} />}
       {!preview && <fog attach="fog" args={[palette.fog, cloud ? 30 : 21, cloud ? 66 : 53]} />}
       <ambientLight intensity={cloud ? 1.28 : 0.9} />
       <hemisphereLight args={[palette.light, palette.stone, 1.15]} />
@@ -1018,12 +1248,12 @@ function Scenery({ map, found, angles, preview, onSelect, onGrab }: Pick<Props, 
 export default function ExpeditionScene(props: Props) {
   const { map, found, angles, paused, onWalk } = props
   return (
-    <Canvas dpr={[0.8, 1.4]} camera={{ fov: 47, near: 0.3, far: 1400 }} gl={{ antialias: true, stencil: true }}
+    <Canvas dpr={[0.8, 1.4]} camera={{ fov: 47, near: 0.3, far: 1400 }} gl={{ antialias: true, stencil: true, logarithmicDepthBuffer: true }}
       fallback={<div className="expedition-webgl">This island needs a browser with WebGL enabled.</div>}>
       <Scenery map={map} found={found} angles={angles} />
       <mesh rotation-x={-Math.PI / 2} position-y={0.022} onClick={(event) => {
         if (!paused && event.delta < 7) onWalk({ x: event.point.x, z: event.point.z })
-      }}><planeGeometry args={[160, 160]} /><meshBasicMaterial visible={false} /></mesh>
+      }}><planeGeometry args={[520, 520]} /><meshBasicMaterial visible={false} /></mesh>
       <WalkAndCamera {...props} />
     </Canvas>
   )
@@ -1064,8 +1294,8 @@ function ViewControls({ map, controls }: { map: Expedition; controls: RefObject<
 
   const apply = () => {
     // Keep the view inside the world the blocks can describe.
-    view.current.x = Math.min(110, Math.max(-110, view.current.x))
-    view.current.z = Math.min(110, Math.max(-110, view.current.z))
+    view.current.x = Math.min(210, Math.max(-210, view.current.x))
+    view.current.z = Math.min(210, Math.max(-210, view.current.z))
     const ortho = camera as OrthographicCamera
     ortho.zoom = view.current.zoom
     const { yaw, pitch } = view.current
@@ -1106,7 +1336,7 @@ function ViewControls({ map, controls }: { map: Expedition; controls: RefObject<
       zoomBy: (factor) => zoomAt(factor),
       turn: (angle) => { view.current.yaw += angle; apply() },
       fit,
-      center: () => ({ x: Math.max(-100, Math.min(100, Math.round(view.current.x * 2) / 2)), z: Math.max(-100, Math.min(100, Math.round(view.current.z * 2) / 2)) }),
+      center: () => ({ x: Math.max(-200, Math.min(200, Math.round(view.current.x * 2) / 2)), z: Math.max(-200, Math.min(200, Math.round(view.current.z * 2) / 2)) }),
     }
     const element = gl.domElement
     const pointers = new Map<number, { x: number; y: number }>()
@@ -1219,7 +1449,40 @@ function DragHandle({ point, end, onGrab }: { point: Point; end: boolean; onGrab
   )
 }
 
-type Drag = { id: string; end: boolean; origin: Point; grab: Point; follow: string[]; lift: number; latest: Point; moved: boolean; x: number; y: number }
+function ControlHandle({ id, point, colour = '#c5ef5a', onGrab }: { id: string; point: Point; colour?: string; onGrab: (event: ThreeEvent<PointerEvent>) => void }) {
+  const ring = useRef<Group>(null)
+  const hit = useRef<Mesh>(null)
+  const look = useMemo(() => new Vector3(), [])
+  useFrame(({ camera }) => {
+    const scale = Math.max(0.55, 25 / (camera as OrthographicCamera).zoom)
+    ring.current?.scale.setScalar(scale)
+    camera.getWorldDirection(look).multiplyScalar(-20 / scale)
+    hit.current?.position.copy(look)
+  })
+  return (
+    <Follow id={id}>
+      <group ref={ring} position={[point.x, 0.13, point.z]}
+        onPointerOver={() => { document.body.style.cursor = 'grab' }}
+        onPointerOut={() => { if (!handleDrag.active) document.body.style.cursor = '' }}>
+        <mesh ref={hit} onPointerDown={onGrab}>
+          <sphereGeometry args={[0.8, 14, 8]} />
+          <meshBasicMaterial transparent opacity={0} colorWrite={false} depthWrite={false} />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position-y={0.01}>
+          <circleGeometry args={[0.34, 16]} /><meshBasicMaterial color={colour} side={DoubleSide} />
+        </mesh>
+        <mesh rotation-x={-Math.PI / 2} position-y={0.012}>
+          <ringGeometry args={[0.34, 0.46, 16]} /><meshBasicMaterial color="#1b211d" />
+        </mesh>
+      </group>
+    </Follow>
+  )
+}
+
+type DragAction =
+  | { kind: 'outline'; index: number; center: Point; rx: number; rz: number; profile: number[] }
+  | { kind: 'path'; index: number; points: Point[] }
+type Drag = { id: string; end: boolean; origin: Point; grab: Point; follow: string[]; lift: number; latest: Point; moved: boolean; x: number; y: number; action?: DragAction }
 
 type PreviewProps = {
   map: Expedition
@@ -1232,6 +1495,8 @@ type PreviewProps = {
   controls: RefObject<PreviewControls | null>
   onPlace: (point: Point) => void
   onDragEnd: (point: Point, end: boolean, id: string) => void
+  onOutlineChange: (id: string, outline: number[]) => void
+  onPathChange: (id: string, points: Point[]) => void
   onSelect: (id: string) => void
 }
 
@@ -1240,15 +1505,15 @@ type PreviewProps = {
  * following the cursor however fast it moves, and they slide in the scene until you let go; only then
  * do the blocks change.
  */
-function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placing, controls, onPlace, onDragEnd, onSelect }: PreviewProps) {
+function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placing, controls, onPlace, onDragEnd, onOutlineChange, onPathChange, onSelect }: PreviewProps) {
   const { camera, gl } = useThree()
   const floor = useMemo(() => new Plane(new Vector3(0, 1, 0), 0), [])
   const ray = useMemo(() => new Raycaster(), [])
   const ndc = useMemo(() => new Vector2(), [])
   const drag = useRef<Drag | null>(null)
   const pending = useRef<string[]>([])
-  const latest = useRef({ onDragEnd })
-  latest.current = { onDragEnd }
+  const latest = useRef({ onDragEnd, onOutlineChange, onPathChange })
+  latest.current = { onDragEnd, onOutlineChange, onPathChange }
 
   const groundAt = (clientX: number, clientY: number) => {
     const rect = gl.domElement.getBoundingClientRect()
@@ -1277,8 +1542,16 @@ function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placin
     if (!current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) < clickSlop) return
     const hit = groundAt(event.clientX, event.clientY)
     if (!hit) return
-    const snap = (value: number) => Math.max(-100, Math.min(100, Math.round(value * 4) / 4))
-    current.latest = { x: snap(hit.x + current.grab.x), z: snap(hit.z + current.grab.z) }
+    const snap = (value: number) => Math.max(-200, Math.min(200, Math.round(value * 4) / 4))
+    const target = { x: snap(hit.x + current.grab.x), z: snap(hit.z + current.grab.z) }
+    if (current.action?.kind === 'outline') {
+      const { center, rx, rz, index } = current.action
+      const angle = index / outlineHandleCount * Math.PI * 2
+      const x = (target.x - center.x) / rx
+      const z = (target.z - center.z) / rz
+      const radius = Math.max(0.25, Math.min(1.65, x * Math.cos(angle) + z * Math.sin(angle)))
+      current.latest = { x: center.x + Math.cos(angle) * rx * radius, z: center.z + Math.sin(angle) * rz * radius }
+    } else current.latest = target
     current.moved = true
     document.body.style.cursor = 'grabbing'
     offset(current.follow, current.latest.x - current.origin.x, current.latest.z - current.origin.z, current.lift)
@@ -1292,7 +1565,16 @@ function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placin
     if (!changed) { offset(current.follow, 0, 0, 0); return }
     offset(current.follow, current.latest.x - current.origin.x, current.latest.z - current.origin.z, 0)
     pending.current = current.follow
-    latest.current.onDragEnd(current.latest, current.end, current.id)
+    if (current.action?.kind === 'outline') {
+      const { center, rx, rz, index, profile } = current.action
+      const outline = [...profile]
+      outline[index] = Math.hypot((current.latest.x - center.x) / rx, (current.latest.z - center.z) / rz)
+      latest.current.onOutlineChange(current.id, outline)
+    } else if (current.action?.kind === 'path') {
+      const points = [...current.action.points]
+      points[current.action.index] = current.latest
+      latest.current.onPathChange(current.id, points)
+    } else latest.current.onDragEnd(current.latest, current.end, current.id)
   }
   const cancel = () => {
     const current = drag.current
@@ -1302,7 +1584,7 @@ function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placin
   }
   useEffect(() => () => { drag.current = null; stop() }, [])
 
-  const grab = (event: ThreeEvent<PointerEvent>, id: string, origin: Point, end: boolean, follow: string[], lift = 0) => {
+  const grab = (event: ThreeEvent<PointerEvent>, id: string, origin: Point, end: boolean, follow: string[], lift = 0, action?: DragAction) => {
     if (event.nativeEvent.button !== 0 || drag.current) return
     event.stopPropagation()
     const hit = groundAt(event.nativeEvent.clientX, event.nativeEvent.clientY)
@@ -1310,12 +1592,38 @@ function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placin
     offset(pending.current, 0, 0, 0)
     pending.current = []
     drag.current = { id, end, origin, grab: { x: origin.x - hit.x, z: origin.z - hit.z }, follow, lift, latest: origin, moved: false,
-      x: event.nativeEvent.clientX, y: event.nativeEvent.clientY }
+      x: event.nativeEvent.clientX, y: event.nativeEvent.clientY, action }
     handleDrag.active = true
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
   }
+
+  const selectedIsland = !placing ? map.islands.find((island) => island.id === selectedId) : undefined
+  const selectedLake = !placing ? map.sites.find((site) => site.id === selectedId && site.kind === 'lake') : undefined
+  const outlineCenter = selectedIsland ?? selectedLake
+  const outlineRx = selectedIsland?.rx ?? (selectedLake ? lakeWidth(selectedLake) / 2 : 0)
+  const outlineRz = selectedIsland?.rz ?? (selectedLake ? lakeDepth(selectedLake) / 2 : 0)
+  const outlineProfile = selectedIsland
+    ? Array.from({ length: outlineHandleCount }, (_, i) => shoreline(selectedIsland, i / outlineHandleCount * Math.PI * 2))
+    : selectedLake
+      ? Array.from({ length: outlineHandleCount }, (_, i) => lakeShoreline(selectedLake.lakeShape ?? 'round', i / outlineHandleCount * Math.PI * 2, selectedLake.outline))
+      : []
+  const outlineControls = outlineCenter ? outlineProfile.map((radius, index) => {
+    const angle = index / outlineHandleCount * Math.PI * 2
+    return {
+      id: `${selectedId}:outline:${index}`,
+      index,
+      profile: outlineProfile,
+      center: outlineCenter,
+      rx: outlineRx,
+      rz: outlineRz,
+      point: { x: outlineCenter.x + Math.cos(angle) * outlineRx * radius, z: outlineCenter.z + Math.sin(angle) * outlineRz * radius },
+    }
+  }) : []
+  const selectedRoad = !placing ? map.roads?.find((line) => line.id === selectedId) : undefined
+  const selectedLine = selectedRoad ?? (!placing ? map.rivers?.find((line) => line.id === selectedId) : undefined)
+  const pathControls = selectedLine ? riverControlPoints(selectedLine, selectedRoad ? 0.6 : 1) : []
 
   return (
     <>
@@ -1342,8 +1650,16 @@ function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placin
       {selected && <DragHandle point={selected} end={false}
         onGrab={(event) => grab(event, selectedId, selected, false, [...new Set([selectedId, ...followers, '__start'])])} />}
       {selectedEnd && <DragHandle point={selectedEnd} end onGrab={(event) => grab(event, selectedId, selectedEnd, true, ['__end'])} />}
+      {outlineControls.map(({ id, index, profile, center, rx, rz, point }) =>
+        <ControlHandle key={id} id={id} point={point}
+          onGrab={(event) => grab(event, selectedId, point, false, [id], 0, { kind: 'outline', index, profile, center, rx, rz })} />)}
+      {selectedLine && pathControls.map((point, index) => {
+        const id = `${selectedId}:path:${index}`
+        return <ControlHandle key={id} id={id} point={point} colour="#55bce8"
+          onGrab={(event) => grab(event, selectedId, point, false, [id], 0, { kind: 'path', index, points: pathControls })} />
+      })}
       <mesh position-y={0.022} rotation-x={-Math.PI / 2} onClick={(event) => { if (placing && event.delta < clickSlop) onPlace(event.point) }}>
-        <planeGeometry args={[220, 220]} /><meshBasicMaterial visible={false} />
+        <planeGeometry args={[520, 520]} /><meshBasicMaterial visible={false} />
       </mesh>
     </>
   )
@@ -1351,7 +1667,7 @@ function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placin
 
 export function IslandPreview(props: PreviewProps) {
   return (
-    <Canvas orthographic dpr={[0.8, 1.2]} camera={{ near: 0.1, far: 210 }} gl={{ stencil: true }}>
+    <Canvas orthographic dpr={[0.8, 1.2]} camera={{ near: 0.1, far: 210 }} gl={{ stencil: true, alpha: true }}>
       <EditorLayer {...props} />
     </Canvas>
   )

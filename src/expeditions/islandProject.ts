@@ -34,13 +34,23 @@ export const characterLooks: Record<Character, { name: string; look: Look }> = {
 export const objectLabels: Record<Site['kind'], string> = {
   keeper: 'Character', supply: 'Chest', lantern: 'Lantern', beacon: 'Signal tower', vane: 'Wind vane',
   observatory: 'Lookout', greenhouse: 'Greenhouse', secret: 'Hidden collectible', sign: 'Sign',
-  switch: 'Switch', tree: 'Tree', flowers: 'Flower patch', rocks: 'Rocks',
+  switch: 'Switch', tree: 'Classic tree', flowers: 'Wildflowers', rocks: 'Rocks',
   gate: 'Welcome gate', workshop: 'Workshop', atelier: 'Atelier', arena: 'Quest arena', clubhouse: 'Clubhouse', cafe: 'Café',
   park: 'Park & fountain', portal: 'Portal', bench: 'Bench', hedge: 'Hedge', flowerbed: 'Flower bed',
-  football: 'Football field', tennis: 'Tennis court', playground: 'Playground', house: 'Cottage', shop: 'Market stall',
+  football: 'Football field', tennis: 'Tennis court', playground: 'Playground', house: 'Main cottage', shop: 'Market stall',
   lighthouse: 'Lighthouse', windmill: 'Windmill', gazebo: 'Gazebo',
   pond: 'Pond', butterflies: 'Butterflies', grass: 'Grass patch',
   grove: 'Grove of trees', blossoms: 'Flower bunch', boulders: 'Boulders', clearing: 'Clear ground',
+  pine: 'Pine', palm: 'Palm', willow: 'Willow', cherry: 'Cherry blossom',
+  bush: 'Green bush', flowerbush: 'Flowering bush', lilies: 'Lilies & reeds',
+  lake: 'Lake / sea', puddle: 'Puddle', pool: 'Garden pool',
+  fence: 'Wooden fence', wall: 'Stone wall', gardengate: 'Garden gate', posts: 'Posts',
+  hammock: 'Hammock', swing: 'Tree swing', parasol: 'Parasol', lounger: 'Sun lounger', table: 'Table', stool: 'Stool', beanbag: 'Bean bag', fountain: 'Fountain',
+  lamppost: 'Lamp post', groundlamp: 'Ground lantern', campfire: 'Campfire', torch: 'Torch',
+  pontoon: 'Pontoon', rowboat: 'Rowboat', canoe: 'Canoe', sailboat: 'Sailboat',
+  shed: 'Shed', boathouse: 'Boathouse',
+  lappool: 'Swimming pool', resortpool: 'Resort pool', clubmodern: 'Modern clubhouse', pergola: 'Pergola cabana',
+  basketball: 'Basketball court', padel: 'Padel court', parking: 'Parking lot', palmrow: 'Palm row', floodlight: 'Floodlight',
 }
 
 const presets: Partial<Record<Site['kind'], [string, string, string]>> = {

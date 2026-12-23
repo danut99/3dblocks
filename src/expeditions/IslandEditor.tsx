@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import * as Blockly from 'blockly/core'
-import { ArrowLeft, BookOpen, Building2, ChevronLeft, Crosshair, Flag, Shuffle, Maximize2, Minimize2, Mountain, PanelLeftOpen, Play, Plus, Puzzle, Recycle, Redo2, Scan,
-  RotateCcw, RotateCw, Search, Share2, SlidersHorizontal, Sprout, Trash2, TreeDeciduous, Trophy, Undo2, WandSparkles, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeft, BookOpen, Building2, ChevronLeft, Crosshair, Flag, Flower2, Footprints, Shuffle, Maximize2, Minimize2, Mountain, PanelLeftOpen, Play, Plus, Puzzle, Recycle, Redo2, Scan,
+  RotateCcw, RotateCw, Search, Share2, SlidersHorizontal, Sprout, Tent, Trash2, TreeDeciduous, TreePine, Trophy, Undo2, WandSparkles, Waves, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { navigate } from '../router'
 import ProjectShare from '../playground/ProjectShare'
 import { updateIslandDraft } from '../playground/projects'
@@ -15,12 +15,12 @@ import type { Point } from '../world/terrain'
 import { IslandPlay } from './Expedition'
 import { IslandPreview } from './ExpeditionScene'
 import type { PreviewControls } from './ExpeditionScene'
-import { blockPoint, bridgeBlock, focusIsland, isSpanBlock, riverBlock, roadBlock, islandBlockLibrary, openIslands, snapToIsland, islandTheme, islandToolbox, islandWorkspaceState, isObjectBlock, isRuleBlock, landBlock,
+import { blockDetails, blockPoint, bridgeBlock, bridgeStyles, focusIsland, pathStyles, turnable, isSpanBlock, riverBlock, roadBlock, islandBlockLibrary, openIslands, snapToIsland, islandTheme, islandToolbox, islandWorkspaceState, isObjectBlock, isRuleBlock, landBlock, migrateLakeBlocks,
   nearestLand, objectFromBlock, readIsland, regroupIsland, registerIslandBlocks, ruleFromBlock, ruleLabels, setBlockPoint, worldStart } from './islandBlocks'
 import { characterLooks, islandProblem, objectLabels, playableIsland } from './islandProject'
 import type { IslandObject, IslandProjectMap, IslandRule } from './islandProject'
-import { buildingKinds, colourKinds, expeditions, interactive, islandLooks, radiusKinds } from './maps'
-import type { IslandShape, IslandStyle, IslandTerrain, SceneryAmount } from './maps'
+import { buildingKinds, colourKinds, expeditions, interactive, islandLooks, lakeDepth, lakeShapes, lakeWidth, radiusKinds, radiusMax, radiusMin, scaleRange, siteScale, sportScales } from './maps'
+import type { BridgeStyle, IslandShape, IslandStyle, IslandTerrain, PathStyle, SceneryAmount } from './maps'
 import './islandEditor.css'
 
 type Props = {
@@ -42,12 +42,16 @@ function loadLayout() {
   return { open: true, width: 440 }
 }
 
-const railIcons = { land: Mountain, nature: TreeDeciduous, story: BookOpen, buildings: Building2, sports: Trophy, rules: Workflow }
+const railIcons = { land: Mountain, water: Waves, paths: Footprints, trees: TreePine, plants: Flower2, outdoor: Tent, buildings: Building2, sports: Trophy, story: BookOpen, rules: Workflow }
+const pathMarks: Record<PathStyle, string> = { avenue: '🛤️', dirt: '🟫', gravel: '🩶', pavers: '🧱', deck: '🪵', stepping: '🦶' }
+const bridgeMarks: Record<BridgeStyle, string> = { boardwalk: '🛶', arch: '🌉', rope: '🪢', stone: '🪨' }
 const shapeChoices: { id: IslandShape; label: string }[] = [
   { id: 'pebble', label: 'Organic' }, { id: 'round', label: 'Round' }, { id: 'cove', label: 'Cove' }, { id: 'jagged', label: 'Jagged' },
 ]
 const radiusTips: Record<string, string> = {
   pond: "Players can't walk through water. Ducks and lily pads come with it.",
+  lake: "A wide stretch of open water. Make it big for a sea; players can't walk through it. Add a pontoon or boats.",
+  puddle: 'A shallow puddle players can splash through.',
   grove: 'A bunch of trees. Make it wider for a forest, or place several for a woodland.',
   blossoms: 'A bed of flowers. Place a few for a meadow in bloom.',
   boulders: 'A pile of boulders and pebbles.',
@@ -103,13 +107,15 @@ function Chips<T extends string>({ label, value, options, onChange }: {
   )
 }
 
-const swatches: Record<'trees' | 'flowers' | 'rocks', { id: string; label: string }[]> = {
+const swatches: Record<'trees' | 'flowers' | 'rocks' | 'fabric', { id: string; label: string }[]> = {
   trees: [{ id: '#4f8f5f', label: 'Green' }, { id: '#2f5f4f', label: 'Pine' }, { id: '#8cc152', label: 'Spring' }, { id: '#e07b39', label: 'Autumn' },
     { id: '#e5484d', label: 'Red' }, { id: '#f2c14e', label: 'Gold' }, { id: '#f29bb8', label: 'Blossom' }, { id: '#b48be0', label: 'Lilac' }, { id: '#eef3f5', label: 'Snow' }],
   flowers: [{ id: '#f29bb8', label: 'Pink' }, { id: '#e5484d', label: 'Red' }, { id: '#f6a04d', label: 'Orange' }, { id: '#ffe066', label: 'Yellow' },
     { id: '#fbf7ef', label: 'White' }, { id: '#b48be0', label: 'Lilac' }, { id: '#6fa8f5', label: 'Blue' }],
   rocks: [{ id: '#8d9692', label: 'Grey' }, { id: '#5f7a88', label: 'Slate' }, { id: '#d8c39a', label: 'Sand' }, { id: '#c4704f', label: 'Clay' },
     { id: '#4d4f55', label: 'Dark' }, { id: '#e8e6e1', label: 'Chalk' }],
+  fabric: [{ id: '#4fc3f7', label: 'Sky' }, { id: '#f06ba8', label: 'Pink' }, { id: '#ffd43b', label: 'Yellow' }, { id: '#69db7c', label: 'Mint' },
+    { id: '#ff922b', label: 'Orange' }, { id: '#b48be0', label: 'Lilac' }, { id: '#e5484d', label: 'Red' }, { id: '#495057', label: 'Charcoal' }],
 }
 
 /** Ready-made colours plus a picker for any other colour. Empty means the island's own colours. */
@@ -148,6 +154,22 @@ function Size({ label, value, min, max, step = 0.1, unit = '', onCommit }: {
   )
 }
 
+function Dimension({ label, value, onCommit }: { label: string; value: number; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState(String(value))
+  useEffect(() => setDraft(String(value)), [value])
+  const commit = () => {
+    const parsed = Number(draft)
+    if (!draft.trim() || !Number.isFinite(parsed)) { setDraft(String(value)); return }
+    const next = Math.max(2, Math.min(80, parsed))
+    setDraft(String(next))
+    if (next !== value) onCommit(next)
+  }
+  return <Field label={label}>
+    <input type="number" min={2} max={80} step={0.5} value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={commit}
+      onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+  </Field>
+}
+
 function ObjectDetails({ object, onName, onDetails, onTurn, onSize }: {
   object: IslandObject
   onName: (name: string) => void
@@ -163,11 +185,23 @@ function ObjectDetails({ object, onName, onDetails, onTurn, onSize }: {
   return (
     <>
       <EditText label="Name" value={object.name} onChange={onName} limit={60} />
-      {radiusKinds[object.kind] && <Size label="Radius" value={object.size ?? radiusKinds[object.kind]} min={2} max={10} onCommit={onSize} />}
+      {object.kind === 'lake' && <>
+        <Chips label="Lake shape" value={object.lakeShape ?? 'round'}
+          options={lakeShapes.map(([label, id]) => ({ id, label }))} onChange={(lakeShape) => onDetails({ lakeShape, outline: undefined })} />
+        <Dimension label="Width" value={lakeWidth(object)} onCommit={(width) => onDetails({ width })} />
+        <Dimension label="Depth" value={lakeDepth(object)} onCommit={(depth) => onDetails({ depth })} />
+        <p className="island-tip">Drag the dots around the shore to make a custom outline. Choose a shape above to reset it.</p>
+      </>}
+      {radiusKinds[object.kind] && object.kind !== 'lake' && <Size label="Radius" value={object.size ?? radiusKinds[object.kind]} min={radiusMin(object.kind)} max={radiusMax(object.kind)} onCommit={onSize} />}
       {radiusKinds[object.kind] && <p className="island-tip">{radiusTips[object.kind]}</p>}
+      {sportScales[object.kind] !== undefined && <>
+        <Size label="Field size" value={Math.round(siteScale(object) * 100)} min={scaleRange[0] * 100} max={scaleRange[1] * 100} step={10} unit="%"
+          onCommit={(percent) => onDetails({ scale: percent / 100 })} />
+        <p className="island-tip">Make the ground bigger so it feels roomy when you walk on it with your character.</p>
+      </>}
       {colourKinds[object.kind] && <ColourPicker set={colourKinds[object.kind]} value={object.colour}
         onChange={(colour) => onDetails({ colour })} />}
-      {building && <Size label="Turn" value={object.turn ?? 0} min={0} max={345} step={15} unit="°" onCommit={onTurn} />}
+      {turnable(object.kind) && <Size label="Turn" value={object.turn ?? 0} min={0} max={345} step={15} unit="°" onCommit={onTurn} />}
       {building && <p className="island-tip">{object.kind === 'gate' ? 'The sign shows this name. ' : ''}Write a message and players can walk up and read it, like the places on the main island. Leave it empty and it is just scenery.</p>}
       {(interactive(object) || building) && <>
         <EditText label={object.kind === 'keeper' ? 'What they say' : building ? 'Message (optional)' : 'What the player reads'} value={object.text} onChange={(text) => onDetails({ text })} multiline />
@@ -204,7 +238,7 @@ function RuleDetails({ rule, map, onChange }: { rule: IslandRule; map: IslandPro
   )
 }
 
-const clampWorld = (value: number) => Math.max(-100, Math.min(100, value))
+const clampWorld = (value: number) => Math.max(-200, Math.min(200, value))
 const islandOf = (workspace: Blockly.Workspace) => workspace.getBlocksByType(landBlock, true)[0] ?? null
 
 function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
@@ -289,7 +323,7 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
     })
     const fallback = islandWorkspaceState(initial.current.map)
     try {
-      Blockly.serialization.workspaces.load(initial.current.editor ?? fallback, workspace)
+      Blockly.serialization.workspaces.load(initial.current.editor ? migrateLakeBlocks(initial.current.editor) : fallback, workspace)
       if (!workspace.getBlockById('island')) throw new Error('Missing island block')
     } catch { Blockly.serialization.workspaces.load(fallback, workspace) }
     regroupIsland(workspace)
@@ -327,6 +361,13 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
       }
       if (event.type === Blockly.Events.BLOCK_CHANGE) {
         const change = event as Blockly.Events.BlockChange
+        if (change.element === 'field' && change.name === 'SHAPE') {
+          const block = change.blockId ? workspace.getBlockById(change.blockId) : null
+          if (block) {
+            const data = blockDetails<Record<string, unknown>>(block)
+            if ('outline' in data) { delete data.outline; block.data = JSON.stringify(data) }
+          }
+        }
         if (change.element === 'field' && ['X', 'Z', 'WIDTH', 'DEPTH'].includes(change.name ?? '')) regroupSoon()
       }
       if (event.type === Blockly.Events.SELECTED) {
@@ -380,10 +421,10 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
     }
   }
 
-  function addBlock(type: string) {
+  function addBlock(key: string) {
     const workspace = ws.current
     const root = workspace?.getBlockById('island')
-    const entry = islandBlockLibrary.flatMap(({ blocks }) => blocks).find((item) => item.type === type)
+    const entry = islandBlockLibrary.flatMap(({ blocks }) => blocks).find((item) => item.key === key)
     if (!workspace || !root || !entry) return
     let tail = root.getInputTargetBlock(entry.section)
     while (tail?.getNextBlock()) tail = tail.getNextBlock()
@@ -397,6 +438,7 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
       block.initSvg()
       block.render()
       connection.connect(block.previousConnection!)
+      for (const [name, value] of Object.entries(entry.fields ?? {})) block.setFieldValue(value, name)
       if (isSpanBlock(block)) {
         setBlockPoint(block, { x: at.x - 3, z: at.z })
         setBlockPoint(block, { x: at.x + 3, z: at.z }, 'TX', 'TZ')
@@ -478,6 +520,23 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
     sync(ws.current)
   }
 
+  function setIslandShape(shape: IslandShape) {
+    if (!selected || !ws.current) return
+    const data = blockDetails<Record<string, unknown>>(selected)
+    delete data.outline
+    selected.data = JSON.stringify(data)
+    selected.setFieldValue(shape, 'SHAPE')
+    sync(ws.current)
+  }
+
+  function saveBlockDetails(id: string, changes: Record<string, unknown>) {
+    const workspace = ws.current
+    const block = workspace?.getBlockById(id)
+    if (!workspace || !block) return
+    block.data = JSON.stringify({ ...blockDetails<Record<string, unknown>>(block), ...changes })
+    sync(workspace)
+  }
+
   function toggleDrawer(open = !layout.open) { setLayout((current) => ({ ...current, open })) }
   function startResize(event: PointerEvent<HTMLDivElement>) {
     event.preventDefault()
@@ -520,7 +579,7 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
     <Chips label="Island type" value={(String(selected.getFieldValue('STYLE')) || 'auto') as IslandStyle | 'auto'} options={styleChoices}
       onChange={(id) => selected.setFieldValue(id, 'STYLE')} />
     <Chips label="Shape" value={String(selected.getFieldValue('SHAPE')) as IslandShape} options={shapeChoices}
-      onChange={(id) => selected.setFieldValue(id, 'SHAPE')} />
+      onChange={setIslandShape} />
     <Chips label="Terrain" value={String(selected.getFieldValue('TERRAIN')) as IslandTerrain} options={terrainChoices}
       onChange={(id) => selected.setFieldValue(id, 'TERRAIN')} />
     {String(selected.getFieldValue('TERRAIN')) !== 'plain' && <>
@@ -529,22 +588,26 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
       <button type="button" className="toy-btn small island-shuffle"
         onClick={() => selected.setFieldValue((Number(selected.getFieldValue('SEED')) + 1) % 100, 'SEED')}><Shuffle size={14} /> Shuffle the scenery</button>
     </>}
-    <Size label="Width" value={Number(selected.getFieldValue('WIDTH'))} min={4} max={80} onCommit={(value) => selected.setFieldValue(value, 'WIDTH')} />
-    <Size label="Depth" value={Number(selected.getFieldValue('DEPTH'))} min={4} max={80} onCommit={(value) => selected.setFieldValue(value, 'DEPTH')} />
-    <p className="island-tip">Leave a little water between islands, then join them with a bridge.</p>
+    <Size label="Width" value={Number(selected.getFieldValue('WIDTH'))} min={4} max={160} onCommit={(value) => selected.setFieldValue(value, 'WIDTH')} />
+    <Size label="Depth" value={Number(selected.getFieldValue('DEPTH'))} min={4} max={160} onCommit={(value) => selected.setFieldValue(value, 'DEPTH')} />
+    <p className="island-tip">Drag the dots around the shore to make a custom outline. Leave water between islands, then join them with a bridge.</p>
   </>
   else if (selected?.type === riverBlock) inspector = <>
     <EditText label="River name" limit={60} value={String(selected.getFieldValue('NAME'))} onChange={(name) => selected.setFieldValue(name, 'NAME')} />
     <Size label="Width" value={Number(selected.getFieldValue('WIDTH'))} min={1} max={8} onCommit={(value) => selected.setFieldValue(value, 'WIDTH')} />
-    <p className="island-tip">Drag the yellow end for the source and the orange end for the mouth. Players can't wade across, so add a bridge over it.</p>
+    <p className="island-tip">Drag the blue dots to bend the river, or drag the yellow source and orange mouth. Add a bridge to cross it.</p>
   </>
   else if (selected?.type === roadBlock) inspector = <>
     <EditText label="Road name" limit={60} value={String(selected.getFieldValue('NAME'))} onChange={(name) => selected.setFieldValue(name, 'NAME')} />
+    <Chips label="Style" value={selected.getFieldValue('STYLE') as PathStyle} options={pathStyles.map(([label, id]) => ({ id, label, mark: pathMarks[id] }))}
+      onChange={(style) => selected.setFieldValue(style, 'STYLE')} />
     <Size label="Width" value={Number(selected.getFieldValue('WIDTH'))} min={0.8} max={4} onCommit={(value) => selected.setFieldValue(value, 'WIDTH')} />
-    <p className="island-tip">Drag the yellow end for the start and the orange end for the finish. Stepping stones and lamp posts appear along it.</p>
+    <p className="island-tip">Drag the blue dots to bend the road, or drag the yellow start and orange finish.</p>
   </>
   else if (selected?.type === bridgeBlock) inspector = <>
     <EditText label="Bridge name" limit={60} value={String(selected.getFieldValue('NAME'))} onChange={(name) => selected.setFieldValue(name, 'NAME')} />
+    <Chips label="Style" value={selected.getFieldValue('STYLE') as BridgeStyle} options={bridgeStyles.map(([label, id]) => ({ id, label, mark: bridgeMarks[id] }))}
+      onChange={(style) => selected.setFieldValue(style, 'STYLE')} />
     <p className="island-tip">Drag the yellow end to move the start and the orange end to move the finish.</p>
   </>
   else if (selected && isObjectBlock(selected)) {
@@ -566,7 +629,8 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
       <div className="island-stage-view">
         <div className={'island-preview-frame' + (placing ? ' placing' : '')}>
           <IslandPreview map={sceneMap} selected={selectedPoint} selectedId={selected?.id ?? 'island'} selectedEnd={selectedEnd} followers={followers} placing={!!placing} controls={controls}
-            onPlace={place} onDragEnd={finishDrag} onSelect={select} />
+            onPlace={place} onDragEnd={finishDrag} onOutlineChange={(id, outline) => saveBlockDetails(id, { outline })}
+            onPathChange={(id, points) => saveBlockDetails(id, { points })} onSelect={select} />
         </div>
         {placing && <p className="island-placement" role="status">{selected && isSpanBlock(selected)
           ? (placing === 'start' ? 'Click the start' : 'Click the end')
@@ -601,20 +665,32 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
               <input type="search" placeholder="Search pieces…" aria-label="Search pieces" value={query} onChange={(event) => setQuery(event.target.value)} />
             </label>
             {!query.trim() && <div className="island-tabs" role="tablist" aria-label="Piece groups">
-              {islandBlockLibrary.map(({ id, name }) => {
+              {islandBlockLibrary.map(({ id, short }) => {
                 const Icon = railIcons[id as keyof typeof railIcons]
                 return <button key={id} type="button" role="tab" aria-selected={tab === id} className={`island-tab island-tab-${id}` + (tab === id ? ' on' : '')}
-                  onClick={() => setTab(id)}><Icon size={15} strokeWidth={2.4} />{name}</button>
+                  onClick={() => setTab(id)}><Icon size={16} strokeWidth={2.2} /><span>{short}</span></button>
               })}
             </div>}
-            <div className="island-add-list" role={query.trim() ? undefined : 'tabpanel'}>
-              {(query.trim()
-                ? islandBlockLibrary.flatMap(({ blocks }) => blocks).filter(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()))
+            {(() => {
+              const needle = query.trim().toLowerCase()
+              const shown = needle
+                ? islandBlockLibrary.flatMap(({ name, blocks }) => blocks.filter(({ label }) => label.toLowerCase().includes(needle)).map((entry) => ({ ...entry, group: name })))
                 : islandBlockLibrary.find(({ id }) => id === tab)!.blocks
-              ).map(({ type, label }) => <button key={type} type="button" onClick={() => addBlock(type)}>{label}</button>)}
-              {query.trim() && !islandBlockLibrary.some(({ blocks }) => blocks.some(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()))) &&
-                <span className="island-none">Nothing called “{query.trim()}”.</span>}
-            </div>
+              if (!shown.length) return <span className="island-none">Nothing called “{query.trim()}”.</span>
+              const headings = [...new Set(shown.map(({ group }) => group ?? ''))]
+              return <div className="island-add-list" role={needle ? undefined : 'tabpanel'}>
+                {headings.map((heading) => <section key={heading || 'all'} className="island-add-group">
+                  {heading && <h4>{heading}</h4>}
+                  <div className="island-add-grid">
+                    {shown.filter(({ group }) => (group ?? '') === heading).map(({ key, label, icon }) => (
+                      <button key={key} type="button" className="island-add-tile" onClick={() => addBlock(key)}>
+                        <span className="island-add-icon" aria-hidden="true">{icon}</span><span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>)}
+              </div>
+            })()}
             <p>New pieces appear in the middle of your view. Drag them where you like.</p>
           </div>
         )}

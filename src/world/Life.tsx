@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import type { RefObject } from 'react'
+import type { MouseEvent, RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { DoubleSide, MathUtils, Vector3 } from 'three'
 import type { Group } from 'three'
@@ -37,6 +37,29 @@ const islandFriends = [
 
 type FriendBubbleRefs = RefObject<Map<string, HTMLDivElement>>
 const bubbleAnchor = new Vector3()
+/** Friends within this distance show a speech icon the explorer can click to hear them. */
+const talkRange = 14
+
+function setTalk(talk: Element, open: boolean) {
+  talk.toggleAttribute('data-open', open)
+  if (open) talk.classList.add('read')
+  talk.querySelector('button')?.setAttribute('aria-expanded', String(open))
+}
+
+/** E next to a friend opens or closes what they have to say. Returns false when nobody is close enough. */
+export function toggleNearbyFriend() {
+  const talk = document.querySelector('.friend-talk[data-near]:not([hidden])')
+  if (!talk) return false
+  setTalk(talk, !talk.hasAttribute('data-open'))
+  return true
+}
+
+/** Escape closes any open friend message. Returns false when none was open. */
+export function closeFriendTalk() {
+  const open = document.querySelectorAll('.friend-talk[data-open]')
+  open.forEach((talk) => setTalk(talk, false))
+  return open.length > 0
+}
 
 function Friend({ friend, seed, player, bubbles, greet }: {
   friend: (typeof islandFriends)[number]; seed: number; player: RefObject<Point>; bubbles: FriendBubbleRefs; greet: boolean
@@ -53,9 +76,12 @@ function Friend({ friend, seed, player, bubbles, greet }: {
     const visitor = greet ? player.current : null
     let x = MathUtils.lerp(from.x, to.x, me.progress)
     let z = MathUtils.lerp(from.z, to.z, me.progress)
+    const bubble = bubbles.current.get(look.name)
+    const talking = !!bubble?.hasAttribute('data-open')
+    const distance = visitor ? Math.hypot(visitor.x - x, visitor.z - z) : Infinity
     // Keep an active greeting until the explorer takes another step away.
     const wasNearby = me.nearby
-    me.nearby = !!visitor && Math.hypot(visitor.x - x, visitor.z - z) < (me.nearby ? 4 : 3.2)
+    me.nearby = distance < (me.nearby ? 4 : 3.2) || (talking && distance < talkRange)
     me.wait = Math.max(0, me.wait - dt)
     const moving = !me.nearby && me.wait === 0
     let heading = Math.atan2((to.x - from.x) * me.direction, (to.z - from.z) * me.direction)
@@ -78,19 +104,20 @@ function Friend({ friend, seed, player, bubbles, greet }: {
     root.current.position.set(x, y, z)
     root.current.rotation.y = me.heading
 
-    const bubble = bubbles.current.get(look.name)
     if (!bubble) return
     let visible = false
-    if (me.nearby) {
+    if (distance < talkRange) {
       camera.updateWorldMatrix(true, false)
-      bubbleAnchor.set(x, y + 1.65, z).project(camera)
+      bubbleAnchor.set(x, y + 1.75, z).project(camera)
       visible = Math.abs(bubbleAnchor.x) < 1 && Math.abs(bubbleAnchor.y) < 1 && Math.abs(bubbleAnchor.z) < 1
       if (visible) {
         bubble.style.setProperty('--bubble-x', `${(bubbleAnchor.x * 0.5 + 0.5) * size.width}px`)
-        bubble.style.top = `${(-bubbleAnchor.y * 0.5 + 0.5) * size.height}px`
+        bubble.style.setProperty('--bubble-y', `${(-bubbleAnchor.y * 0.5 + 0.5) * size.height}px`)
       }
     }
+    if (!visible && talking) setTalk(bubble, false)
     bubble.toggleAttribute('hidden', !visible)
+    bubble.toggleAttribute('data-near', visible && me.nearby)
   })
 
   return <group ref={root} scale={0.8}><Avatar look={look} motion={motion} seed={seed} /></group>
@@ -101,11 +128,21 @@ export function Friends({ count, player, bubbles, greet }: { count: number; play
 }
 
 export function FriendBubbles({ count, bubbles }: { count: number; bubbles: FriendBubbleRefs }) {
+  const toggle = (event: MouseEvent<HTMLButtonElement>) => {
+    const talk = event.currentTarget.closest('.friend-talk')
+    if (talk) setTalk(talk, !talk.hasAttribute('data-open'))
+  }
   return islandFriends.slice(0, count).map(({ look, message }) => (
-    <div key={look.name} className="friend-bubble" hidden
+    <div key={look.name} className="friend-talk" hidden
       ref={(element) => { if (element) bubbles.current.set(look.name, element); else bubbles.current.delete(look.name) }}>
-      <strong>{look.name}</strong>
-      <p>{message}</p>
+      <div className="friend-bubble" role="status">
+        <strong>{look.name}</strong>
+        <p>{message}</p>
+      </div>
+      <button type="button" className="friend-talk-icon" aria-label={`Talk to ${look.name}`} aria-expanded="false" onClick={toggle}>
+        <span className="friend-talk-dots" aria-hidden="true"><i /><i /><i /></span>
+        <span className="friend-talk-badge" aria-hidden="true">!</span>
+      </button>
     </div>
   ))
 }

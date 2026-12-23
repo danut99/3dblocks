@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Check, Compass, Flame, Footprints, Lock, MapPin, Sparkles, Sprout, Wind, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Check, Compass, Flame, Footprints, Lock, MapPin, Sparkles, Sprout, Wind, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { navigate } from '../router'
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
 import { sfx } from '../world/sfx'
 import type { Point } from '../world/terrain'
-import ExpeditionScene, { walkKeys } from './ExpeditionScene'
+import ExpeditionScene, { walkKeys, zoomPlayView } from './ExpeditionScene'
 import type { Walker } from './ExpeditionScene'
 import { complete, distance, expeditionIds, expeditionPath, expeditions, interactive, loadDiscoveries, makeGround, reachOf, walkRoute } from './maps'
 import type { Expedition as ExpeditionMap, ExpeditionId, Site } from './maps'
@@ -227,6 +227,10 @@ export function IslandPlay({ map, project }: {
             {site.kind === 'secret' && !found.includes(site.id) ? 'Something glimmers' : site.name}
           </button>
         ))}
+      </div>
+      <div className="expedition-zoom" role="group" aria-label="Zoom">
+        <button type="button" className="toy-btn small" aria-label="Zoom in" title="Zoom in" onClick={() => zoomPlayView(0.8)}><ZoomIn size={18} /></button>
+        <button type="button" className="toy-btn small" aria-label="Zoom out" title="Zoom out" onClick={() => zoomPlayView(1.25)}><ZoomOut size={18} /></button>
       </div>
       <div className="expedition-foot">
         {status && <p className="expedition-status" role="status">{status}</p>}

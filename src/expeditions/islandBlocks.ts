@@ -4,8 +4,8 @@ import { makeTheme } from '../landing/blocks'
 import type { Point } from '../world/terrain'
 import { characterLooks, newObject, objectLabels } from './islandProject'
 import type { IslandObject, IslandProjectMap, IslandRule } from './islandProject'
-import { buildingKinds, islandLooks, radiusKinds } from './maps'
-import type { Character, ExpeditionId, IslandShape, IslandStyle, IslandTerrain, SceneryAmount, Site } from './maps'
+import { buildingKinds, decorKinds, islandLooks, lakeDepth, lakeShapes, lakeWidth, radiusKinds, radiusMax, radiusMin } from './maps'
+import type { BridgeStyle, Character, ExpeditionId, IslandShape, IslandStyle, IslandTerrain, PathStyle, SceneryAmount, Site } from './maps'
 
 export const worldStart = 'island_world'
 export const landBlock = 'island_land'
@@ -16,8 +16,10 @@ const unlockBlock = 'island_unlock'
 const finishBlock = 'island_finish'
 const characters = Object.keys(characterLooks) as Character[]
 const objectKinds = (Object.keys(objectLabels) as Site['kind'][]).filter((kind) => kind !== 'keeper')
-const placeKinds = objectKinds.filter((kind) => !buildingKinds.has(kind))
-const buildingList = objectKinds.filter((kind) => buildingKinds.has(kind))
+/** Buildings and outdoor decor can be turned to face any way. */
+export const turnable = (kind: string) => buildingKinds.has(kind) || decorKinds.has(kind)
+export const pathStyles: [string, PathStyle][] = [['lamp-lit avenue', 'avenue'], ['dirt path', 'dirt'], ['gravel', 'gravel'], ['stone pavers', 'pavers'], ['wooden deck', 'deck'], ['stepping stones', 'stepping']]
+export const bridgeStyles: [string, BridgeStyle][] = [['boardwalk', 'boardwalk'], ['arched wood', 'arch'], ['rope bridge', 'rope'], ['stone', 'stone']]
 /** Bridges and rivers join two points; the rest sit at one. */
 export const isSpanBlock = (block: Blockly.Block) => block.type === bridgeBlock || block.type === riverBlock || block.type === roadBlock
 const isPiece = (block: Blockly.Block) => isObjectBlock(block) || isSpanBlock(block)
@@ -30,7 +32,7 @@ const textField = (name: string, text: string) => ({ type: 'field_input', name, 
 const labelField = (name: string, text: string) => ({ type: 'field_label_serializable', name, text })
 const dropdown = (name: string, options: string[][]) => ({ type: 'field_dropdown', name, options })
 const statement = (name: string, check: string) => ({ type: 'input_statement', name, check })
-const numberField = (name: string, value: number, min = -100, max = 100) =>
+const numberField = (name: string, value: number, min = -200, max = 200) =>
   ({ type: 'field_number', name, value, min, max, precision: 0.1 })
 const positionFields = [numberField('X', 0), numberField('Z', 0)]
 const appearance = characters.map((id) => [characterLooks[id].name, id])
@@ -55,25 +57,29 @@ export function registerIslandBlocks() {
       message4: 'Rules %1', args4: [statement('RULES', 'rule')],
     },
     { ...item(landBlock, 'terrain', 'terrain', 'land at x %1 z %2', positionFields),
-      message1: 'width %1 depth %2', args1: [numberField('WIDTH', 36, 4, 80), numberField('DEPTH', 28, 4, 80)],
+      message1: 'width %1 depth %2', args1: [numberField('WIDTH', 36, 4, 160), numberField('DEPTH', 28, 4, 160)],
       message2: 'shape %1 terrain %2', args2: [dropdown('SHAPE', shapes), dropdown('TERRAIN', terrains)],
       message3: 'style %1', args3: [dropdown('STYLE', styles)],
       message4: 'scenery %1 variation %2', args4: [dropdown('AMOUNT', [['normal', 'normal'], ['none', 'none'], ['few', 'few'], ['lots', 'lots']]), numberField('SEED', 0, 0, 99)],
       message5: 'on this island %1', args5: [statement('ITEMS', 'object')] },
     { ...item(bridgeBlock, 'objects', ['object', 'terrain'], 'bridge %1', [textField('NAME', 'Boardwalk')]),
-      message1: 'from x %1 z %2', args1: positionFields, message2: 'to x %1 z %2', args2: [numberField('TX', 0), numberField('TZ', -5)] },
+      message1: 'from x %1 z %2', args1: positionFields, message2: 'to x %1 z %2', args2: [numberField('TX', 0), numberField('TZ', -5)],
+      message3: 'style %1', args3: [dropdown('STYLE', bridgeStyles)] },
     { ...item(riverBlock, 'terrain', ['object', 'terrain'], 'river %1', [textField('NAME', 'River')]),
       message1: 'from x %1 z %2', args1: positionFields, message2: 'to x %1 z %2', args2: [numberField('TX', 0), numberField('TZ', -8)],
       message3: 'width %1', args3: [numberField('WIDTH', 2.4, 1, 8)] },
     { ...item(roadBlock, 'terrain', ['object', 'terrain'], 'road %1', [textField('NAME', 'Road')]),
       message1: 'from x %1 z %2', args1: positionFields, message2: 'to x %1 z %2', args2: [numberField('TX', 0), numberField('TZ', 8)],
-      message3: 'width %1', args3: [numberField('WIDTH', 1.8, 0.8, 4)] },
+      message3: 'width %1', args3: [numberField('WIDTH', 1.8, 0.8, 4)], message4: 'style %1', args4: [dropdown('STYLE', pathStyles)] },
     ...characters.map((id) => ({ ...item(characterType(id), 'characters', 'object', characterLooks[id].name + ' %1',
       [textField('NAME', characterLooks[id].name)]), message1: 'at x %1 z %2', args1: positionFields })),
     ...objectKinds.map((kind) => ({ ...item(objectType(kind), buildingKinds.has(kind) ? 'buildings' : 'objects', 'object', objectLabels[kind] + ' %1',
       [textField('NAME', objectLabels[kind])]), message1: 'at x %1 z %2', args1: positionFields,
-      ...(buildingKinds.has(kind) ? { message2: 'turn %1 °', args2: [numberField('TURN', 0, 0, 360)] }
-        : radiusKinds[kind] ? { message2: 'radius %1', args2: [numberField('SIZE', radiusKinds[kind], 2, 10)] } : {}) })),
+      ...(kind === 'lake' ? {
+        message2: 'shape %1', args2: [dropdown('SHAPE', lakeShapes)],
+        message3: 'width %1 depth %2', args3: [numberField('WIDTH', 16, 2, 80), numberField('DEPTH', 16, 2, 80)],
+      } : turnable(kind) ? { message2: 'turn %1 °', args2: [numberField('TURN', 0, 0, 360)] }
+        : radiusKinds[kind] ? { message2: 'radius %1', args2: [numberField('SIZE', radiusKinds[kind], radiusMin(kind), radiusMax(kind))] } : {}) })),
     item(unlockBlock, 'rules', 'rule', 'unlock %1 after using %2 %3',
       [labelField('TARGET', 'choose target'), labelField('FIRST', 'choose trigger'), labelField('SECOND', '')]),
     item(finishBlock, 'rules', 'rule', 'finish the story after using %1 %2',
@@ -81,30 +87,61 @@ export function registerIslandBlocks() {
   ])
 }
 
-const natureKinds: Site['kind'][] = ['tree', 'flowers', 'rocks', 'grass', 'grove', 'blossoms', 'boulders', 'butterflies', 'clearing']
-const sportKinds: Site['kind'][] = ['football', 'tennis', 'playground', 'park', 'bench', 'hedge', 'flowerbed']
-const objectBlock = (kind: Site['kind']) => ({ type: objectType(kind), label: objectLabels[kind], section: 'OBJECTS' })
+type Entry = { type: string; label: string; icon: string; section: 'TERRAIN' | 'OBJECTS' | 'RULES'; group?: string; fields?: Record<string, string> }
+const objectBlock = (kind: Site['kind'], icon: string, group?: string): Entry => ({ type: objectType(kind), label: objectLabels[kind], icon, section: 'OBJECTS', group })
+const objects = (group: string | undefined, list: [Site['kind'], string][]) => list.map(([kind, icon]) => objectBlock(kind, icon, group))
+const pathBlock = (style: PathStyle, label: string, icon: string): Entry => ({ type: roadBlock, label, icon, section: 'OBJECTS', fields: { STYLE: style, NAME: label } })
+const bridge = (style: BridgeStyle, label: string, icon: string): Entry => ({ type: bridgeBlock, label, icon, section: 'OBJECTS', group: 'Crossings', fields: { STYLE: style, NAME: label } })
 
-/** The pieces, grouped the same way in the Add menu tabs and the block toolbox. Anything not listed elsewhere lands in Story. */
-export const islandBlockLibrary = [
-  { id: 'land', name: 'Land & water', short: 'Land', colour: '#397257', blocks: [
-    { type: landBlock, label: 'Land', section: 'TERRAIN' }, { type: riverBlock, label: 'River', section: 'OBJECTS' },
-    { type: roadBlock, label: 'Road', section: 'OBJECTS' }, { type: bridgeBlock, label: 'Bridge', section: 'OBJECTS' }, objectBlock('pond')] },
-  { id: 'nature', name: 'Nature', short: 'Nature', colour: '#4f9e2c', blocks: natureKinds.map(objectBlock) },
+/** The pieces, grouped the same way in the Add menu and the block toolbox. `group` adds a small heading inside a tab. */
+export const islandBlockLibrary: { id: string; name: string; short: string; colour: string; blocks: (Entry & { key: string })[] }[] = ([
+  { id: 'land', name: 'Land', short: 'Land', colour: '#397257', blocks: [
+    { type: landBlock, label: 'Land', icon: '🏝️', section: 'TERRAIN' },
+    ...objects(undefined, [['clearing', '⭕'], ['grass', '🌱'], ['rocks', '🪨'], ['boulders', '⛰️']])] },
+  { id: 'water', name: 'Water', short: 'Water', colour: '#2f8fc8', blocks: [
+    { type: riverBlock, label: 'River', icon: '🏞️', section: 'OBJECTS' },
+    ...objects(undefined, [['lake', '🌊'], ['pond', '🦆'], ['puddle', '💧'], ['pool', '🛁'], ['lappool', '🏊'], ['resortpool', '🏖️']])] },
+  { id: 'paths', name: 'Paths', short: 'Paths', colour: '#a8774c', blocks: [
+    pathBlock('dirt', 'Dirt path', '🟫'), pathBlock('gravel', 'Gravel road', '🩶'), pathBlock('pavers', 'Stone pavers', '🧱'),
+    pathBlock('deck', 'Wooden deck', '🪵'), pathBlock('stepping', 'Stepping stones', '🦶'), pathBlock('avenue', 'Lamp-lit avenue', '🛤️')] },
+  { id: 'trees', name: 'Trees', short: 'Trees', colour: '#2f7d4a', blocks: objects(undefined, [
+    ['tree', '🌳'], ['pine', '🌲'], ['palm', '🌴'], ['palmrow', '🎋'], ['willow', '🌿'], ['cherry', '🌸'], ['grove', '🏕️']]) },
+  { id: 'plants', name: 'Plants & flowers', short: 'Plants', colour: '#4f9e2c', blocks: objects(undefined, [
+    ['bush', '🥦'], ['flowerbush', '🌺'], ['flowers', '🌼'], ['blossoms', '💐'], ['flowerbed', '🪴'], ['lilies', '🪷'], ['butterflies', '🦋']]) },
+  { id: 'outdoor', name: 'Outdoor', short: 'Outdoor', colour: '#c0703a', blocks: [
+    ...objects('Boundaries', [['fence', '🚧'], ['wall', '🧱'], ['gardengate', '🚪'], ['hedge', '🟩'], ['posts', '📍']]),
+    bridge('arch', 'Arched bridge', '🌉'), bridge('rope', 'Rope bridge', '🪢'), bridge('stone', 'Stone bridge', '🪨'), bridge('boardwalk', 'Boardwalk', '🛶'),
+    ...objects('Relax', [['hammock', '😴'], ['swing', '🎠'], ['parasol', '⛱️'], ['lounger', '🏖️'], ['table', '🍽️'], ['stool', '🪑'], ['bench', '🛋️'], ['beanbag', '🫘'], ['fountain', '⛲']]),
+    ...objects('Light', [['lamppost', '💡'], ['groundlamp', '🏮'], ['campfire', '🔥'], ['torch', '🕯️'], ['floodlight', '🔦']]),
+    ...objects('On water', [['pontoon', '🛟'], ['rowboat', '🚣'], ['canoe', '🛶'], ['sailboat', '⛵']]),
+    ...objects('Town', [['parking', '🅿️']])] },
+  { id: 'buildings', name: 'Buildings', short: 'Buildings', colour: '#b8791f', blocks: [
+    ...objects('Home', [['house', '🏡'], ['gazebo', '⛩️'], ['shed', '🛖'], ['boathouse', '⚓']]),
+    ...objects('Resort', [['clubmodern', '🏢'], ['pergola', '⛱️']]),
+    ...objects('Village', [['gate', '🚩'], ['workshop', '🔧'], ['atelier', '🎨'], ['arena', '🏆'], ['clubhouse', '🏫'], ['cafe', '☕'],
+      ['park', '⛲'], ['shop', '🛒'], ['lighthouse', '🗼'], ['windmill', '🌬️'], ['portal', '🌀']])] },
+  { id: 'sports', name: 'Sports', short: 'Sports', colour: '#e0603a', blocks: objects(undefined, [['football', '⚽'], ['tennis', '🎾'], ['basketball', '🏀'], ['padel', '🏓'], ['playground', '🛝']]) },
   { id: 'story', name: 'Story', short: 'Story', colour: '#7553ab', blocks: [
-    ...characters.map((id) => ({ type: characterType(id), label: characterLooks[id].name, section: 'OBJECTS' })),
-    ...placeKinds.filter((kind) => kind !== 'pond' && !natureKinds.includes(kind)).map(objectBlock)] },
-  { id: 'buildings', name: 'Buildings', short: 'Buildings', colour: '#b8791f', blocks: buildingList.filter((kind) => !sportKinds.includes(kind)).map(objectBlock) },
-  { id: 'sports', name: 'Sports & parks', short: 'Sports', colour: '#e0603a', blocks: sportKinds.map(objectBlock) },
+    ...characters.map((id): Entry => ({ type: characterType(id), label: characterLooks[id].name, icon: '🧑', section: 'OBJECTS', group: 'Characters' })),
+    ...objects('Things to use', [['supply', '🧰'], ['lantern', '🏮'], ['beacon', '🗼'], ['vane', '🌀'], ['observatory', '🔭'], ['greenhouse', '🪴'],
+      ['secret', '💎'], ['sign', '🪧'], ['switch', '🎚️']])] },
   { id: 'rules', name: 'Rules', short: 'Rules', colour: '#3f6da5', blocks: [
-    { type: unlockBlock, label: 'Unlock after interacting', section: 'RULES' },
-    { type: finishBlock, label: 'Finish after interacting', section: 'RULES' },
+    { type: unlockBlock, label: 'Unlock after interacting', icon: '🔓', section: 'RULES' },
+    { type: finishBlock, label: 'Finish after interacting', icon: '🏁', section: 'RULES' },
   ] },
-]
+] satisfies { id: string; name: string; short: string; colour: string; blocks: Entry[] }[]).map((tab) => ({
+  ...tab, blocks: tab.blocks.map((entry) => ({ ...entry, key: entry.type + (entry.fields?.STYLE ? '-' + entry.fields.STYLE : '') })),
+}))
+// Every object kind is in exactly one tab; anything new and unlisted still shows up under Story.
+{
+  const listed = new Set(islandBlockLibrary.flatMap(({ blocks }) => blocks.map(({ type }) => type)))
+  const story = islandBlockLibrary.find(({ id }) => id === 'story')!
+  for (const kind of objectKinds) if (!listed.has(objectType(kind))) story.blocks.push({ ...objectBlock(kind, '✨', 'More'), key: objectType(kind) })
+}
 export const islandToolbox = {
   kind: 'categoryToolbox',
   contents: islandBlockLibrary.map(({ id, short, colour, blocks }) => ({
-    kind: 'category', name: short, toolboxitemid: id, colour, contents: blocks.map(({ type }) => ({ kind: 'block', type })),
+    kind: 'category', name: short, toolboxitemid: id, colour, contents: blocks.map(({ type, fields }) => ({ kind: 'block', type, ...(fields ? { fields } : {}) })),
   })),
 }
 export const islandTheme = () => makeTheme('sprout-island-editor', {
@@ -126,16 +163,24 @@ export function ruleLabels(rule: IslandRule, map: IslandProjectMap): Record<stri
 }
 
 export function islandWorkspaceState(map: IslandProjectMap) {
-  const terrain = chain(map.land.map(({ id, x, z, rx, rz, shape = 'pebble', terrain = 'meadow', style = 'auto', amount = 'normal', variation = 0 }) =>
-    ({ type: landBlock, id, fields: { X: x, Z: z, WIDTH: 2 * rx, DEPTH: 2 * rz, SHAPE: shape, TERRAIN: terrain, STYLE: style, AMOUNT: amount, SEED: variation } })))
+  const terrain = chain(map.land.map(({ id, x, z, rx, rz, shape = 'pebble', terrain = 'meadow', style = 'auto', amount = 'normal', variation = 0, outline }) =>
+    ({ type: landBlock, id, fields: { X: x, Z: z, WIDTH: 2 * rx, DEPTH: 2 * rz, SHAPE: shape, TERRAIN: terrain, STYLE: style, AMOUNT: amount, SEED: variation },
+      ...(outline ? { data: JSON.stringify({ outline }) } : {}) })))
   // Everything starts between islands; regroupIsland() moves each piece onto the island it sits on.
   const objects = chain([
-    ...map.bridges.map(({ id, name, from, to }) => ({ type: bridgeBlock, id, fields: { NAME: name, X: from.x, Z: from.z, TX: to.x, TZ: to.z } })),
-    ...(map.rivers ?? []).map(({ id, name, from, to, width }) => ({ type: riverBlock, id, fields: { NAME: name, X: from.x, Z: from.z, TX: to.x, TZ: to.z, WIDTH: width } })),
-    ...(map.roads ?? []).map(({ id, name, from, to, width }) => ({ type: roadBlock, id, fields: { NAME: name, X: from.x, Z: from.z, TX: to.x, TZ: to.z, WIDTH: width } })),
-    ...map.objects.map(({ id, kind, character, name, x, z, turn, size, ...details }) => ({
+    ...map.bridges.map(({ id, name, from, to, style = 'boardwalk' }) => ({ type: bridgeBlock, id, fields: { NAME: name, X: from.x, Z: from.z, TX: to.x, TZ: to.z, STYLE: style } })),
+    ...(map.rivers ?? []).map(({ id, name, from, to, width, points }) => ({ type: riverBlock, id, fields: { NAME: name, X: from.x, Z: from.z, TX: to.x, TZ: to.z, WIDTH: width },
+      ...(points?.length ? { data: JSON.stringify({ points }) } : {}) })),
+    ...(map.roads ?? []).map(({ id, name, from, to, width, points, style = 'avenue' }) => ({ type: roadBlock, id, fields: { NAME: name, X: from.x, Z: from.z, TX: to.x, TZ: to.z, WIDTH: width, STYLE: style },
+      ...(points?.length ? { data: JSON.stringify({ points }) } : {}) })),
+    ...map.objects.map(({ id, kind, character, name, x, z, turn, size, width, depth, lakeShape, ...details }) => ({
       type: kind === 'keeper' ? characterType(character ?? 'guide') : objectType(kind),
-      id, fields: { NAME: name, X: x, Z: z, ...(buildingKinds.has(kind) ? { TURN: turn ?? 0 } : {}), ...(radiusKinds[kind] ? { SIZE: size ?? radiusKinds[kind] } : {}) }, data: JSON.stringify(details),
+      id, fields: {
+        NAME: name, X: x, Z: z,
+        ...(turnable(kind) ? { TURN: turn ?? 0 } : {}),
+        ...(kind === 'lake' ? { SHAPE: lakeShape ?? 'round', WIDTH: width ?? lakeWidth({ size }), DEPTH: depth ?? lakeDepth({ size }) }
+          : radiusKinds[kind] ? { SIZE: size ?? radiusKinds[kind] } : {}),
+      }, data: JSON.stringify(details),
     })),
   ])
   const rules = chain(map.rules.map((rule) => ({
@@ -150,7 +195,7 @@ export function islandWorkspaceState(map: IslandProjectMap) {
   }] } }
 }
 
-function details<T>(block: Blockly.Block): Partial<T> {
+export function blockDetails<T>(block: Blockly.Block): Partial<T> {
   try { return JSON.parse(block.data ?? '{}') as Partial<T> } catch { return {} }
 }
 export const blockPoint = (block: Blockly.Block, x = 'X', z = 'Z'): Point => ({ x: Number(block.getFieldValue(x)), z: Number(block.getFieldValue(z)) })
@@ -164,20 +209,51 @@ export function objectFromBlock(block: Blockly.Block): IslandObject {
   const kind = character ? 'keeper' : block.type.slice('island_object_'.length) as Site['kind']
   const name = String(block.getFieldValue('NAME')).trim().slice(0, 60)
   const object = newObject(kind, blockPoint(block), block.id, character)
-  return { ...object, ...details<Pick<IslandObject, 'text' | 'action' | 'result' | 'locked' | 'choices' | 'colour'>>(block), name: name || object.name,
+  return { ...object, ...blockDetails<Pick<IslandObject, 'text' | 'action' | 'result' | 'locked' | 'choices' | 'colour' | 'width' | 'depth' | 'lakeShape' | 'outline' | 'scale'>>(block), name: name || object.name,
     ...(block.getField('TURN') ? { turn: Number(block.getFieldValue('TURN')) } : {}),
-    ...(block.getField('SIZE') ? { size: Number(block.getFieldValue('SIZE')) } : {}) }
+    ...(block.getField('SIZE') ? { size: Number(block.getFieldValue('SIZE')) } : {}),
+    ...(kind === 'lake' && block.getField('SHAPE') ? { lakeShape: String(block.getFieldValue('SHAPE')) as IslandShape } : {}),
+    ...(kind === 'lake' && block.getField('WIDTH') ? { width: Number(block.getFieldValue('WIDTH')) } : {}),
+    ...(kind === 'lake' && block.getField('DEPTH') ? { depth: Number(block.getFieldValue('DEPTH')) } : {}) }
+}
+
+/** Convert older lake radius fields into the new independent width/depth fields. */
+export function migrateLakeBlocks<T extends object>(workspace: T): T {
+  const migrated = structuredClone(workspace)
+  const visit = (value: unknown) => {
+    if (Array.isArray(value)) { value.forEach(visit); return }
+    if (!value || typeof value !== 'object') return
+    const node = value as Record<string, unknown>
+    if (node.type === objectType('lake') && node.fields && typeof node.fields === 'object') {
+      const fields = node.fields as Record<string, unknown>
+      if (fields.WIDTH === undefined && fields.DEPTH === undefined) {
+        const radius = Number(fields.SIZE)
+        const diameter = Number.isFinite(radius) && radius > 0 ? radius * 2 : 16
+        fields.WIDTH = diameter
+        fields.DEPTH = diameter
+        fields.SHAPE = 'round'
+      } else {
+        fields.WIDTH ??= fields.DEPTH ?? 16
+        fields.DEPTH ??= fields.WIDTH ?? 16
+        fields.SHAPE ??= 'round'
+      }
+      delete fields.SIZE
+    }
+    Object.values(node).forEach(visit)
+  }
+  visit(migrated)
+  return migrated
 }
 
 export function ruleFromBlock(block: Blockly.Block): IslandRule {
-  const { target = '', after = [] } = details<IslandRule>(block)
+  const { target = '', after = [] } = blockDetails<IslandRule>(block)
   return { id: block.id, kind: block.type === finishBlock ? 'finish' : 'unlock', target, after }
 }
 
 export function readIsland(workspace: Blockly.Workspace, fallback: IslandProjectMap): IslandProjectMap {
   const root = workspace.getBlocksByType(worldStart, false)[0]
   if (!root) return fallback
-  const { intro = '', ending = 'Adventure complete' } = details<IslandProjectMap>(root)
+  const { intro = '', ending = 'Adventure complete' } = blockDetails<IslandProjectMap>(root)
   const map: IslandProjectMap = {
     theme: root.getFieldValue('THEME') as ExpeditionId, player: root.getFieldValue('PLAYER') as Character,
     intro, ending, spawn: blockPoint(root), land: [], bridges: [], rivers: [], roads: [], objects: [], rules: [],
@@ -192,21 +268,23 @@ export function readIsland(workspace: Blockly.Workspace, fallback: IslandProject
   const attached = (input: string) => usable(root.getInputTargetBlock(input))
   const take = (block: Blockly.Block) => {
     if (block.type === bridgeBlock) map.bridges.push({ id: block.id, name: String(block.getFieldValue('NAME')).trim().slice(0, 60) || 'Bridge',
-      from: blockPoint(block), to: blockPoint(block, 'TX', 'TZ') })
+      from: blockPoint(block), to: blockPoint(block, 'TX', 'TZ'), style: (block.getFieldValue('STYLE') ?? 'boardwalk') as BridgeStyle })
     else if (block.type === riverBlock) map.rivers!.push({ id: block.id, name: String(block.getFieldValue('NAME')).trim().slice(0, 60) || 'River',
-      from: blockPoint(block), to: blockPoint(block, 'TX', 'TZ'), width: Number(block.getFieldValue('WIDTH')) })
+      from: blockPoint(block), to: blockPoint(block, 'TX', 'TZ'), width: Number(block.getFieldValue('WIDTH')), ...blockDetails<{ points?: Point[] }>(block) })
     else if (block.type === roadBlock) map.roads!.push({ id: block.id, name: String(block.getFieldValue('NAME')).trim().slice(0, 60) || 'Road',
-      from: blockPoint(block), to: blockPoint(block, 'TX', 'TZ'), width: Number(block.getFieldValue('WIDTH')) })
+      from: blockPoint(block), to: blockPoint(block, 'TX', 'TZ'), width: Number(block.getFieldValue('WIDTH')), style: (block.getFieldValue('STYLE') ?? 'avenue') as PathStyle,
+      ...blockDetails<{ points?: Point[] }>(block) })
     else if (isObjectBlock(block)) map.objects.push(objectFromBlock(block))
   }
   for (const block of attached('TERRAIN')) {
     if (block.type !== landBlock) { take(block); continue }
+    const { outline } = blockDetails<{ outline?: number[] }>(block)
     map.land.push({ id: block.id, ...blockPoint(block),
       rx: Number(block.getFieldValue('WIDTH')) / 2, rz: Number(block.getFieldValue('DEPTH')) / 2,
       shape: block.getFieldValue('SHAPE') as IslandShape, terrain: block.getFieldValue('TERRAIN') as IslandTerrain,
       ...(block.getFieldValue('STYLE') && block.getFieldValue('STYLE') !== 'auto' ? { style: block.getFieldValue('STYLE') as IslandStyle } : {}),
       ...(block.getFieldValue('AMOUNT') && block.getFieldValue('AMOUNT') !== 'normal' ? { amount: block.getFieldValue('AMOUNT') as SceneryAmount } : {}),
-      ...(Number(block.getFieldValue('SEED')) ? { variation: Number(block.getFieldValue('SEED')) } : {}) })
+      ...(Number(block.getFieldValue('SEED')) ? { variation: Number(block.getFieldValue('SEED')) } : {}), ...(outline ? { outline } : {}) })
     usable(block.getInputTargetBlock('ITEMS')).forEach(take)
   }
   attached('OBJECTS').forEach(take)

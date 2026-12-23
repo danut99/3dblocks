@@ -7,7 +7,8 @@ import type { Group, Mesh } from 'three'
 export type Hat = 'none' | 'cap' | 'beanie' | 'sprout' | 'crown' | 'headphones'
 export type Face = 'happy' | 'cool' | 'wink'
 export type Look = { color: string; hat: Hat; face: Face; name: string }
-export type Motion = { moving: boolean; wave: number }
+/** `kick` counts down from 1 to 0 while the right foot swings forward. */
+export type Motion = { moving: boolean; wave: number; kick?: number }
 /** Extra kit for special worlds, worn on top of the explorer's own look. */
 export type Gear = 'none' | 'sunhat' | 'goggles' | 'lantern' | 'straw' | 'scarf' | 'helmet'
 
@@ -175,6 +176,20 @@ export default function Avatar({ look, motion, seed = 0, gear = 'none' }: { look
     armL.current.rotation.x = -step * 0.8
     armR.current.rotation.x = step * 0.8
     armL.current.rotation.z = -0.45
+    body.current.rotation.x = 0
+    if (state.kick && state.kick > 0) {
+      state.kick = Math.max(0, state.kick - Math.min(delta, 0.05) * 3.2)
+      // Wind the foot back a little, then swing it through high, leaning back as it goes.
+      const k = 1 - state.kick
+      const swing = k < 0.25 ? -k / 0.25 * 0.4 : Math.sin(((k - 0.25) / 0.75) * Math.PI)
+      footR.current.position.z = 0.04 + swing * 0.5
+      footR.current.position.y = 0.09 + Math.max(0, swing) * 0.28
+      footL.current.position.z = 0.04
+      footL.current.position.y = 0.09
+      body.current.rotation.x = -Math.max(0, swing) * 0.18
+      armL.current.rotation.x = swing * 0.9
+      armR.current.rotation.x = -swing * 0.9
+    }
     if (state.wave > 0) {
       // Hand up and out to the side, waving from the elbow-ish.
       armR.current.rotation.set(0, 0, 2.6 + Math.sin(t * 12) * 0.3)

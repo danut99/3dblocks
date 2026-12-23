@@ -250,7 +250,7 @@ const placeStone = (i: number, d: Object3D) => {
   d.rotation.set(0, j() * 3, 0); d.scale.set(1 + j() * 0.3, 1, 0.85 + j() * 0.3)
 }
 /** Lamp posts every few steps along the main avenue, alternating sides. */
-const lamps = paths[0].filter((_, i) => i % 6 === 3).map((p, i) => {
+export const lamps = paths[0].filter((_, i) => i % 6 === 3).map((p, i) => {
   const next = paths[0][Math.min(paths[0].length - 1, paths[0].indexOf(p) + 1)]
   const angle = Math.atan2(next.x - p.x, next.z - p.z)
   const side = i % 2 ? 1 : -1
@@ -558,7 +558,7 @@ function Gazebo() {
 }
 
 function ClockTower() {
-  const hand = useRef<Group>(null)
+  const hands = useRef<(Group | null)[]>([])
   const face = useCanvasTexture(256, 256, 'clock', (ctx, w, h) => {
     ctx.fillStyle = '#fbf6e9'; ctx.beginPath(); ctx.arc(w / 2, h / 2, w / 2 - 6, 0, Math.PI * 2); ctx.fill()
     ctx.strokeStyle = ink; ctx.lineWidth = 12; ctx.stroke()
@@ -568,24 +568,63 @@ function ClockTower() {
       ctx.beginPath(); ctx.arc(w / 2 + Math.cos(a) * 92, h / 2 + Math.sin(a) * 92, i % 3 ? 5 : 10, 0, Math.PI * 2); ctx.fill()
     }
   })
-  useFrame(({ clock }) => { if (hand.current) hand.current.rotation.z = -clock.elapsedTime * 0.5 })
+  useFrame(({ clock }) => {
+    hands.current.forEach((h, i) => { if (h) h.rotation.z = -clock.elapsedTime * (i % 2 ? 0.04 : 0.5) })
+  })
+  const stone = '#e8dfc8'
+  const corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]]
   return (
     <group>
-      <mesh position-y={2.4} castShadow><boxGeometry args={[1.5, 4.8, 1.5]} /><meshStandardMaterial color="#4f8ff0" /></mesh>
-      <mesh position-y={5.3} castShadow><coneGeometry args={[1.3, 1.4, 4]} /><meshStandardMaterial color={ink} flatShading /></mesh>
-      {[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => (
+      <mesh position-y={0.2} castShadow receiveShadow><boxGeometry args={[2.1, 0.4, 2.1]} /><meshStandardMaterial color="#d9d2bd" /></mesh>
+      <mesh position-y={0.47} castShadow><boxGeometry args={[1.8, 0.14, 1.8]} /><meshStandardMaterial color={stone} /></mesh>
+      <mesh position-y={2.55} castShadow><boxGeometry args={[1.5, 4.1, 1.5]} /><meshStandardMaterial color="#4f8ff0" /></mesh>
+      {corners.map(([x, z]) => (
+        <mesh key={`${x}${z}`} position={[x * 0.74, 2.55, z * 0.74]} castShadow><boxGeometry args={[0.22, 4.1, 0.22]} /><meshStandardMaterial color={stone} /></mesh>
+      ))}
+      <mesh position-y={3.05} castShadow><boxGeometry args={[1.66, 0.14, 1.66]} /><meshStandardMaterial color={stone} /></mesh>
+      <mesh position-y={4.68} castShadow><boxGeometry args={[1.86, 0.22, 1.86]} /><meshStandardMaterial color={stone} /></mesh>
+      {/* Rotated 45° so the four-sided cone lines up with the square walls. */}
+      <mesh position-y={5.59} rotation-y={Math.PI / 4} castShadow><coneGeometry args={[1.38, 1.6, 4]} /><meshStandardMaterial color="#e2554f" flatShading /></mesh>
+      <mesh position-y={6.55}><cylinderGeometry args={[0.03, 0.03, 0.5, 6]} /><meshStandardMaterial color={ink} /></mesh>
+      <mesh position-y={6.85}><sphereGeometry args={[0.14, 12, 10]} /><meshStandardMaterial color="#f2b632" metalness={0.4} roughness={0.35} /></mesh>
+      {[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a, i) => (
         <group key={a} rotation-y={a}>
-          <mesh position={[0, 3.9, 0.77]}><circleGeometry args={[0.6, 24]} /><meshStandardMaterial map={face} /></mesh>
+          <mesh position={[0, 3.88, 0.76]}><circleGeometry args={[0.52, 32]} /><meshStandardMaterial map={face} /></mesh>
+          <mesh position={[0, 3.88, 0.765]}><ringGeometry args={[0.52, 0.6, 32]} /><meshStandardMaterial color="#f2b632" metalness={0.4} roughness={0.35} /></mesh>
+          <group ref={(g) => { hands.current[i * 2] = g }} position={[0, 3.88, 0.78]}>
+            <mesh position-y={0.2}><boxGeometry args={[0.04, 0.4, 0.02]} /><meshStandardMaterial color={ink} /></mesh>
+          </group>
+          <group ref={(g) => { hands.current[i * 2 + 1] = g }} position={[0, 3.88, 0.785]} rotation-z={i}>
+            <mesh position-y={0.13}><boxGeometry args={[0.06, 0.26, 0.02]} /><meshStandardMaterial color={ink} /></mesh>
+          </group>
+          <mesh position={[0, 3.88, 0.8]}><circleGeometry args={[0.05, 12]} /><meshStandardMaterial color="#f2b632" /></mesh>
+          <mesh position={[0, 2.25, 0.76]}><planeGeometry args={[0.32, 0.6]} /><meshStandardMaterial color="#2f4a7a" /></mesh>
+          <mesh position={[0, 2.55, 0.76]}><circleGeometry args={[0.16, 16, 0, Math.PI]} /><meshStandardMaterial color="#2f4a7a" /></mesh>
         </group>
       ))}
-      <group ref={hand} position={[0, 3.9, 0.8]}>
-        <mesh position-y={0.22}><boxGeometry args={[0.06, 0.44, 0.02]} /><meshStandardMaterial color={ink} /></mesh>
-      </group>
+      <mesh position={[0, 0.95, 0.76]}><planeGeometry args={[0.6, 0.9]} /><meshStandardMaterial color="#8a5a3a" /></mesh>
+      <mesh position={[0, 1.4, 0.76]}><circleGeometry args={[0.3, 16, 0, Math.PI]} /><meshStandardMaterial color="#8a5a3a" /></mesh>
     </group>
   )
 }
 
 const centrepieces = [BlockStatue, Gazebo, ClockTower]
+
+/** Each centrepiece sits on the far side of its plaza, away from the path. */
+export function plazaPieceOffset(plaza: { x: number; z: number; radius: number }) {
+  let best = { d: Infinity, path: 0, i: 0 }
+  paths.forEach((samples, path) => samples.forEach((p, i) => {
+    const d = Math.hypot(p.x - plaza.x, p.z - plaza.z)
+    if (d < best.d) best = { d, path, i }
+  }))
+  const samples = paths[best.path]
+  const a = samples[Math.max(0, best.i - 1)]
+  const b = samples[Math.min(samples.length - 1, best.i + 1)]
+  const away = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2
+  return { x: Math.sin(away) * plaza.radius * 0.5, z: Math.cos(away) * plaza.radius * 0.5 }
+}
+
+export const plazaSeats = (i: number) => [0.6, 2.2, 3.8, 5.4].map((a) => ({ angle: a + i, radius: plazas[i].radius - 1.3 }))
 
 /* ---------- Ground ---------- */
 
@@ -611,18 +650,10 @@ const Ground = memo(function Ground({ onWalk, detail }: { onWalk: (x: number, z:
           {(() => {
             const Piece = centrepieces[i]
             if (!Piece) return null
-            let best = { d: Infinity, path: 0, i: 0 }
-            paths.forEach((samples, path) => samples.forEach((p, i) => {
-              const d = Math.hypot(p.x - plaza.x, p.z - plaza.z)
-              if (d < best.d) best = { d, path, i }
-            }))
-            const samples = paths[best.path]
-            const a = samples[Math.max(0, best.i - 1)]
-            const b = samples[Math.min(samples.length - 1, best.i + 1)]
-            const away = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2
-            return <group position={[Math.sin(away) * plaza.radius * 0.5, 0, Math.cos(away) * plaza.radius * 0.5]}><Piece /></group>
+            const offset = plazaPieceOffset(plaza)
+            return <group position={[offset.x, 0, offset.z]}><Piece /></group>
           })()}
-          {[0.6, 2.2, 3.8, 5.4].map((a) => <Seat key={a} angle={a + i} radius={plaza.radius - 1.3} />)}
+          {plazaSeats(i).map(({ angle, radius }) => <Seat key={angle} angle={angle} radius={radius} />)}
         </group>
       ))}
       <Instanced count={stones.length} place={placeStone} ground>

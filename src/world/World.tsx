@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Group, MathUtils, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Vector3 } from 'three'
 import type { IslandModel } from '../landing/blocks'
@@ -11,6 +11,7 @@ import { Butterflies, FriendBubbles, Friends } from './Life'
 import { facing, placeById, places } from './places'
 import type { PlaceId } from './places'
 import IslandTerrain from './IslandTerrain'
+import { blocked, canStand, setBuiltPlaces } from './colliders'
 import { groundHeight, heightAt, main, route, walkable } from './terrain'
 import type { Point } from './terrain'
 
@@ -175,11 +176,17 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
       const step = 5.6 * dt
       const nx = player.x + (dx / length) * step
       const nz = player.z + (dz / length) * step
-      // Slide along water and cliffs instead of walking into them.
-      if (walkable(nx, nz)) { player.x = nx; player.z = nz; stuck.current = 0 }
-      else if (walkable(nx, player.z)) { player.x = nx; stuck.current = 0 }
-      else if (walkable(player.x, nz)) { player.z = nz; stuck.current = 0 }
-      else if ((stuck.current += dt) > 0.4) walkTo.current = null
+      // Slide along water, cliffs, walls and trees instead of walking into them.
+      // Someone caught inside a freshly built place may still walk out of it.
+      const free = blocked(player.x, player.z) ? walkable : canStand
+      if (free(nx, nz)) { player.x = nx; player.z = nz; stuck.current = 0 }
+      else if (free(nx, player.z)) { player.x = nx; stuck.current = 0 }
+      else if (free(player.x, nz)) { player.z = nz; stuck.current = 0 }
+      else if ((stuck.current += dt) > 0.4) {
+        stuck.current = 0
+        if (walkTo.current && walkTo.current.length > 1) walkTo.current.shift()
+        else walkTo.current = null
+      }
       const heading = Math.atan2(dx, dz)
       player.heading += Math.atan2(Math.sin(heading - player.heading), Math.cos(heading - player.heading)) * (1 - Math.exp(-12 * dt))
     }
@@ -491,9 +498,10 @@ export default function World({
   watchPlace: PlaceId | null; onWatchCameraReady: (id: PlaceId) => void; onWatchBuildComplete: (id: PlaceId) => void
   fallback: ReactNode
 }) {
+  useLayoutEffect(() => setBuiltPlaces((id) => !!model.places[id]), [model.places])
   const walk = useMemo(() => (x: number, z: number) => {
     if (!inputEnabled || !player.current) return
-    walkTo.current = route(player.current, { x, z })
+    walkTo.current = route(player.current, { x, z }, canStand)
   }, [inputEnabled, walkTo, player])
   const forced = useMemo(() => {
     const params = new URLSearchParams(window.location.search)
