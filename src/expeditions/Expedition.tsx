@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Check, Compass, Flame, Footprints, Lock, MapPin, Sparkles, Sprout, Wind, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Check, Compass, Flame, Footprints, Lock, Map as MapIcon, MapPin, Sparkles, Sprout, Wind, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { navigate } from '../router'
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
@@ -8,7 +8,7 @@ import { sfx } from '../world/sfx'
 import type { Point } from '../world/terrain'
 import ExpeditionScene, { walkKeys, zoomPlayView } from './ExpeditionScene'
 import type { Walker } from './ExpeditionScene'
-import { complete, distance, expeditionIds, expeditionPath, expeditions, interactive, loadDiscoveries, makeGround, reachOf, walkRoute } from './maps'
+import { buildingKinds, complete, distance, usedOnOpen, expeditionIds, expeditionPath, expeditions, interactive, loadDiscoveries, makeGround, onIslandMap, reachOf, siteFootprint, walkRoute } from './maps'
 import type { Expedition as ExpeditionMap, ExpeditionId, Site } from './maps'
 import './expedition.css'
 
@@ -92,6 +92,7 @@ export function IslandPlay({ map, project }: {
   const [found, setFound] = useState(() => project ? [] : loadDiscoveries(map))
   const [angles, setAngles] = useState<Record<string, number>>({})
   const [journal, setJournal] = useState(false)
+  const [overview, setOverview] = useState(false)
   const [reading, setReading] = useState<Site | null>(null)
   const [near, setNear] = useState<Site | null>(null)
   const [feedback, setFeedback] = useState('')
@@ -141,6 +142,34 @@ export function IslandPlay({ map, project }: {
     waypoints.current = path
   }
 
+  /** Jump straight to free ground beside a place, facing it, and open it if there's something to read. */
+  function teleport(site: Site) {
+    setOverview(false)
+    setStatus('')
+    pending.current = null
+    waypoints.current = []
+    keys.current.clear()
+    const here = walker.current
+    const start = Math.atan2(here.x - site.x, here.z - site.z)
+    const usable = interactive(site)
+    // Usable places: within reach so they open at once. Others: as close to the middle as the ground allows (e.g. on a pitch).
+    const rings = usable ? [reachOf(site) * 0.65, reachOf(site) * 0.95] : [1.5, 3]
+    const edge = buildingKinds.has(site.kind) ? siteFootprint(site) : 1.2
+    rings.push(edge + 0.6, edge + 1.6, edge + 3, edge + 5)
+    for (const radius of rings) {
+      for (let k = 0; k < 24; k++) {
+        const angle = start + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12)
+        const spot = { x: site.x + Math.sin(angle) * radius, z: site.z + Math.cos(angle) * radius }
+        if (!ground(spot)) continue
+        Object.assign(here, spot, { heading: Math.atan2(site.x - spot.x, site.z - spot.z) })
+        sfx.open()
+        if (usable && distance(spot, site) < reachOf(site)) examine(site)
+        return
+      }
+    }
+    move(site, usable ? site : undefined)
+  }
+
   function arrive(site: Site | null) {
     setNear(site)
     if (site && pending.current?.id === site.id) examine(site)
@@ -152,6 +181,7 @@ export function IslandPlay({ map, project }: {
       if (paused || event.ctrlKey || event.metaKey || event.altKey) return
       if (walkKeys[event.code]) {
         event.preventDefault()
+        setOverview(false)
         held.add(event.code)
         pending.current = null
         setStatus('')
@@ -161,7 +191,10 @@ export function IslandPlay({ map, project }: {
       } else if (event.code === 'KeyJ' && !event.repeat) {
         event.preventDefault()
         openJournal()
-      }
+      } else if (event.code === 'KeyM' && !event.repeat) {
+        event.preventDefault()
+        setOverview((open) => !open)
+      } else if (event.code === 'Escape') setOverview(false)
     }
     const up = (event: KeyboardEvent) => held.delete(event.code)
     const clear = () => held.clear()
@@ -199,13 +232,19 @@ export function IslandPlay({ map, project }: {
       ? 'The crossing to the north has opened.' : '')
   }
 
+  // Opening a character, sign or building message counts as using it (after render, so `found` is current).
+  useEffect(() => {
+    if (reading && usedOnOpen(reading) && complete(reading.requires, found) && !found.includes(reading.id)) interact(reading)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reading])
+
   const recorded = reading && found.includes(reading.id)
   const locked = reading && !complete(reading.requires, found)
 
   return (
-    <main className="lp-app expedition-play" data-world={id} style={mapStyle(map)}>
+    <main className="lp-app expedition-play" data-world={id} data-overview={overview} style={mapStyle(map)}>
       <div className="expedition-stage">
-        <ExpeditionScene map={map} look={look} found={found} angles={angles} keys={keys} pins={pins} paused={paused}
+        <ExpeditionScene map={map} look={look} found={found} angles={angles} keys={keys} pins={pins} paused={paused} overview={overview}
           walker={walker} waypoints={waypoints} ground={ground} onArrive={arrive} onWalk={move} />
       </div>
       <header className="expedition-hud">
@@ -220,15 +259,18 @@ export function IslandPlay({ map, project }: {
         <button type="button" className="toy-btn small expedition-journal" onClick={openJournal}><BookOpen size={16} /> Journal</button>
       </header>
       <div className="expedition-pins" aria-label="Nearby landmarks">
-        {map.sites.filter(interactive).map((site) => (
-          <button key={site.id} type="button" className="expedition-pin" onClick={() => move(site, site)}
+        {map.sites.filter(onIslandMap).map((site) => (
+          <button key={site.id} type="button" className="expedition-pin" onClick={() => overview ? teleport(site) : move(site, site)}
             ref={(element) => { if (element) pins.current.set(site.id, element); else pins.current.delete(site.id) }}>
             {found.includes(site.id) ? <Check size={14} /> : site.kind === 'secret' ? <Sparkles size={14} /> : <MapPin size={14} />}
             {site.kind === 'secret' && !found.includes(site.id) ? 'Something glimmers' : site.name}
+            {!found.includes(site.id) && <span className="expedition-pin-badge" aria-hidden="true">!</span>}
           </button>
         ))}
       </div>
       <div className="expedition-zoom" role="group" aria-label="Zoom">
+        <button type="button" className={'toy-btn small' + (overview ? ' pressed' : '')} aria-pressed={overview} aria-label="Island map" title="Island map (M)"
+          onClick={() => setOverview(!overview)}><MapIcon size={18} /></button>
         <button type="button" className="toy-btn small" aria-label="Zoom in" title="Zoom in" onClick={() => zoomPlayView(0.8)}><ZoomIn size={18} /></button>
         <button type="button" className="toy-btn small" aria-label="Zoom out" title="Zoom out" onClick={() => zoomPlayView(1.25)}><ZoomOut size={18} /></button>
       </div>
@@ -237,7 +279,8 @@ export function IslandPlay({ map, project }: {
         {near && !paused && <button className="toy-btn expedition-primary" type="button" onClick={() => examine(near)}>
           <kbd>E</kbd> {near.kind === 'secret' && !found.includes(near.id) ? 'Investigate the glimmer' : near.name}
         </button>}
-        <p className="expedition-controls"><Footprints size={15} /> <span>WASD, arrows, or tap the ground to walk · right-drag to turn · scroll to zoom</span></p>
+        <p className="expedition-controls"><Footprints size={15} /> <span>{overview ? 'Click a place to walk there · right-drag to turn · scroll to zoom · M or Esc to go back'
+          : 'WASD, arrows, or tap the ground to walk · right-drag to turn · scroll to zoom · M for the map'}</span></p>
       </div>
       {journal && (
         <StoryDialog title="Field journal" onClose={() => setJournal(false)}>
@@ -259,12 +302,12 @@ export function IslandPlay({ map, project }: {
       )}
       {reading && (
         <StoryDialog key={reading.id} title={reading.name} onClose={() => setReading(null)}>
-          <p>{recorded ? reading.result : reading.text}</p>
+          <p>{recorded && !usedOnOpen(reading) ? reading.result : reading.text}</p>
           {locked && <p className="expedition-secret"><Lock size={16} /> {reading.locked || 'First use ' + map.sites
             .filter(({ id }) => reading.requires?.includes(id) && !found.includes(id)).map(({ name }) => name).join(' and ') + '.'}</p>}
           {feedback && <p className="expedition-feedback" role="status">{feedback}</p>}
-          {recorded && <p className="expedition-secret"><Check size={16} /> In your field journal</p>}
-          {!recorded && !locked && (
+          {recorded && <p className="expedition-secret"><Check size={16} /> {usedOnOpen(reading) && reading.result ? reading.result : 'In your field journal'}</p>}
+          {!recorded && !locked && !usedOnOpen(reading) && (
             <div className="expedition-actions">
               {reading.choices ? reading.choices.options.map((choice, index) => (
                 <button className="toy-btn small" type="button" key={index} onClick={() => interact(reading, index)}>{choice || 'Choice ' + (index + 1)}</button>

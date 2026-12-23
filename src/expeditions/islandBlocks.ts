@@ -59,7 +59,7 @@ export function registerIslandBlocks() {
     { ...item(landBlock, 'terrain', 'terrain', 'land at x %1 z %2', positionFields),
       message1: 'width %1 depth %2', args1: [numberField('WIDTH', 36, 4, 160), numberField('DEPTH', 28, 4, 160)],
       message2: 'shape %1 terrain %2', args2: [dropdown('SHAPE', shapes), dropdown('TERRAIN', terrains)],
-      message3: 'style %1', args3: [dropdown('STYLE', styles)],
+      message3: 'style %1 shore %2', args3: [dropdown('STYLE', styles), dropdown('TRACK', [['plain', 'none'], ['running track', 'track']])],
       message4: 'scenery %1 variation %2', args4: [dropdown('AMOUNT', [['normal', 'normal'], ['none', 'none'], ['few', 'few'], ['lots', 'lots']]), numberField('SEED', 0, 0, 99)],
       message5: 'on this island %1', args5: [statement('ITEMS', 'object')] },
     { ...item(bridgeBlock, 'objects', ['object', 'terrain'], 'bridge %1', [textField('NAME', 'Boardwalk')]),
@@ -163,8 +163,8 @@ export function ruleLabels(rule: IslandRule, map: IslandProjectMap): Record<stri
 }
 
 export function islandWorkspaceState(map: IslandProjectMap) {
-  const terrain = chain(map.land.map(({ id, x, z, rx, rz, shape = 'pebble', terrain = 'meadow', style = 'auto', amount = 'normal', variation = 0, outline }) =>
-    ({ type: landBlock, id, fields: { X: x, Z: z, WIDTH: 2 * rx, DEPTH: 2 * rz, SHAPE: shape, TERRAIN: terrain, STYLE: style, AMOUNT: amount, SEED: variation },
+  const terrain = chain(map.land.map(({ id, x, z, rx, rz, shape = 'pebble', terrain = 'meadow', style = 'auto', amount = 'normal', variation = 0, outline, track }) =>
+    ({ type: landBlock, id, fields: { X: x, Z: z, WIDTH: 2 * rx, DEPTH: 2 * rz, SHAPE: shape, TERRAIN: terrain, STYLE: style, TRACK: track ? 'track' : 'none', AMOUNT: amount, SEED: variation },
       ...(outline ? { data: JSON.stringify({ outline }) } : {}) })))
   // Everything starts between islands; regroupIsland() moves each piece onto the island it sits on.
   const objects = chain([
@@ -209,7 +209,7 @@ export function objectFromBlock(block: Blockly.Block): IslandObject {
   const kind = character ? 'keeper' : block.type.slice('island_object_'.length) as Site['kind']
   const name = String(block.getFieldValue('NAME')).trim().slice(0, 60)
   const object = newObject(kind, blockPoint(block), block.id, character)
-  return { ...object, ...blockDetails<Pick<IslandObject, 'text' | 'action' | 'result' | 'locked' | 'choices' | 'colour' | 'width' | 'depth' | 'lakeShape' | 'outline' | 'scale'>>(block), name: name || object.name,
+  return { ...object, ...blockDetails<Pick<IslandObject, 'text' | 'action' | 'result' | 'locked' | 'choices' | 'colour' | 'width' | 'depth' | 'lakeShape' | 'outline' | 'scale' | 'marker'>>(block), name: name || object.name,
     ...(block.getField('TURN') ? { turn: Number(block.getFieldValue('TURN')) } : {}),
     ...(block.getField('SIZE') ? { size: Number(block.getFieldValue('SIZE')) } : {}),
     ...(kind === 'lake' && block.getField('SHAPE') ? { lakeShape: String(block.getFieldValue('SHAPE')) as IslandShape } : {}),
@@ -284,7 +284,8 @@ export function readIsland(workspace: Blockly.Workspace, fallback: IslandProject
       shape: block.getFieldValue('SHAPE') as IslandShape, terrain: block.getFieldValue('TERRAIN') as IslandTerrain,
       ...(block.getFieldValue('STYLE') && block.getFieldValue('STYLE') !== 'auto' ? { style: block.getFieldValue('STYLE') as IslandStyle } : {}),
       ...(block.getFieldValue('AMOUNT') && block.getFieldValue('AMOUNT') !== 'normal' ? { amount: block.getFieldValue('AMOUNT') as SceneryAmount } : {}),
-      ...(Number(block.getFieldValue('SEED')) ? { variation: Number(block.getFieldValue('SEED')) } : {}), ...(outline ? { outline } : {}) })
+      ...(Number(block.getFieldValue('SEED')) ? { variation: Number(block.getFieldValue('SEED')) } : {}), ...(outline ? { outline } : {}),
+      ...(block.getFieldValue('TRACK') === 'track' ? { track: true } : {}) })
     usable(block.getInputTargetBlock('ITEMS')).forEach(take)
   }
   attached('OBJECTS').forEach(take)

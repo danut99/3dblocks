@@ -29,6 +29,7 @@ function validObject(value) {
   if (value.colour !== undefined && (!coloured.has(value.kind) || typeof value.colour !== 'string' || !/^#[0-9a-f]{6}$/i.test(value.colour))) return false
   if (value.turn !== undefined && (!buildings.has(value.kind) || !ranged(value.turn, 0, 360))) return false
   if (value.character !== undefined && (value.kind !== 'keeper' || !characters.has(value.character))) return false
+  if (value.marker !== undefined && typeof value.marker !== 'boolean') return false
   const choices = value.choices
   return choices === undefined || (record(choices) && list(choices.options, 3) && choices.options.length >= 2 &&
     choices.options.every((choice) => text(choice, 80)) && Number.isInteger(choices.answer) && ranged(choices.answer, 0, choices.options.length - 1))
@@ -42,7 +43,8 @@ export function islandProjectMap(map) {
   if (!list(map.land, 32) || !list(map.bridges, 64) || !list(rivers, 32) || !list(roads, 32) || !list(map.objects, 96) || !list(map.rules, 96)) return null
   if (!map.land.every((land) => point(land) && id(land.id) && ranged(land.rx, 2, 40) && ranged(land.rz, 2, 40) &&
       optional(land.shape, shapes) && optional(land.terrain, terrains) && optional(land.style, styles) &&
-      optional(land.amount, amounts) && (land.variation === undefined || (Number.isInteger(land.variation) && ranged(land.variation, 0, 99))))) return null
+      optional(land.amount, amounts) && (land.variation === undefined || (Number.isInteger(land.variation) && ranged(land.variation, 0, 99))) &&
+      (land.track === undefined || typeof land.track === 'boolean'))) return null
   if (!map.bridges.every((bridge) => record(bridge) && id(bridge.id) && text(bridge.name, 60) && point(bridge.from) && point(bridge.to))) return null
   if (!rivers.every((river) => record(river) && id(river.id) && text(river.name, 60) && point(river.from) && point(river.to) && ranged(river.width, 1, 8))) return null
   if (!roads.every((road) => record(road) && id(road.id) && text(road.name, 60) && point(road.from) && point(road.to) && ranged(road.width, 0.8, 4))) return null
@@ -55,12 +57,12 @@ export function islandProjectMap(map) {
       list(rule.after, 2) && rule.after.length > 0 && rule.after.every((id) => triggers.has(id) && id !== rule.target))) return null
   return {
     theme: map.theme, player: map.player, intro: map.intro, ending: map.ending, spawn: copyPoint(map.spawn),
-    land: map.land.map(({ id, x, z, rx, rz, shape, terrain, style, amount, variation }) => ({ id, x, z, rx, rz, shape, terrain, style, amount, variation })),
+    land: map.land.map(({ id, x, z, rx, rz, shape, terrain, style, amount, variation, track }) => ({ id, x, z, rx, rz, shape, terrain, style, amount, variation, ...(track ? { track } : {}) })),
     bridges: map.bridges.map(({ id, name, from, to }) => ({ id, name, from: copyPoint(from), to: copyPoint(to) })),
     rivers: rivers.map(({ id, name, from, to, width }) => ({ id, name, from: copyPoint(from), to: copyPoint(to), width })),
     roads: roads.map(({ id, name, from, to, width }) => ({ id, name, from: copyPoint(from), to: copyPoint(to), width })),
-    objects: map.objects.map(({ id, name, kind, x, z, text, action, result, locked, character, choices, turn, size, colour }) => ({
-      id, name, kind, x, z, text, action, result, locked, character, turn, size, colour,
+    objects: map.objects.map(({ id, name, kind, x, z, text, action, result, locked, character, choices, turn, size, colour, marker }) => ({
+      id, name, kind, x, z, text, action, result, locked, character, turn, size, colour, ...(marker ? { marker } : {}),
       choices: choices && { options: choices.options, answer: choices.answer },
     })),
     rules: map.rules.map(({ id, kind, target, after }) => ({ id, kind, target, after })),

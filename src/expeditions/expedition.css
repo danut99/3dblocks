@@ -67,6 +67,18 @@
   color: var(--ink); font: 800 13px/1.1 var(--toy); cursor: pointer; pointer-events: auto; white-space: nowrap;
 }
 .expedition-pin:hover, .expedition-pin:focus-visible { background: var(--quest-accent); }
+.expedition-pin-badge { display: none; }
+/* Island map: big rounded labels with a red "!" for places not visited yet. */
+.expedition-play[data-overview='true'] .expedition-pin {
+  padding: 8px 14px; border-radius: 999px; border-width: 0; box-shadow: 0 6px 16px #1b211d33;
+  background: #fffdf7; color: #1d2a7a; font: 900 15px/1 var(--toy); letter-spacing: .02em; text-transform: uppercase;
+}
+.expedition-play[data-overview='true'] .expedition-pin svg { display: none; }
+.expedition-play[data-overview='true'] .expedition-pin-badge {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -6px -6px -6px 2px; border-radius: 50%;
+  background: #f0245a; color: #fff; font: 900 14px/1 var(--toy);
+}
+.expedition-play[data-overview='true'] .expedition-pin:hover, .expedition-play[data-overview='true'] .expedition-pin:focus-visible { background: var(--quest-accent); }
 .expedition-zoom {
   position: absolute; z-index: 4; right: 16px; top: 50%; transform: translateY(-50%);
   display: grid; gap: 8px;

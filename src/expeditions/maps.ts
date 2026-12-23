@@ -21,6 +21,8 @@ export type Site = Point & {
   colour?: string
   /** How much bigger or smaller a sports ground is drawn than its standard size. */
   scale?: number
+  /** Show a label for it on the island map, even if it has nothing to read. */
+  marker?: boolean
   text: string
   action: string
   result: string
@@ -65,6 +67,11 @@ export const footprint = (kind: string) => kind === 'tennis' ? 13.5 : kind === '
 export const scenery: ReadonlySet<string> = new Set(['tree', 'flowers', 'rocks', 'pond', 'butterflies', 'grass', 'grove', 'blossoms', 'boulders', 'clearing',
   'pine', 'palm', 'willow', 'cherry', 'bush', 'flowerbush', 'lilies', 'lake', 'puddle', ...decorKinds, ...buildingKinds])
 /** Buildings only become something to talk to once you give them a message. */
+/** Talking to someone or reading a sign or building's message happens as soon as it opens; no extra button. */
+export const usedOnOpen = (site: Pick<Site, 'kind' | 'choices'>) => !site.choices && (site.kind === 'keeper' || site.kind === 'sign' || buildingKinds.has(site.kind))
+
+/** Pieces that get a label on the island map: everything you can use, plus anything marked by the builder. */
+export const onIslandMap = (site: Site) => interactive(site) || !!site.marker
 export const interactive = ({ kind, text }: Site) => !scenery.has(kind) || (buildingKinds.has(kind) && text.trim() !== '')
 /** Sports grounds whose surface the player can resize, with the size each starts at. */
 export const sportScales: Readonly<Record<string, number>> = { football: 1.5, tennis: 1, basketball: 1.4, padel: 1, playground: 1.3 }
@@ -118,7 +125,10 @@ export type River = { id?: string; from: Point; to: Point; width: number; style?
 export type IslandShape = 'pebble' | 'round' | 'cove' | 'jagged'
 export type IslandTerrain = 'plain' | 'grass' | 'meadow' | 'flowers' | 'forest' | 'rocky'
 export type IslandStyle = 'main' | 'cloudgarden' | 'lantern-marsh' | 'meadow' | 'sand' | 'snow'
-export type Island = Point & { id?: string; rx: number; rz: number; shape?: IslandShape; terrain?: IslandTerrain; style?: IslandStyle; amount?: SceneryAmount; variation?: number; outline?: number[] }
+/** The landing island's daytime sky, used for islands built in the Atelier's sky world. */
+export const daySky = { sky: '#8fc4f2', fog: '#cfe8f8', dome: true, puffs: ['#ffffff', '#eef6ff'] as [string, string] }
+
+export type Island = Point & { id?: string; rx: number; rz: number; shape?: IslandShape; terrain?: IslandTerrain; style?: IslandStyle; amount?: SceneryAmount; variation?: number; outline?: number[]; track?: boolean }
 export type Crossing = { id?: string; from: Point; to: Point; requires?: string[]; style?: BridgeStyle }
 export type Expedition = {
   id: ExpeditionId
@@ -127,7 +137,8 @@ export type Expedition = {
   invitation: string
   accent: string
   spawn: Point
-  palette: { sky: string; fog: string; ground: string; edge: string; stone: string; trail: string; light: string }
+  /** `dome` swaps the flat sea for a blue sky all round; `puffs` recolours the clouds under Cloudgarden islands. */
+  palette: { sky: string; fog: string; ground: string; edge: string; stone: string; trail: string; light: string; dome?: boolean; puffs?: [string, string] }
   islands: Island[]
   crossings: Crossing[]
   rivers?: River[]

@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { ReactNode, RefObject } from 'react'
-import { AlwaysStencilFunc, BufferGeometry, Color, DoubleSide, EqualStencilFunc, Float32BufferAttribute, Fog, KeepStencilOp, Plane, Raycaster, RepeatWrapping, ReplaceStencilOp, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
+import { AlwaysStencilFunc, BackSide, BufferGeometry, Color, DoubleSide, EqualStencilFunc, Float32BufferAttribute, Fog, KeepStencilOp, Plane, Raycaster, RepeatWrapping, ReplaceStencilOp, Shape, ShapeGeometry, SphereGeometry, Vector2, Vector3 } from 'three'
 import type { Group, Mesh, OrthographicCamera } from 'three'
 import Avatar, { defaultLook } from '../world/Avatar'
 import type { Look, Motion } from '../world/Avatar'
@@ -39,6 +39,8 @@ type Props = {
   keys: RefObject<Set<string>>
   pins: RefObject<Map<string, HTMLButtonElement>>
   paused: boolean
+  /** Show the whole map from high up, with a label on every place. */
+  overview?: boolean
   ground: (p: Point) => boolean
   onArrive: (site: Site | null) => void
   onWalk: (target: Point) => void
@@ -187,6 +189,130 @@ function groundGeometry(island: Island, base: Color, edge: Color, terrain?: Isla
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
   geometry.computeVertexNormals()
   return geometry
+}
+
+/** A running track follows the shore this far in (outer and inner edge), on islands big enough to hold one. */
+const trackBand = { from: 1.0, to: 3.3 }
+const hasTrack = (island: Island) => !!island.track && Math.min(island.rx, island.rz) >= 7
+
+/** How far a point (relative to the island's middle) is inside the shore, measured towards the middle. */
+function shoreGap(island: Island, lx: number, lz: number) {
+  const a = Math.atan2(lz / island.rz, lx / island.rx)
+  const r = shoreline(island, a)
+  return Math.hypot(Math.cos(a) * island.rx * r, Math.sin(a) * island.rz * r) - Math.hypot(lx, lz)
+}
+const onTrack = (island: Island, lx: number, lz: number) => hasTrack(island) && shoreGap(island, lx, lz) < trackBand.to + 1
+
+/** A ring between two distances in from the shore, as a flat strip in the island's own frame. */
+function shoreBand(island: Island, outer: number, inner: number, y: number) {
+  const segments = 160
+  const positions: number[] = []
+  const edge = (a: number, inset: number) => {
+    const r = shoreline(island, a)
+    const x = Math.cos(a) * island.rx * r
+    const z = Math.sin(a) * island.rz * r
+    const k = Math.max(0, 1 - inset / Math.hypot(x, z))
+    return [x * k, z * k] as const
+  }
+  for (let i = 0; i < segments; i++) {
+    const a = (i / segments) * Math.PI * 2
+    const b = ((i + 1) / segments) * Math.PI * 2
+    const [ox1, oz1] = edge(a, outer)
+    const [ox2, oz2] = edge(b, outer)
+    const [ix1, iz1] = edge(a, inner)
+    const [ix2, iz2] = edge(b, inner)
+    positions.push(ox1, y, oz1, ix1, y, iz1, ox2, y, oz2, ox2, y, oz2, ix1, y, iz1, ix2, y, iz2)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** A pink running track with white lanes and cream kerbs, just inside the shore. */
+function ShoreTrack({ island }: { island: Island }) {
+  const layers = useMemo(() => {
+    const { from, to } = trackBand
+    const lane = (to - from - 0.5) / 3
+    return [
+      { geometry: shoreBand(island, from, from + 0.25, 0.03), color: '#fbf6e9' },
+      { geometry: shoreBand(island, from + 0.25, to - 0.25, 0.034), color: '#ff86b8' },
+      ...[1, 2].map((k) => ({ geometry: shoreBand(island, from + 0.25 + lane * k - 0.03, from + 0.25 + lane * k + 0.03, 0.038), color: '#ffffff' })),
+      { geometry: shoreBand(island, to - 0.25, to, 0.03), color: '#fbf6e9' },
+    ]
+  }, [island])
+  return <>{layers.map(({ geometry, color }, i) => (
+    <mesh key={i} geometry={geometry} receiveShadow><meshStandardMaterial color={color} side={DoubleSide} {...onGround} /></mesh>
+  ))}</>
+}
+
+/** The middle and reach of all the land, for the clouds and the overview camera. */
+function mapBounds(map: Expedition) {
+  const islands = map.islands.length ? map.islands : [{ ...map.spawn, rx: 10, rz: 10 }]
+  const minX = Math.min(...islands.map(({ x, rx }) => x - rx))
+  const maxX = Math.max(...islands.map(({ x, rx }) => x + rx))
+  const minZ = Math.min(...islands.map(({ z, rz }) => z - rz))
+  const maxZ = Math.max(...islands.map(({ z, rz }) => z + rz))
+  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, radius: Math.hypot(maxX - minX, maxZ - minZ) / 2 }
+}
+
+/** The landing page's sky: deep blue overhead fading to pale blue at the horizon, all the way round and below. */
+function SkyDome({ horizon }: { horizon: string }) {
+  const geometry = useMemo(() => {
+    const sphere = new SphereGeometry(900, 32, 20)
+    const top = new Color('#5ea8ee')
+    const mid = new Color('#9fd0f5')
+    const low = new Color(horizon)
+    const color = new Color()
+    const position = sphere.getAttribute('position')
+    const colors: number[] = []
+    for (let i = 0; i < position.count; i++) {
+      const h = position.getY(i) / 900
+      if (h > 0.25) color.copy(mid).lerp(top, Math.min(1, (h - 0.25) / 0.6))
+      else color.copy(low).lerp(mid, Math.max(0, h / 0.25))
+      colors.push(color.r, color.g, color.b)
+    }
+    sphere.setAttribute('color', new Float32BufferAttribute(colors, 3))
+    return sphere
+  }, [horizon])
+  return <mesh geometry={geometry} raycast={ignoreHits}><meshBasicMaterial vertexColors side={BackSide} fog={false} depthWrite={false} toneMapped={false} /></mesh>
+}
+
+const cloudPuffs: [number, number, number, number][] = [
+  [0, 0, 0, 1], [1.1, -0.15, 0.2, 0.78], [-1.05, -0.2, -0.1, 0.72], [0.45, 0.45, -0.3, 0.72],
+  [-0.4, 0.38, 0.35, 0.64], [1.95, -0.35, 0, 0.5], [-1.85, -0.35, 0.15, 0.5], [0.2, -0.3, 0.75, 0.6],
+]
+const ignoreHits = () => {}
+
+/** Big soft clouds drifting in a slow ring around the land, high enough to frame it. */
+function SkyClouds({ map, preview }: { map: Expedition; preview?: boolean }) {
+  const ring = useRef<Group>(null)
+  const bounds = useMemo(() => mapBounds(map), [map])
+  const clouds = useMemo(() => Array.from({ length: 11 }, (_, i) => {
+    const a = (i / 11) * Math.PI * 2 + hash(i, 3) * 0.45
+    const s = 2.6 + hash(i, 9) * 2.8
+    // Well past the shore. Up in the sky when playing; low in the editor so its top-down view never puts one over the land.
+    const d = bounds.radius + 6 + s * 2.2 + hash(i, 5) * 14
+    const y = preview ? -1 + hash(i, 7) * 4 : 7 + hash(i, 7) * 9
+    return { x: Math.cos(a) * d, z: Math.sin(a) * d, y, s, turn: hash(i, 11) * Math.PI }
+  }), [bounds, preview])
+  useFrame((_, delta) => { if (ring.current) ring.current.rotation.y += Math.min(delta, 0.1) * 0.006 })
+  return (
+    <group position={[bounds.x, 0, bounds.z]}>
+      <group ref={ring}>
+        {clouds.map((c, i) => (
+          <group key={i} position={[c.x, c.y, c.z]} rotation-y={c.turn} scale={[c.s, c.s * 0.78, c.s]}>
+            {cloudPuffs.map(([x, y, z, r], k) => (
+              <mesh key={k} position={[x, y, z]} scale={r} raycast={ignoreHits}>
+                <sphereGeometry args={[1, 18, 14]} />
+                <meshStandardMaterial color="#ffffff" emissive="#e4f1ff" emissiveIntensity={0.45} roughness={1} fog={false} toneMapped={false} />
+              </mesh>
+            ))}
+          </group>
+        ))}
+      </group>
+    </group>
+  )
 }
 
 /** Where scenery goes: a ring along the shore, plus inner rings on bigger islands so they don't look empty. */
@@ -594,7 +720,8 @@ function Landscape({ map, found, preview, onSelect }: Pick<Props, 'map' | 'found
   const overLand = useMemo(() => overLandOf(map), [map])
   const scenery = useMemo(() => {
     const blocked = makeBlocked(map)
-    return map.islands.map((island, i) => island.terrain ? scatterIsland(island, i, island.terrain, blocked) : [])
+    return map.islands.map((island, i) => island.terrain
+      ? scatterIsland(island, i, island.terrain, blocked).filter((item) => !onTrack(island, item.x - island.x, item.z - island.z)) : [])
   }, [map])
   const tops = useMemo(() => map.islands.map((island) => {
     const look = islandLook(island, map.id)
@@ -602,16 +729,16 @@ function Landscape({ map, found, preview, onSelect }: Pick<Props, 'map' | 'found
   }), [map])
   return (
     <>
-      {!preview && <mesh position-y={cloud ? -9 : -0.53} rotation-x={-Math.PI / 2}>
+      {!preview && !palette.dome && <mesh position-y={cloud ? -9 : -0.53} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[2400, 2400]} /><meshStandardMaterial color={cloud ? '#c1abdf' : '#2c5366'} roughness={0.86} />
       </mesh>}
-      {!preview && Array.from({ length: 28 }, (_, i) => {
+      {!preview && !palette.dome && Array.from({ length: 28 }, (_, i) => {
         const x = Math.sin(i * 5.71) * (15 + i * 0.7)
         const z = Math.cos(i * 2.92) * (13 + i * 1.3)
         return cloud
           ? <group key={i} position={[x, -5 - (i % 3), z]}>
-              <Ball at={[0, 0, 0]} size={[3.2 + i % 4, 1.15, 2.4 + i % 3]} color={i % 3 ? '#f5dcf2' : '#ead7f5'} />
-              <Ball at={[1.3, 0.5, 0.2]} size={[2.8, 1.15, 2.2]} color="#f9e3ea" />
+              <Ball at={[0, 0, 0]} size={[3.2 + i % 4, 1.15, 2.4 + i % 3]} color={palette.puffs ? palette.puffs[i % 2] : i % 3 ? '#f5dcf2' : '#ead7f5'} />
+              <Ball at={[1.3, 0.5, 0.2]} size={[2.8, 1.15, 2.2]} color={palette.puffs?.[0] ?? '#f9e3ea'} />
             </group>
           : <mesh key={i} position={[x, -0.51, z]} rotation-x={-Math.PI / 2} scale={[1 + i % 4, 0.38 + i % 2, 1]}>
               <ringGeometry args={[0.94, 1, 24]} /><meshBasicMaterial color="#699d9e" transparent opacity={0.37} depthWrite={false} />
@@ -647,13 +774,14 @@ function Landscape({ map, found, preview, onSelect }: Pick<Props, 'map' | 'found
           <mesh geometry={tops[i]} position-y={0.004} renderOrder={1}>
             <meshStandardMaterial vertexColors side={DoubleSide} {...onGround} />
           </mesh>
+          {hasTrack(map.islands[i]) && <ShoreTrack island={map.islands[i]} />}
           {scenery[i].map((item, n) => <ScenicPiece key={'scenic' + n} item={item} n={n} origin={{ x, z }} cloud={cloud} stone={look.stone} edge={look.edge} ground={look.ground} />)}
           {terrain === undefined && decorSpots(map.islands[i], i, false).map(({ j, a, ring }) => {
             const edge = shoreline(map.islands[i], a) * ring
             const sx = Math.cos(a) * rx * edge
             const sz = Math.sin(a) * rz * edge
             const nearCrossing = map.crossings.some(({ from, to }) => distance({ x: x + sx, z: z + sz }, from) < 3 || distance({ x: x + sx, z: z + sz }, to) < 3)
-            if (nearCrossing) return null
+            if (nearCrossing || onTrack(map.islands[i], sx, sz)) return null
             if (terrain === 'grass') {
               return nearCrossing || map.sites.some((site) => distance({ x: x + sx, z: z + sz }, site) < 1.6) ? null
                 : <group key={j} position={[sx, 0, sz]} rotation-y={a}><GrassPatch light={look.edge} dark={look.ground} /></group>
@@ -1042,7 +1170,7 @@ export function zoomPlayView(factor: number) {
   playView.zoom = Math.min(zoomLimits[1], Math.max(zoomLimits[0], playView.zoom * factor))
 }
 
-function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, ground, onArrive, found }: Props) {
+function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overview = false, ground, onArrive, found }: Props) {
   const avatar = useRef<Group>(null)
   const ring = useRef<Mesh>(null)
   const motion = useRef<Motion>({ moving: false, wave: 0 })
@@ -1053,6 +1181,14 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, groun
   // Right-drag turns and tilts the view, the wheel (or a pinch) zooms.
   const orbit = useRef({ yaw: 0, tilt: 0, get zoom() { return playView.zoom } })
   const fogBase = useRef<[number, number] | null>(null)
+  const bounds = useMemo(() => mapBounds(map), [map])
+  const aerial = useRef(0)
+  // The map view circles the island on its own; turning it by hand pauses that for a moment.
+  const spin = useRef(0)
+  const lastTurn = useRef(-Infinity)
+  const target = useMemo(() => new Vector3(), [])
+  // Opening or closing the map starts from the default distance, not wherever the wheel left it.
+  useEffect(() => { playView.zoom = 1 }, [overview])
   useEffect(() => {
     kicker.active = true
     return () => { kicker.active = false }
@@ -1081,6 +1217,7 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, groun
       if (touch) touches.set(event.pointerId, { x: event.clientX, y: event.clientY })
       if (!turning || turning.id !== event.pointerId) return
       orbit.current.yaw -= (event.clientX - turning.x) * 0.008
+      lastTurn.current = performance.now()
       orbit.current.tilt = Math.min(0.6, Math.max(-0.22, orbit.current.tilt + (event.clientY - turning.y) * 0.005))
       turning = { ...turning, x: event.clientX, y: event.clientY }
     }
@@ -1116,7 +1253,7 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, groun
     const { yaw } = orbit.current
     let x = 0
     let z = 0
-    if (!paused) for (const code of keys.current) {
+    if (!paused && !overview) for (const code of keys.current) {
       // Keys follow the view: up always walks away from the camera.
       const [kx, kz] = walkKeys[code]
       x += kx * Math.cos(yaw) + kz * Math.sin(yaw)
@@ -1164,32 +1301,49 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, groun
     const reach = (narrow ? 25.5 : 21.9) * orbit.current.zoom
     const lead = narrow ? 2.1 : 3.2
     const back = { x: Math.sin(yaw), z: Math.cos(yaw) }
-    camera.position.set(center.x + back.x * Math.cos(pitch) * reach, Math.sin(pitch) * reach, center.z + back.z * Math.cos(pitch) * reach)
-    camera.lookAt(center.x - back.x * lead, 0, center.z - back.z * lead)
+    // Ease between following the explorer and a tilted aerial view of all the land.
+    aerial.current += ((overview ? 1 : 0) - aerial.current) * (1 - Math.exp(-3 * dt))
+    const blend = aerial.current * aerial.current * (3 - 2 * aerial.current)
+    // The same slow, low turn as the landing page's opening view (a full circle every ~100 s).
+    if (overview && performance.now() - lastTurn.current > 2500) spin.current += dt / 16
+    else if (!overview && aerial.current < 0.01) spin.current = 0
+    const around = { x: Math.sin(yaw + spin.current), z: Math.cos(yaw + spin.current) }
+    const highPitch = Math.min(1.2, 0.42 + orbit.current.tilt * 0.5)
+    const highReach = Math.max(22, bounds.radius * (narrow ? 1.7 : 1.25)) * orbit.current.zoom
+    const mix = (a: number, b: number) => a + (b - a) * blend
+    const followX = center.x + back.x * Math.cos(pitch) * reach
+    const followZ = center.z + back.z * Math.cos(pitch) * reach
+    const highX = bounds.x + around.x * Math.cos(highPitch) * highReach
+    const highZ = bounds.z + around.z * Math.cos(highPitch) * highReach
+    camera.position.set(mix(followX, highX), mix(Math.sin(pitch) * reach, Math.sin(highPitch) * highReach), mix(followZ, highZ))
+    camera.lookAt(target.set(mix(center.x - back.x * lead, bounds.x), mix(0, -highReach * 0.05), mix(center.z - back.z * lead, bounds.z)))
     camera.updateMatrixWorld()
     const fog = state.scene.fog
     if (fog instanceof Fog) {
       fogBase.current ??= [fog.near, fog.far]
-      fog.near = fogBase.current[0] * orbit.current.zoom
-      fog.far = fogBase.current[1] * orbit.current.zoom
+      const away = 1 + blend * (highReach / reach) * 1.6
+      fog.near = fogBase.current[0] * orbit.current.zoom * away
+      fog.far = fogBase.current[1] * orbit.current.zoom * away
     }
 
     let near: Site | null = null
     for (const site of map.sites) {
-      if (!interactive(site)) continue
+      const usable = interactive(site)
+      if (!usable && !site.marker) continue
       const dist = distance(pos, site)
-      if (dist < reachOf(site) && (!near || dist < distance(pos, near))) near = site
+      if (usable && dist < reachOf(site) && (!near || dist < distance(pos, near))) near = site
       const pin = pins.current.get(site.id)
       if (!pin) continue
       const height = site.kind === 'lighthouse' ? 8.6 : site.kind === 'windmill' ? 7 : buildingKinds.has(site.kind) ? 4.4 : site.kind === 'beacon' ? 4.35 : site.kind === 'greenhouse' || site.kind === 'vane' ? 3.5 : site.kind === 'lantern' ? 2.5 : 1.85
       projected.set(site.x, height, site.z).project(camera)
       const sx = (projected.x / 2 + 0.5) * size.width
       const sy = (0.5 - projected.y / 2) * size.height
-      const visible = !paused && dist < (site.kind === 'secret' && !found.includes(site.id) ? 4.2 : 13)
+      const hiddenSecret = site.kind === 'secret' && !found.includes(site.id)
+      const visible = !paused && (overview ? !hiddenSecret && projected.z < 1 : usable && dist < (hiddenSecret ? 4.2 : 13))
         && sx > 55 && sx < size.width - 55 && sy > 115 && sy < size.height - 65
       pin.style.visibility = visible ? 'visible' : 'hidden'
       pin.style.transform = 'translate(' + sx + 'px, ' + sy + 'px) translate(-50%, -50%)'
-      pin.style.zIndex = String(Math.round(100 - dist))
+      pin.style.zIndex = String(Math.round(overview ? 100 + projected.y * 50 : 100 - dist))
     }
     if (last.current !== near) { last.current = near; onArrive(near) }
   })
@@ -1223,10 +1377,12 @@ function Scenery({ map, found, angles, preview, onSelect, onGrab }: Pick<Props, 
     <>
       {!preview && <color attach="background" args={[palette.sky]} />}
       {!preview && <fog attach="fog" args={[palette.fog, cloud ? 30 : 21, cloud ? 66 : 53]} />}
+      {!preview && palette.dome && <SkyDome horizon={palette.fog} />}
       <ambientLight intensity={cloud ? 1.28 : 0.9} />
       <hemisphereLight args={[palette.light, palette.stone, 1.15]} />
       <directionalLight position={[-10, 18, 8]} intensity={cloud ? 1.8 : 1.25} color={palette.light} />
       <Landscape map={map} found={found} preview={preview} onSelect={onSelect} />
+      <SkyClouds map={map} preview={preview} />
       {map.sites.map((site) => <Follow key={site.id} id={site.id}><group
         onPointerOver={() => { if (onSelect || onGrab) document.body.style.cursor = onGrab ? 'grab' : 'pointer' }}
         onPointerOut={() => { if (!handleDrag.active) document.body.style.cursor = '' }}
@@ -1492,6 +1648,7 @@ type PreviewProps = {
   /** Pieces that travel with the selected one, like everything standing on a selected island. */
   followers: string[]
   placing: boolean
+  editingIslandOutline: boolean
   controls: RefObject<PreviewControls | null>
   onPlace: (point: Point) => void
   onDragEnd: (point: Point, end: boolean, id: string) => void
@@ -1505,7 +1662,7 @@ type PreviewProps = {
  * following the cursor however fast it moves, and they slide in the scene until you let go; only then
  * do the blocks change.
  */
-function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placing, controls, onPlace, onDragEnd, onOutlineChange, onPathChange, onSelect }: PreviewProps) {
+function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placing, editingIslandOutline, controls, onPlace, onDragEnd, onOutlineChange, onPathChange, onSelect }: PreviewProps) {
   const { camera, gl } = useThree()
   const floor = useMemo(() => new Plane(new Vector3(0, 1, 0), 0), [])
   const ray = useMemo(() => new Raycaster(), [])
@@ -1599,7 +1756,7 @@ function EditorLayer({ map, selected, selectedId, selectedEnd, followers, placin
     window.addEventListener('pointercancel', cancel)
   }
 
-  const selectedIsland = !placing ? map.islands.find((island) => island.id === selectedId) : undefined
+  const selectedIsland = !placing && editingIslandOutline ? map.islands.find((island) => island.id === selectedId) : undefined
   const selectedLake = !placing ? map.sites.find((site) => site.id === selectedId && site.kind === 'lake') : undefined
   const outlineCenter = selectedIsland ?? selectedLake
   const outlineRx = selectedIsland?.rx ?? (selectedLake ? lakeWidth(selectedLake) / 2 : 0)

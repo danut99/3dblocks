@@ -19,7 +19,7 @@ import { blockDetails, blockPoint, bridgeBlock, bridgeStyles, focusIsland, pathS
   nearestLand, objectFromBlock, readIsland, regroupIsland, registerIslandBlocks, ruleFromBlock, ruleLabels, setBlockPoint, worldStart } from './islandBlocks'
 import { characterLooks, islandProblem, objectLabels, playableIsland } from './islandProject'
 import type { IslandObject, IslandProjectMap, IslandRule } from './islandProject'
-import { buildingKinds, colourKinds, expeditions, interactive, islandLooks, lakeDepth, lakeShapes, lakeWidth, radiusKinds, radiusMax, radiusMin, scaleRange, siteScale, sportScales } from './maps'
+import { buildingKinds, colourKinds, expeditions, interactive, usedOnOpen, islandLooks, lakeDepth, lakeShapes, lakeWidth, radiusKinds, radiusMax, radiusMin, scaleRange, siteScale, sportScales } from './maps'
 import type { BridgeStyle, IslandShape, IslandStyle, IslandTerrain, PathStyle, SceneryAmount } from './maps'
 import './islandEditor.css'
 
@@ -57,6 +57,7 @@ const radiusTips: Record<string, string> = {
   boulders: 'A pile of boulders and pebbles.',
   clearing: "Removes the island's automatic trees, rocks and flowers inside the circle (shown in the editor only). Bunches you add yourself stay.",
 }
+const shoreChoices: { id: 'none' | 'track'; label: string }[] = [{ id: 'none', label: 'Plain' }, { id: 'track', label: 'Running track' }]
 const amountChoices: { id: SceneryAmount; label: string }[] = [{ id: 'none', label: 'None' }, { id: 'few', label: 'Few' }, { id: 'normal', label: 'Normal' }, { id: 'lots', label: 'Lots' }]
 const styleChoices: { id: IslandStyle | 'auto'; label: string; mark?: string }[] = [
   { id: 'auto', label: 'Same as world', mark: '🌍' },
@@ -202,10 +203,12 @@ function ObjectDetails({ object, onName, onDetails, onTurn, onSize }: {
       {colourKinds[object.kind] && <ColourPicker set={colourKinds[object.kind]} value={object.colour}
         onChange={(colour) => onDetails({ colour })} />}
       {turnable(object.kind) && <Size label="Turn" value={object.turn ?? 0} min={0} max={345} step={15} unit="°" onCommit={onTurn} />}
+      {!interactive(object) && <label className="island-check"><input type="checkbox" checked={!!object.marker}
+        onChange={(event) => onDetails({ marker: event.target.checked || undefined })} /> Show on the island map</label>}
       {building && <p className="island-tip">{object.kind === 'gate' ? 'The sign shows this name. ' : ''}Write a message and players can walk up and read it, like the places on the main island. Leave it empty and it is just scenery.</p>}
       {(interactive(object) || building) && <>
         <EditText label={object.kind === 'keeper' ? 'What they say' : building ? 'Message (optional)' : 'What the player reads'} value={object.text} onChange={(text) => onDetails({ text })} multiline />
-        {(!building || object.text.trim() !== '') && <EditText label="Button label" value={object.action} onChange={(action) => onDetails({ action })} limit={80} />}
+        {(!building || object.text.trim() !== '') && !usedOnOpen(object) && <EditText label="Button label" value={object.action} onChange={(action) => onDetails({ action })} limit={80} />}
         {(!building || object.text.trim() !== '') && <details className="island-more">
           <summary>More options</summary>
           <EditText label="After using it" value={object.result} onChange={(result) => onDetails({ result })} multiline />
@@ -261,6 +264,7 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
   selectedRef.current = selectedId
   const [ready, setReady] = useState(false)
   const [placing, setPlacing] = useState<'start' | 'end' | null>(null)
+  const [editingOutline, setEditingOutline] = useState(false)
   const [adding, setAdding] = useState(false)
   const [tab, setTab] = useState(islandBlockLibrary[0].id)
   const [query, setQuery] = useState('')
@@ -278,6 +282,7 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
   }, [])
   useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
   useEffect(() => { try { localStorage.setItem(layoutKey, JSON.stringify(layout)) } catch { /* layout just won't be remembered */ } }, [layout])
+  useEffect(() => { setEditingOutline(false) }, [selectedId])
 
   function sync(workspace: Blockly.WorkspaceSvg) {
     const snapshot = readIsland(workspace, initial.current.map)
@@ -582,6 +587,8 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
       onChange={setIslandShape} />
     <Chips label="Terrain" value={String(selected.getFieldValue('TERRAIN')) as IslandTerrain} options={terrainChoices}
       onChange={(id) => selected.setFieldValue(id, 'TERRAIN')} />
+    <Chips label="Shore" value={selected.getFieldValue('TRACK') === 'track' ? 'track' : 'none'} options={shoreChoices}
+      onChange={(id) => selected.setFieldValue(id, 'TRACK')} />
     {String(selected.getFieldValue('TERRAIN')) !== 'plain' && <>
       <Chips label="Scenery on this island" value={(String(selected.getFieldValue('AMOUNT')) || 'normal') as SceneryAmount} options={amountChoices}
         onChange={(id) => selected.setFieldValue(id, 'AMOUNT')} />
@@ -590,7 +597,9 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
     </>}
     <Size label="Width" value={Number(selected.getFieldValue('WIDTH'))} min={4} max={160} onCommit={(value) => selected.setFieldValue(value, 'WIDTH')} />
     <Size label="Depth" value={Number(selected.getFieldValue('DEPTH'))} min={4} max={160} onCommit={(value) => selected.setFieldValue(value, 'DEPTH')} />
-    <p className="island-tip">Drag the dots around the shore to make a custom outline. Leave water between islands, then join them with a bridge.</p>
+    <button type="button" className={'toy-btn small' + (editingOutline ? ' pressed' : '')} aria-pressed={editingOutline}
+      onClick={() => setEditingOutline(!editingOutline)}><Maximize2 size={14} /> {editingOutline ? 'Done editing outline' : 'Edit island outline'}</button>
+    <p className="island-tip">{editingOutline ? 'Drag the dots around the shore to make a custom outline. ' : ''}Leave water between islands, then join them with a bridge.</p>
   </>
   else if (selected?.type === riverBlock) inspector = <>
     <EditText label="River name" limit={60} value={String(selected.getFieldValue('NAME'))} onChange={(name) => selected.setFieldValue(name, 'NAME')} />
@@ -628,7 +637,7 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
     <div className={'island-shell' + (layout.open ? ' drawer-open' : '')} style={spaces}>
       <div className="island-stage-view">
         <div className={'island-preview-frame' + (placing ? ' placing' : '')}>
-          <IslandPreview map={sceneMap} selected={selectedPoint} selectedId={selected?.id ?? 'island'} selectedEnd={selectedEnd} followers={followers} placing={!!placing} controls={controls}
+          <IslandPreview map={sceneMap} selected={selectedPoint} selectedId={selected?.id ?? 'island'} selectedEnd={selectedEnd} followers={followers} placing={!!placing} editingIslandOutline={editingOutline} controls={controls}
             onPlace={place} onDragEnd={finishDrag} onOutlineChange={(id, outline) => saveBlockDetails(id, { outline })}
             onPathChange={(id, points) => saveBlockDetails(id, { points })} onSelect={select} />
         </div>
@@ -716,7 +725,7 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
 
       {cardOpen ? (
         <aside className="island-card" aria-label="Selected piece" style={{ '--course': expeditions[map.theme].accent } as CSSProperties}>
-          <button type="button" className="card-close" aria-label="Hide details" onClick={() => setCardOpen(false)}><X size={16} /></button>
+          <button type="button" className="card-close" aria-label="Hide details" onClick={() => { setCardOpen(false); setEditingOutline(false) }}><X size={16} /></button>
           <p className="card-eyebrow">{kind}</p>
           <h2>{heading}</h2>
           {positionable && selectedPoint && (
@@ -795,7 +804,7 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
   const status = saveError ? 'This browser could not save your edits.' : message
   return (
     <main className="lp-app island-editor">
-      <div className="lp-stage" style={{ background: theme.palette.sky }} />
+      <div className="lp-stage" />
       <BlockWorkspace title={projectTitle} map={map} editor={editor.current} capture={capture} onChange={(next, state) => {
         editor.current = state
         setMap(next)

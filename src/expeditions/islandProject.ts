@@ -1,7 +1,7 @@
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
 import type { Point } from '../world/terrain'
-import { buildingKinds, expeditions, interactive, makeGround, walkRoute } from './maps'
+import { buildingKinds, expeditions, interactive, makeGround, walkRoute, daySky } from './maps'
 import type { Character, Crossing, Expedition, ExpeditionId, Island, River, Site } from './maps'
 
 export type LandPiece = Island & { id: string }
@@ -118,7 +118,8 @@ export function playableIsland(title: string, source: IslandProjectMap): Expedit
     return kind === 'finish' && sites.length ? [{ text: 'Complete: ' + names.join(' and '), sites }] : []
   })
   return {
-    ...theme, name: title, introduction: source.intro, spawn: source.spawn, islands: source.land, finale: source.ending,
+    ...theme, palette: source.theme === 'cloudgarden' ? { ...theme.palette, ...daySky } : theme.palette,
+    name: title, introduction: source.intro, spawn: source.spawn, islands: source.land, finale: source.ending,
     rivers: source.rivers ?? [], roads: source.roads ?? [],
     crossings: source.bridges.map((bridge) => ({ ...bridge, requires: prerequisites(bridge.id) })),
     sites: source.objects.map((object) => ({ ...object, requires: prerequisites(object.id) })), goals,
