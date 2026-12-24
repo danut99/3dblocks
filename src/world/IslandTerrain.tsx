@@ -132,8 +132,8 @@ export const landmarks = {
   lighthouse: edgePoint(0.75, 0.88),
   balloon: { x: spawn.x - 7, z: spawn.z + 1 },
   signs: [
-    { x: 2.2, z: 13 * S + 2.2, text: ['◀ LEARNING QUARTER', 'THE VILLAGE ▶'] },
-    { x: 2.4, z: -6 * S - 3.4, text: ['◀ QUEST ARENA', 'SHOWCASE PARK ▶'] },
+    { x: 3.2, z: 13 * S + 2.6, text: ['◀ LEARNING QUARTER', 'THE VILLAGE ▶'] },
+    { x: 3.2, z: -6 * S - 4.4, text: ['◀ QUEST ARENA', 'SHOWCASE PARK ▶'] },
     { x: 2.4, z: -28 * S, text: ['MEADOW PORTAL ▲', 'SKY BRIDGE AHEAD'] },
   ],
 }
@@ -255,7 +255,7 @@ export const lamps = paths[0].filter((_, i) => i % 6 === 3).map((p, i) => {
   const angle = Math.atan2(next.x - p.x, next.z - p.z)
   const side = i % 2 ? 1 : -1
   return { x: p.x + Math.cos(angle) * 1.8 * side, z: p.z - Math.sin(angle) * 1.8 * side }
-}).filter((p) => insideMain(p.x, p.z, 0.95) && !onBridge(p.x, p.z) && riverDistance(p.x, p.z) > riverWidth / 2 + 0.6)
+}).filter((p) => insideMain(p.x, p.z, 0.95) && pathDistance(p.x, p.z) > 1.55 && !onBridge(p.x, p.z) && riverDistance(p.x, p.z) > riverWidth / 2 + 0.6)
 const placeLampPost = (i: number, d: Object3D) => { const p = lamps[i]; d.position.set(p.x, groundHeight(p.x, p.z) + 1.1, p.z) }
 const placeLampBulb = (i: number, d: Object3D) => { const p = lamps[i]; d.position.set(p.x, groundHeight(p.x, p.z) + 2.3, p.z) }
 
@@ -610,21 +610,24 @@ function ClockTower() {
 
 const centrepieces = [BlockStatue, Gazebo, ClockTower]
 
-/** Each centrepiece sits on the far side of its plaza, away from the path. */
-export function plazaPieceOffset(plaza: { x: number; z: number; radius: number }) {
-  let best = { d: Infinity, path: 0, i: 0 }
-  paths.forEach((samples, path) => samples.forEach((p, i) => {
-    const d = Math.hypot(p.x - plaza.x, p.z - plaza.z)
-    if (d < best.d) best = { d, path, i }
-  }))
-  const samples = paths[best.path]
-  const a = samples[Math.max(0, best.i - 1)]
-  const b = samples[Math.min(samples.length - 1, best.i + 1)]
-  const away = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2
-  return { x: Math.sin(away) * plaza.radius * 0.5, z: Math.cos(away) * plaza.radius * 0.5 }
-}
+// Leave both arms of each junction clear, including the approaches to the bridges.
+const plazaFurniture = plazas.map((plaza, i) => {
+  const size = [1.6, 2.3, 1.1][i]
+  const at = (angle: number, radius: number) => ({ x: Math.cos(angle) * radius, z: Math.sin(angle) * radius })
+  const clearance = (p: { x: number; z: number }) => pathDistance(plaza.x + p.x, plaza.z + p.z)
+  const candidates = Array.from({ length: 48 }, (_, j) => at(j * Math.PI / 24, plaza.radius - size - 0.35))
+  const piece = candidates.sort((a, b) => clearance(b) - clearance(a))[0]
+  const radius = plaza.radius - 0.95
+  const seats = Array.from({ length: 8 }, (_, j) => ({ angle: j * Math.PI / 4 + 0.2, radius }))
+    .filter(({ angle }) => {
+      const p = at(angle, radius)
+      return clearance(p) > 2 && Math.hypot(p.x - piece.x, p.z - piece.z) > size + 1
+    })
+  return { piece, seats }
+})
 
-export const plazaSeats = (i: number) => [0.6, 2.2, 3.8, 5.4].map((a) => ({ angle: a + i, radius: plazas[i].radius - 1.3 }))
+export const plazaPieceOffset = (i: number) => plazaFurniture[i].piece
+export const plazaSeats = (i: number) => plazaFurniture[i].seats
 
 /* ---------- Ground ---------- */
 
@@ -650,7 +653,7 @@ const Ground = memo(function Ground({ onWalk, detail }: { onWalk: (x: number, z:
           {(() => {
             const Piece = centrepieces[i]
             if (!Piece) return null
-            const offset = plazaPieceOffset(plaza)
+            const offset = plazaPieceOffset(i)
             return <group position={[offset.x, 0, offset.z]}><Piece /></group>
           })()}
           {plazaSeats(i).map(({ angle, radius }) => <Seat key={angle} angle={angle} radius={radius} />)}

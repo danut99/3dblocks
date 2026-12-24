@@ -149,7 +149,7 @@ export function FriendBubbles({ count, bubbles }: { count: number; bubbles: Frie
 
 const wingColors = ['#ff8a5b', '#f2b632', '#a58bff', '#4f8ff0', '#ff6fa5', '#fbf6e9']
 
-export function Butterflies({ count = 16 }: { count?: number }) {
+export function Butterflies({ count = 16, previewCenter }: { count?: number; previewCenter?: Point }) {
   const group = useRef<Group>(null)
   const seeds = useMemo(() => {
     const next = random(42)
@@ -162,8 +162,10 @@ export function Butterflies({ count = 16 }: { count?: number }) {
     group.current?.children.forEach((butterfly, i) => {
       const s = seeds[i]
       const a = t * s.speed + s.phase
-      const x = main.x + Math.cos(a) * s.radius + Math.sin(a * 3) * s.wobble
-      const z = main.z + Math.sin(a) * s.radius * 0.85
+      const center = previewCenter ?? main
+      const radius = previewCenter ? 2 + s.radius * 0.13 : s.radius
+      const x = center.x + Math.cos(a) * radius + Math.sin(a * 3) * s.wobble
+      const z = center.z + Math.sin(a) * radius * 0.85
       butterfly.position.set(x, heightAt(x, z) + s.height + Math.sin(t * 2 + i) * 0.3, z)
       butterfly.rotation.y = -a
       const flap = Math.sin(t * 18 + i) * 0.9
@@ -174,7 +176,7 @@ export function Butterflies({ count = 16 }: { count?: number }) {
   return (
     <group ref={group}>
       {seeds.map((_, i) => (
-        <group key={i} scale={0.22}>
+        <group key={i} scale={previewCenter ? 0.36 : 0.22}>
           {[-1, 1].map((side) => (
             <group key={side}>
               <mesh position-x={side * 0.5} rotation-x={-Math.PI / 2}>

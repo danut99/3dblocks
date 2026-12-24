@@ -65,7 +65,7 @@ export const pond = { x: 23 * S, z: -13 * S, radius: 4 }
 /* ---------- Paths ---------- */
 
 const rawPaths: [number, number][][] = [
-  [[0, 28], [0, 21], [0, 15], [0.5, 9], [1.5, 3.5], [1, -2], [0, -6], [0, -12], [0, -20], [0, -26], [0, -30], [0, -33.5], [0, -35.5]],
+  [[0, 27], [0, 21], [0, 15], [0.5, 9], [1.5, 3.5], [1, -2], [0, -6], [0, -12], [0, -20], [0, -26], [0, -30], [0, -33.5], [0, -35.5]],
   [[0, 13], [-6, 13], [-13, 13.5], [-17, 11], [-21, 9]],
   [[0, 13], [6, 13], [12, 13.5], [16, 11.5], [20, 9.5]],
   [[-17, 11], [-16, 6], [-15.5, 2], [-15, -3], [-15, -8.5]],
@@ -175,8 +175,8 @@ export const pathGraph = { nodes, edges }
 
 type CanStand = (x: number, z: number) => boolean
 
-function clearLine(from: Point, to: Point, canStand: CanStand) {
-  const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.25)
+export function clearLine(from: Point, to: Point, canStand: CanStand) {
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.1)
   for (let i = 1; i <= steps; i++) {
     const t = i / steps
     if (!canStand(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)) return false
@@ -184,21 +184,8 @@ function clearLine(from: Point, to: Point, canStand: CanStand) {
   return true
 }
 
-/** Waypoints from one spot to another: straight if possible, otherwise along the paths and over the bridges. */
-export function route(from: Point, to: Point, canStand: CanStand = walkable): Point[] {
-  // Aiming at a tree or a wall walks you up to it instead.
-  if (walkable(to.x, to.z) && !canStand(to.x, to.z)) {
-    const target = to
-    const gap = Math.hypot(target.x - from.x, target.z - from.z)
-    for (let back = 0.25; back < gap; back += 0.25) {
-      const t = back / gap
-      const p = { x: target.x + (from.x - target.x) * t, z: target.z + (from.z - target.z) * t }
-      if (canStand(p.x, p.z)) { to = p; break }
-    }
-  }
-  if (clearLine(from, to, canStand)) return [to]
-  const start = nearestOn(nodes, from.x, from.z).index
-  const goal = nearestOn(nodes, to.x, to.z).index
+/** Route between two road samples. Only cross junctions along unobstructed edges. */
+export function roadPath(start: number, goal: number, clear: (a: Point, b: Point) => boolean): Point[] {
   const distance = new Array(nodes.length).fill(Infinity)
   const previous = new Array<number>(nodes.length).fill(-1)
   const open = new Set<number>([start])
@@ -210,18 +197,22 @@ export function route(from: Point, to: Point, canStand: CanStand = walkable): Po
     if (current === goal) break
     for (const next of edges[current]) {
       const cost = distance[current] + Math.hypot(nodes[next].x - nodes[current].x, nodes[next].z - nodes[current].z)
-      if (cost < distance[next]) { distance[next] = cost; previous[next] = current; open.add(next) }
+      if (cost >= distance[next] || !clear(nodes[current], nodes[next])) continue
+      distance[next] = cost
+      previous[next] = current
+      open.add(next)
     }
   }
+  if (!Number.isFinite(distance[goal])) return []
   const chain: Point[] = []
-  for (let node = goal; node >= 0; node = previous[node]) if (canStand(nodes[node].x, nodes[node].z)) chain.unshift({ x: nodes[node].x, z: nodes[node].z })
-  return [...chain, ...(canStand(to.x, to.z) ? [to] : [])]
+  for (let node = goal; node >= 0; node = previous[node]) chain.unshift({ x: nodes[node].x, z: nodes[node].z })
+  return chain
 }
 
 /* ---------- Plazas ---------- */
 
 export const plazas = [
-  // Far enough south that they clear the Workshop and Clubhause plots.
+  // Far enough south that they clear the Workshop and Clubhouse plots.
   { x: -17 * S, z: 10 * S, radius: 5.5, color: '#f1e3c2' },
   { x: 16 * S, z: 10 * S, radius: 5.5, color: '#e9d8bd' },
   { x: 0, z: -6 * S, radius: 4.2, color: '#f1e3c2' },

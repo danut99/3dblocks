@@ -81,7 +81,8 @@ const buildingShapes: Record<PlaceId, Shape[]> = {
     }),
   ],
 }
-const constructionShapes = [box(0, 0, 2.8, 1.9)]
+const constructionShapes = [box(0, 0, 2.8, 1.9), circle(-1.9, 1.6, 0.2), circle(1.9, 1.6, 0.2), circle(0, 2.1, 0.2)]
+const gateScaffolds = [-1, 1].flatMap(side => [box(side * 2.6, 0, 1.3, 1.9), circle(side * 2.6, 1.6, 0.2)])
 
 function toCollider(shape: Shape): Collider {
   return 'r' in shape
@@ -101,7 +102,7 @@ const scenic: Collider[] = [
   circle(landmarks.balloon.x, landmarks.balloon.z, 0.65),
   ...landmarks.signs.flatMap((sign) => nested(sign.x, sign.z, -0.35, [box(0, 0.1, 2.3, 0.25)])),
   ...plazas.flatMap((plaza, i) => {
-    const piece = plazaPieceOffset(plaza)
+    const piece = plazaPieceOffset(i)
     const pieceShape = [circle(0, 0, 1.6), circle(0, 0, 2.3), box(0, 0, 1.5, 1.5)][i]
     return [
       ...(pieceShape ? nested(plaza.x + piece.x, plaza.z + piece.z, 0, [pieceShape]) : []),
@@ -111,7 +112,7 @@ const scenic: Collider[] = [
 ].map(toCollider)
 
 const siteColliders = (built: boolean) => Object.fromEntries(places.map((p) => [
-  p.id, (built ? buildingShapes[p.id] : constructionShapes).map((shape) => toCollider(place(shape, p.x, p.z, facing(p)))),
+  p.id, (built ? buildingShapes[p.id] : p.id === 'gate' ? gateScaffolds : constructionShapes).map((shape) => toCollider(place(shape, p.x, p.z, facing(p)))),
 ])) as Record<PlaceId, Collider[]>
 const finished = siteColliders(true)
 const unfinished = siteColliders(false)
@@ -139,3 +140,29 @@ export function blocked(x: number, z: number, pad = PLAYER_RADIUS) {
 
 /** Ground an explorer can stand on: walkable land that isn't inside a building, tree or prop. */
 export const canStand = (x: number, z: number) => walkable(x, z) && !blocked(x, z)
+
+/** Sweep the explorer along the entire segment, including glancing hits between steps. */
+export function crossesObject(a: { x: number; z: number }, b: { x: number; z: number }) {
+  const dx = b.x - a.x, dz = b.z - a.z
+  const lengthSq = dx * dx + dz * dz
+  if (!lengthSq) return blocked(a.x, a.z)
+  return active.some(c => {
+    const x = a.x - c.x, z = a.z - c.z
+    if (c.kind === 'circle') {
+      const t = Math.min(1, Math.max(0, -(x * dx + z * dz) / lengthSq))
+      return (x + dx * t) ** 2 + (z + dz * t) ** 2 < (c.r + PLAYER_RADIUS) ** 2
+    }
+    // Clip the segment against the two axes of the rotated footprint.
+    const cos = Math.cos(c.angle), sin = Math.sin(c.angle)
+    let low = 0, high = 1
+    const clip = (start: number, delta: number, extent: number) => {
+      if (Math.abs(delta) < 1e-10) return Math.abs(start) < extent
+      const t1 = (-extent - start) / delta, t2 = (extent - start) / delta
+      low = Math.max(low, Math.min(t1, t2))
+      high = Math.min(high, Math.max(t1, t2))
+      return low < high
+    }
+    return clip(x * cos - z * sin, dx * cos - dz * sin, c.hw + PLAYER_RADIUS) &&
+      clip(x * sin + z * cos, dx * sin + dz * cos, c.hd + PLAYER_RADIUS)
+  })
+}

@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import * as Blockly from 'blockly/core'
 import {
-  ArrowRight, Award, BookOpen, Check, Compass, GraduationCap, Leaf, List, Lock, LocateFixed, Map as MapIcon, PanelLeftClose, Play, Puzzle,
+  ArrowRight, Award, BookOpen, Check, Compass, GraduationCap, Leaf, List, Lock, LocateFixed, Map as MapIcon, Menu, PanelLeftClose, Play, Puzzle,
   Recycle, Redo2, RotateCcw, Sparkle, Sprout, Square, Undo2, Users, Volume2, VolumeX, WandSparkles, X, ZoomIn, ZoomOut,
 } from 'lucide-react'
 import {
@@ -11,6 +11,12 @@ import {
 } from './blocks'
 import type { CategoryId, IslandModel } from './blocks'
 import { CompostBin } from './compost'
+import FirstGate, { guideKey, practiceIsland } from './FirstGate'
+import type { BlockFields, Guide } from './FirstGate'
+import IslandTour, { nextStop } from './IslandTour'
+import type { Tour } from './IslandTour'
+import LifeTour, { lifeSteps } from './LifeTour'
+import type { LifeTourState } from './LifeTour'
 import type { CompostState } from './compost'
 import { navigate } from '../router'
 import { defaultLook } from '../world/Avatar'
@@ -24,8 +30,8 @@ import { isMuted, setMuted, sfx } from '../world/sfx'
 import World, { isTyping } from '../world/World'
 import type { Orbit, PlayerState, View, WalkTarget } from '../world/World'
 import { canStand } from '../world/colliders'
+import { walkRoute } from '../world/tourRoute'
 import { closeFriendTalk, toggleNearbyFriend } from '../world/Life'
-import { route } from '../world/terrain'
 import './landing.css'
 
 const storageKey = 'sprout.island.v1'
@@ -39,6 +45,12 @@ const levels = [{ at: 0, name: 'Seed' }, { at: 2, name: 'Sprout' }, { at: 4, nam
 const confettiColors = ['#c5ef5a', '#ff8a5b', '#4f8ff0', '#f2b632', '#a58bff', '#fbf6e9']
 
 type Mode = 'build' | 'watch'
+type Tutorial = Guide | Tour | LifeTourState | null
+const positionOf = ({ x, z, heading }: PlayerState) => ({ x, z, heading })
+function startWalk(model: IslandModel, player: PlayerState): Tour | null {
+  const site = nextStop(model)
+  return site ? { step: 'tour', site, phase: 'walk', position: positionOf(player) } : null
+}
 type WatchBuild = { place: PlaceId; reveal: (() => void) | null; advance: () => void }
 type Toast = { id: number; label: string; kind: 'built' | 'achievement' }
 
@@ -47,18 +59,21 @@ function loadJson<T>(key: string, fallback: T): T {
   try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback } catch { return fallback }
 }
 
-function PlaceInfo({ place, onCta }: { place: Place; onCta?: (cta: Cta) => void }) {
+function PlaceInfo({ place, onCta, onExplore }: { place: Place; onCta: (cta: Cta) => void; onExplore?: () => void }) {
   return (
     <>
       <p className="card-eyebrow">{place.eyebrow}</p>
       <h2>{place.title}</h2>
       {place.body.map((paragraph) => <p key={paragraph} className="card-body">{paragraph}</p>)}
       <div className="card-chips">{place.chips.map((chip) => <span key={chip}>{chip}</span>)}</div>
-      {onCta && place.ctas && (
+      {place.ctas && (
         <div className="card-ctas">
           {place.ctas.map((cta) => (
             <button key={cta.label} type="button" className="toy-btn lime small" onClick={() => onCta(cta)}>{cta.label} <ArrowRight size={14} /></button>
           ))}
+          {place.id === 'lab' && onExplore && (
+            <button type="button" className="toy-btn small" onClick={onExplore}><Compass size={15} /> Explore freely</button>
+          )}
         </div>
       )}
     </>
@@ -67,6 +82,11 @@ function PlaceInfo({ place, onCta }: { place: Place; onCta?: (cta: Cta) => void 
 
 export default function LandingBuilder() {
   const host = useRef<HTMLDivElement>(null)
+  const demoHost = useRef<HTMLDivElement>(null)
+  const demoWorkspace = useRef<Blockly.WorkspaceSvg | null>(null)
+  const resetDialog = useRef<HTMLDialogElement>(null)
+  const placesDialog = useRef<HTMLDialogElement>(null)
+  const [resetOpen, setResetOpen] = useState(false)
   const drawer = useRef<HTMLElement>(null)
   const binRef = useRef<HTMLButtonElement>(null)
   const cardRef = useRef<HTMLElement | null>(null)
@@ -74,8 +94,6 @@ export default function LandingBuilder() {
   const workspace = useRef<Blockly.WorkspaceSvg | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const watchBuild = useRef<WatchBuild | null>(null)
-  const welcomeTimer = useRef<number | undefined>(undefined)
-  const hasEnteredIsland = useRef(false)
   const previous = useRef<IslandModel | null>(null)
   const toastId = useRef(0)
   const autoWalk = useRef(false)
@@ -86,8 +104,19 @@ export default function LandingBuilder() {
   const [mapOpen, setMapOpen] = useState(false)
   const [teleportCount, setTeleportCount] = useState(0)
   const [fontsReady, setFontsReady] = useState(false)
-  const [model, setModel] = useState<IslandModel>(emptyIsland)
-  const [mode, setMode] = useState<Mode>('build')
+  const [playerModel, setPlayerModel] = useState<IslandModel>(emptyIsland)
+  const [demoModel, setDemoModel] = useState<IslandModel | null>(null)
+  const [tutorial, setTutorial] = useState<Tutorial>(null)
+  const tour = tutorial?.step === 'tour' ? tutorial : null
+  const lifeTour = tutorial?.step === 'life' ? tutorial : null
+  const guide = tutorial?.step === 'tour' || tutorial?.step === 'life' ? null : tutorial
+  const walking = tour?.phase === 'walk' || tour?.phase === 'enter'
+  const flag = useRef<HTMLButtonElement>(null)
+  const walkToFlag = useRef<(() => void) | null>(null)
+  const goal = useMemo(() => tour && (tour.phase === 'enter' ? placeById.portal : placeEntrance(placeById[tour.site])), [tour?.site, tour?.phase])
+  const practice = useMemo(() => guide?.replay ? practiceIsland(guide) : null, [guide])
+  const mode: Mode = demoModel ? 'watch' : 'build'
+  const model = practice ?? demoModel ?? playerModel
   const [view, setView] = useState<View>('intro')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerWidth, setDrawerWidth] = useState(0)
@@ -125,7 +154,9 @@ export default function LandingBuilder() {
 
   useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
   useEffect(() => { document.title = 'Sprout — Learn to code by building a world' }, [])
-  useEffect(() => () => window.clearTimeout(welcomeTimer.current), [])
+  useEffect(() => {
+    if (listOpen) placesDialog.current?.showModal()
+  }, [listOpen])
   useEffect(() => {
     if (teleportCount) cardRef.current?.focus({ preventScroll: true })
   }, [teleportCount])
@@ -185,7 +216,41 @@ export default function LandingBuilder() {
     }
     const initial = readModel(ws)
     previous.current = initial
-    setModel(initial)
+    setPlayerModel(initial)
+    // Older saves can still point at the old choice screen or workshop step.
+    const saved = loadJson<(Omit<Guide, 'step'> & { step: Guide['step'] | 'choose' }) | Tour | LifeTourState | 'workshop' | 'building' | 'done' | null>(guideKey, null)
+    if ((saved === 'workshop' || saved === 'building') && initial.places.gate) {
+      setTutorial(startWalk(initial, player.current))
+      setView('play')
+    } else if (saved && typeof saved === 'object' && saved.step === 'tour') {
+      if (initial.places.gate && places.some(p => p.id === saved.site) && saved.position &&
+        [saved.position.x, saved.position.z, saved.position.heading].every(Number.isFinite)) {
+        // A scenery update can move an obstacle onto an older checkpoint.
+        const position = canStand(saved.position.x, saved.position.z) ? saved.position
+          : saved.phase === 'walk' ? spawn : placeEntrance(placeById[saved.site])
+        Object.assign(player.current, position, { moving: false })
+        const phase = initial.places[saved.site]
+          ? saved.site === 'portal' && saved.phase === 'enter' ? 'enter' : 'built'
+          : saved.phase === 'build' || saved.phase === 'arrive' ? saved.phase : 'walk'
+        setTutorial({ ...saved, phase })
+        setView('play')
+      }
+    } else if (saved && typeof saved === 'object' && saved.step === 'life') {
+      if (initial.places.gate && lifeSteps[saved.index] && saved.position &&
+        [saved.position.x, saved.position.z, saved.position.heading].every(Number.isFinite)) {
+        Object.assign(player.current, saved.position, { moving: false })
+        setTutorial(saved)
+        setView('play')
+      }
+    } else if (saved && typeof saved === 'object' && typeof saved.name === 'string' &&
+      ['welcome', 'drag', 'built', 'name', 'choose'].includes(saved.step)) {
+      const needsGate = saved.step !== 'welcome' && saved.step !== 'drag'
+      if (saved.replay || needsGate === !!initial.places.gate) {
+        setTutorial({ ...saved, step: saved.step === 'choose' ? 'name' : saved.step })
+        setView('guide')
+        player.current.heading = Math.PI
+      }
+    }
 
     let frame = 0
     ws.addChangeListener((event) => {
@@ -199,7 +264,7 @@ export default function LandingBuilder() {
       frame = requestAnimationFrame(() => {
         const current = readModel(ws)
         if (ws.isDragging()) current.loose = 0
-        setModel(current)
+        setPlayerModel(current)
         localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
       })
     })
@@ -210,6 +275,8 @@ export default function LandingBuilder() {
       cancelAnimationFrame(frame)
       window.clearTimeout(timer.current)
       watchBuild.current = null
+      demoWorkspace.current?.dispose()
+      demoWorkspace.current = null
       resize.disconnect()
       bin.dispose()
       ws.dispose()
@@ -259,21 +326,41 @@ export default function LandingBuilder() {
     }
   }, [next?.category, mode, railHosts])
 
+  const updateGuide = useCallback((next: Tutorial) => {
+    localStorage.setItem(guideKey, JSON.stringify(next ?? 'done'))
+    setTutorial(next)
+  }, [])
+
+  useEffect(() => {
+    if (!tour || !walking) return
+    const checkpoint = () => {
+      const position = positionOf(player.current)
+      localStorage.setItem(guideKey, JSON.stringify({ ...tour, position }))
+    }
+    const interval = window.setInterval(() => { if (player.current.moving) checkpoint() }, 1000)
+    window.addEventListener('pagehide', checkpoint)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('pagehide', checkpoint)
+    }
+  }, [tour, walking])
+
   // React to what the blocks just changed: celebrate new places, unlock achievements.
   useEffect(() => {
+    if (mode === 'watch' || practice) return
     const before = previous.current
     previous.current = model
     if (!before || before === model) return
     const fresh = places.filter((place) => model.places[place.id] && !before.places[place.id])
+    const destination = fresh.find((place) => place.id === 'lab' || place.id === 'portal')
     if (fresh.length > 2) return
     for (const place of fresh) {
       sfx.build()
-      if (mode !== 'build') continue
-      pushToast(`Built: ${place.title}`, 'built')
+      if (tutorial) continue
+      if (place !== destination) pushToast(`Built: ${place.title}`, 'built')
       setFocus(place.id)
       setOpenCard(place.id)
     }
-    if (mode !== 'build') return
     const count = Object.keys(model.places).length
     if (count >= 1) unlock('first', 'Achievement unlocked: First brick')
     if (count >= 4) unlock('architect', 'Achievement unlocked: Architect')
@@ -282,7 +369,7 @@ export default function LandingBuilder() {
       if (fresh.length) setConfetti(Date.now())
     }
     if (model.life.used && !before.life.used) unlock('alive', 'Achievement unlocked: It’s alive!')
-  }, [model, mode, pushToast, unlock])
+  }, [model, mode, tutorial, practice, pushToast, unlock])
 
   useEffect(() => {
     if (!confetti) return
@@ -298,18 +385,15 @@ export default function LandingBuilder() {
     if (nextRead.size >= 3) unlock('curious', 'Achievement unlocked: Curious mind')
   }, [openCard, model.places, read, unlock])
 
-  const load = (state: object) => {
-    const ws = workspace.current
-    if (!ws) return
-    Blockly.serialization.workspaces.load(state, ws)
-    setModel(readModel(ws))
-  }
-
   const stopWatching = () => {
     window.clearTimeout(timer.current)
     watchBuild.current = null
+    demoWorkspace.current?.dispose()
+    demoWorkspace.current = null
+    setDemoModel(null)
     setWatchPlace(null)
-    setMode('build')
+    setFocus(null)
+    setView('play')
   }
 
   const openDrawer = (open: boolean) => {
@@ -327,17 +411,23 @@ export default function LandingBuilder() {
   }
 
   const activate = (id: PlaceId) => {
+    if (lifeTour) return
+    if (tour) {
+      if (walking && id === tour.site) walkToFlag.current?.()
+      return
+    }
     if (mode === 'watch') stopWatching()
     showPlace(id)
-    const place = placeById[id]
-    if (Math.hypot(player.current.x - place.x, player.current.z - place.z) > place.radius + 3) {
+    const door = placeEntrance(placeById[id])
+    walkTo.current = null
+    autoWalk.current = false
+    if (Math.hypot(player.current.x - door.x, player.current.z - door.z) > 0.35) {
       autoWalk.current = true
-      walkTo.current = route(player.current, placeEntrance(place), canStand)
+      walkTo.current = walkRoute(player.current, door)
     }
   }
 
   const travelToPlace = (id: PlaceId) => {
-    window.clearTimeout(welcomeTimer.current)
     if (mode === 'watch') stopWatching()
     openDrawer(false)
     setMapOpen(false)
@@ -350,7 +440,6 @@ export default function LandingBuilder() {
   }
 
   const showPlaceBlock = (id: PlaceId) => {
-    window.clearTimeout(welcomeTimer.current)
     if (mode === 'watch') stopWatching()
     if (view === 'intro' || view === 'avatar') setView('play')
     setOpenCard(null)
@@ -370,31 +459,40 @@ export default function LandingBuilder() {
   }
 
   const watch = () => {
-    const ws = workspace.current
-    if (!ws) return
     if (mode === 'watch') return stopWatching()
+    if (!workspace.current || !demoHost.current) return
+    // Keep playback out of the editable workspace, including its autosave and undo history.
+    workspace.current.hideChaff()
+    const ws = Blockly.inject(demoHost.current, {
+      readOnly: true, theme: workspace.current.getTheme(), renderer: 'zelos', sounds: false,
+      zoom: { startScale }, move: { scrollbars: true },
+    })
+    demoWorkspace.current = ws
+    const showFrame = (state: object) => {
+      Blockly.serialization.workspaces.load(state, ws)
+      setDemoModel(readModel(ws))
+    }
     const frames = buildSequence()
-    window.clearTimeout(welcomeTimer.current)
     autoWalk.current = false
     walkTo.current = null
     setView('play')
     setOpenCard(null)
     setListOpen(false)
     openDrawer(true)
-    setMode('watch')
-    load(workspaceState([]))
+    showFrame(workspaceState([]))
     let index = 0
     const step = () => {
       if (index === frames.length) {
-        stopWatching()
         openDrawer(false)
         setView('overview')
         setFocus(null)
+        timer.current = window.setTimeout(stopWatching, 3000)
         return
       }
       const frame = frames[index++]
       const reveal = () => {
-        load(workspaceState(frame.blocks))
+        showFrame(workspaceState(frame.blocks))
+        if (frame.place) sfx.build()
         const block = ws.getBlockById(frame.added) as Blockly.BlockSvg | null
         if (block) ws.scrollBoundsIntoView(block.getBoundingRectangle(), 60)
       }
@@ -426,10 +524,14 @@ export default function LandingBuilder() {
   }
 
   const reset = () => {
-    stopWatching()
-    load(workspaceState([]))
-    workspace.current?.setScale(startScale)
-    workspace.current?.scrollCenter()
+    const ws = workspace.current
+    if (!ws || mode === 'watch') return
+    Blockly.serialization.workspaces.load(workspaceState([]), ws)
+    ws.clearUndo()
+    localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
+    setPlayerModel(readModel(ws))
+    ws.setScale(startScale)
+    ws.scrollCenter()
     Object.assign(player.current, { x: spawn.x, z: spawn.z, heading: Math.PI })
     walkTo.current = null
     setFocus(null)
@@ -437,20 +539,126 @@ export default function LandingBuilder() {
   }
 
   const enterMeadow = () => {
-    if (leaving) return
+    if (leaving || lifeTour || (tour && tour.phase !== 'enter')) return
+    if (tour) {
+      walkTo.current = null
+      // Return to the bridge outside the portal, ready for the next walk.
+      updateGuide(startWalk(playerModel, { ...player.current, ...placeEntrance(placeById.portal), heading: 0 }))
+    }
     sfx.portal()
     setLeaving(true)
     window.setTimeout(() => navigate('/meadow'), 750)
   }
 
+  const beginGuide = (replay: boolean) => {
+    walkTo.current = null
+    autoWalk.current = false
+    Object.assign(player.current, { x: spawn.x, z: spawn.z, heading: Math.PI, moving: false })
+    Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: 1 })
+    setFocus(null)
+    setView('guide')
+    updateGuide({ step: 'welcome', replay, name: 'SPROUT' })
+  }
+
+  const finishGuide = () => {
+    walkTo.current = null
+    updateGuide(null)
+    setToasts([])
+    setView('play')
+    setFocus(null)
+    openDrawer(false)
+  }
+
+  const keepBuilding = () => {
+    walkTo.current = null
+    updateGuide(startWalk(playerModel, player.current) ?? {
+      step: 'life', index: 0, applied: false, position: positionOf(player.current),
+    })
+    setToasts([])
+    setView('play')
+    setFocus(null)
+    Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: 1 })
+  }
+
+  const advanceTour = (phase: Tour['phase']) => {
+    if (!tour) return
+    if (phase === 'arrive') {
+      walkTo.current = null
+      player.current.heading = facing(placeById[tour.site]) + Math.PI
+      Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: 1 })
+    }
+    updateGuide({ ...tour, phase, position: positionOf(player.current) })
+  }
+
+  const changeStop = (field: string, value: string) => {
+    const ws = workspace.current
+    if (!ws || tour?.phase !== 'built') return
+    const built = playerModel.places[tour.site]
+    const block = built && ws.getBlockById(built.blockId)
+    if (!block) return
+    block.setFieldValue(value, field)
+    setPlayerModel(readModel(ws))
+    localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
+  }
+
+  const saveTourBlock = (ws: Blockly.WorkspaceSvg, type: string, fields: BlockFields, reuse = false) => {
+    const root = ws.getBlocksByType('is_island', false)[0]
+    let tail = root.getInput('PLACES')!.connection!
+    let existing: Blockly.Block | undefined
+    for (let block = tail.targetBlock(); block; block = block.getNextBlock()) {
+      if (reuse && block.type === type && block.isEnabled()) existing = block
+      tail = block.nextConnection!
+    }
+    if (existing) {
+      for (const [field, value] of Object.entries(fields)) {
+        existing.setFieldValue(typeof value === 'boolean' ? String(value).toUpperCase() : value, field)
+      }
+    } else {
+      const block = Blockly.serialization.blocks.append({ type, fields }, ws)
+      tail.connect(block.previousConnection!)
+    }
+    setPlayerModel(readModel(ws))
+    localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
+  }
+
+  const applyLife = (fields: BlockFields) => {
+    const ws = workspace.current
+    if (!ws || !lifeTour || lifeTour.applied) return
+    saveTourBlock(ws, lifeSteps[lifeTour.index].block, fields, true)
+    updateGuide({ ...lifeTour, applied: true })
+  }
+
+  const buildStop = (fields: BlockFields) => {
+    const ws = workspace.current
+    if (!tour || !ws || tour.phase !== 'build') return
+    if (!readModel(ws).places[tour.site]) {
+      saveTourBlock(ws, typeOfPlace(tour.site), fields)
+    }
+    advanceTour('reveal')
+  }
+
+  // Save synchronously so a reload immediately after a snap or keystroke is safe.
+  const saveGate = (name: string) => {
+    const ws = workspace.current!
+    const root = ws.getBlocksByType('is_island', false)[0]
+    const current = readModel(ws).places.gate
+    const gate = current ? ws.getBlockById(current.blockId)! : Blockly.serialization.blocks.append({ type: 'pl_gate' }, ws)
+    if (!current) root.getInput('PLACES')!.connection!.connect(gate.previousConnection!)
+    gate.setFieldValue(name.trim() || 'SPROUT', 'TEXT')
+    setPlayerModel(readModel(ws))
+    localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
+  }
+
+  useEffect(() => {
+    if (guide?.step !== 'built') return
+    const timeout = window.setTimeout(() => updateGuide({ ...guide, step: 'name' }), 2000)
+    return () => window.clearTimeout(timeout)
+  }, [guide, updateGuide])
+
   const enterIsland = () => {
     orbit.current.zoom = 1
     setFocus(null)
     setView('play')
-    if (!hasEnteredIsland.current && !builtCount) {
-      welcomeTimer.current = window.setTimeout(() => activate('gate'), 500)
-    }
-    hasEnteredIsland.current = true
   }
 
   const start = () => {
@@ -463,7 +671,8 @@ export default function LandingBuilder() {
   const finishAvatar = () => {
     localStorage.setItem(lookKey, JSON.stringify(look))
     unlock('style', 'Achievement unlocked: Looking sharp')
-    enterIsland()
+    if (!localStorage.getItem(guideKey) && !builtCount && !model.loose && !model.life.used) beginGuide(false)
+    else enterIsland()
   }
 
   const onNear = (id: PlaceId | null) => {
@@ -482,16 +691,15 @@ export default function LandingBuilder() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
+      if (listOpen || resetDialog.current?.open || isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
       if (view === 'intro') {
-        if (event.key === 'Enter') { event.preventDefault(); start() }
+        if (event.key === 'Enter' && event.target === document.body) { event.preventDefault(); start() }
         return
       }
-      if (view === 'avatar') return
+      if (view === 'avatar' || tutorial) return
       if (event.key === 'Escape') {
         if (closeFriendTalk()) return
         if (mapOpen) setMapOpen(false)
-        else if (listOpen) setListOpen(false)
         else if (openCard) setOpenCard(null)
         else if (drawerOpen) openDrawer(false)
       } else if (event.code === 'KeyB') openDrawer(!drawerOpen)
@@ -506,24 +714,29 @@ export default function LandingBuilder() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const message = mode === 'watch' ? 'Watch the island grow — every block builds a place.'
+  const message = mode === 'watch' ? (view === 'overview' ? 'Demo complete! Returning to your island…' : 'Your own island stays saved while you watch.')
     : complete ? 'The island is complete! Click any label to read, or walk into the portal.'
     : model.loose > 0 ? 'Some blocks are floating. Snap them inside “when the island wakes up”.'
     : next ? next.hint : ''
   const card = openCard ? placeById[openCard] : null
   const cardBuilt = openCard ? !!model.places[openCard] : false
   const nearPlace = near ? placeById[near] : null
-  const playing = view === 'play' || view === 'overview'
+  const playing = !tutorial && (view === 'play' || view === 'overview')
+  const cameraOffset = lifeTour ? 450 : tour ? (walking || tour.phase === 'reveal' ? 0 : 450) : guide ? (guide.step === 'built' ? 0 : 450) : drawerWidth
 
   return (
-    <div className={`lp-app view-${view}${drawerOpen ? ' drawer-open' : ''}${leaving ? ' leaving' : ''}`}
+    <div className={`lp-app view-${view}${tour || lifeTour ? ' touring' : ''}${drawerOpen ? ' drawer-open' : ''}${leaving ? ' leaving' : ''}`}
       style={{ '--drawer': `${drawerWidth}px` } as CSSProperties}>
       <div className="lp-stage" data-time={model.life.time}>
         {fontsReady && (
-          <World model={model} focus={watchPlace ?? focus} near={near} drawerWidth={drawerWidth} view={view} look={look} player={player} walkTo={walkTo} orbit={orbit}
-            teleportCount={teleportCount} inputEnabled={playing && !listOpen && !mapOpen && mode === 'build'} pins={pins}
+          <World model={model} focus={guide ? 'gate' : tour ? (walking ? null : tour.site) : watchPlace ?? focus} near={near} drawerWidth={cameraOffset} view={view} look={look} player={player} walkTo={walkTo} orbit={orbit}
+            tourSite={tour?.site} trail={goal && walking ? { goal, flag, walk: walkToFlag, onArrival: tour.phase === 'walk' ? () => advanceTour('arrive') : undefined } : undefined}
+            teleportCount={teleportCount} inputEnabled={(playing || walking) && !leaving && !listOpen && !mapOpen && !resetOpen && mode === 'build'} pins={pins}
             onNear={onNear} onActivate={activate} onWalkStart={onWalkStart} onPortal={() => enterMeadow()}
             watchPlace={watchPlace} onWatchCameraReady={onWatchCameraReady} onWatchBuildComplete={onWatchBuildComplete}
+            onTourBuilt={tour?.phase === 'reveal' ? () => advanceTour('built') : undefined}
+            previewBuild={tour?.phase === 'built'}
+            previewLife={!!lifeTour}
             fallback={<PlacesList onCta={runCta} />} />
         )}
       </div>
@@ -552,7 +765,11 @@ export default function LandingBuilder() {
       {card && playing && (
         <article ref={cardRef} tabIndex={-1} className={`place-card${cardBuilt ? '' : ' locked'}`} style={{ '--c': card.color } as CSSProperties} aria-label={card.title}>
           <button type="button" className="card-close" aria-label="Close" onClick={() => setOpenCard(null)}><X size={16} /></button>
-          {cardBuilt ? <PlaceInfo place={card} onCta={runCta} /> : (
+          {cardBuilt ? <PlaceInfo place={card} onCta={runCta} onExplore={() => {
+            setOpenCard(null)
+            setFocus(null)
+            openDrawer(false)
+          }} /> : (
             <>
               <p className="card-eyebrow">{card.eyebrow}</p>
               <h2>{card.title}</h2>
@@ -573,7 +790,8 @@ export default function LandingBuilder() {
         <div className="hud-left">
           <a className="toy-btn brand-pill" href="/" onClick={(event) => {
             event.preventDefault()
-            window.clearTimeout(welcomeTimer.current)
+            walkTo.current = null
+            if (tutorial) updateGuide(null)
             if (mode === 'watch') stopWatching()
             setView('intro')
             setOpenCard(null)
@@ -587,7 +805,7 @@ export default function LandingBuilder() {
           <div className={`quest${complete ? ' done' : ''}${model.loose > 0 && mode === 'build' && !complete ? ' warn' : ''}`}>
             <div className="quest-level"><small>LV {level + 1}</small><strong>{levels[level].name}</strong></div>
             <div className="quest-body">
-              <p className="quest-title">{complete ? 'You built the Sprout island!' : `Quest · Build the island · ${builtCount}/${places.length}`}</p>
+              <p className="quest-title">{mode === 'watch' ? `Island demo · ${builtCount}/${places.length}` : complete ? 'You built the Sprout island!' : `Quest · Build the island · ${builtCount}/${places.length}`}</p>
               <p className="quest-hint" role="status" aria-live="polite">{message}</p>
               <div className="quest-xp" aria-label={`${builtCount} of ${places.length} places built`}>
                 {checklist.map((goal) => <i key={goal.id} className={goal.done ? 'on' : ''} style={{ '--c': placeById[goal.id].color } as CSSProperties} />)}
@@ -596,6 +814,7 @@ export default function LandingBuilder() {
           </div>
         )}
         <div className="hud-right">
+          {tutorial && <button type="button" className="toy-btn" onClick={finishGuide}>Skip tutorial <X size={15} /></button>}
           {playing && (
             <>
               <button type="button" className={`toy-btn blue${mode === 'watch' ? ' pressed' : ''}`} onClick={watch}>
@@ -606,14 +825,40 @@ export default function LandingBuilder() {
               </button>
             </>
           )}
-          <button type="button" className="toy-btn yellow" onClick={() => setListOpen(true)}><List size={16} /> All places</button>
+          {view === 'intro' && (
+            <>
+              <button type="button" className="toy-btn" popoverTarget="intro-menu" aria-label="Menu"><Menu size={18} /> Menu</button>
+              <div id="intro-menu" className="intro-menu" popover="auto">
+                <button type="button" onClick={watch}><Play size={17} /> Watch it build</button>
+                {localStorage.getItem(lookKey) && <button type="button" onClick={() => beginGuide(true)}><RotateCcw size={17} /> Replay tutorial</button>}
+                {playerModel.places.gate && !complete && <button type="button" onClick={keepBuilding}><Compass size={17} /> Resume island tour</button>}
+                {complete && <button type="button" onClick={keepBuilding}><Leaf size={17} /> Island life tour</button>}
+                <button type="button" popoverTarget="intro-menu" popoverTargetAction="hide" onClick={() => setListOpen(true)}>
+                  <List size={17} /> See all places
+                </button>
+              </div>
+            </>
+          )}
+          {playing && <button type="button" className="toy-btn yellow" onClick={() => setListOpen(true)}><List size={16} /> All places</button>}
           <button type="button" className="toy-btn icon" onClick={() => { setMuted(!muted); setMutedState(!muted); if (muted) sfx.click() }}
             aria-label={muted ? 'Sound on' : 'Sound off'} title={muted ? 'Sound on' : 'Sound off'}>
             {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
           </button>
-          {playing && <button type="button" className="toy-btn icon" onClick={reset} aria-label="Reset" title="Reset"><RotateCcw size={17} /></button>}
+          {playing && mode === 'build' && <button type="button" className="toy-btn icon" onClick={() => {
+            resetDialog.current?.showModal()
+            setResetOpen(true)
+          }} aria-label="Reset" title="Reset island"><RotateCcw size={17} /></button>}
         </div>
       </header>
+
+      <dialog ref={resetDialog} className="lp-reset" aria-labelledby="reset-title" aria-describedby="reset-info" onClose={() => setResetOpen(false)}>
+        <h2 id="reset-title">Reset your island?</h2>
+        <p id="reset-info">This will remove all the blocks on Sprout Island. Your explorer, lessons and other projects will stay saved.</p>
+        <div className="card-ctas">
+          <button type="button" className="toy-btn lime" onClick={() => resetDialog.current?.close()}>Keep my island</button>
+          <button type="button" className="toy-btn" onClick={() => { resetDialog.current?.close(); reset() }}>Reset island</button>
+        </div>
+      </dialog>
 
       <div className="hud-toasts" aria-live="polite">
         {toasts.map((toast) => (
@@ -632,6 +877,10 @@ export default function LandingBuilder() {
           </button>
         </div>
         <div className="lp-blockly-wrap">
+          <div className="lp-demo" inert={mode !== 'watch'}>
+            <div ref={demoHost} className="lp-blockly" />
+            <div className="lp-watch-veil"><button type="button" className="toy-btn" onClick={stopWatching}><Square size={12} /> Back to my island</button></div>
+          </div>
           <div ref={host} className="lp-blockly" />
           <div className="lp-dock" role="toolbar" aria-label="Garden tools">
             <button type="button" title="Undo" aria-label="Undo" onClick={() => workspace.current?.undo(false)}><Undo2 size={16} /></button>
@@ -649,7 +898,6 @@ export default function LandingBuilder() {
             <Recycle size={19} />
             <span>{compost === 'hover' ? 'Drop to compost' : compost === 'munch' ? 'Composted!' : 'Compost'}</span>
           </button>
-          {mode === 'watch' && <div className="lp-watch-veil"><button type="button" className="toy-btn" onClick={stopWatching}><Square size={12} /> Take over</button></div>}
         </div>
       </section>
 
@@ -679,34 +927,56 @@ export default function LandingBuilder() {
       {playing && <Minimap player={player} model={model} expanded={mapOpen} onExpand={setMapOpen} onTravel={travelToPlace} />}
 
       {view === 'intro' && (
-        <div className="intro">
-          <p className="intro-sticker">● Learn to code by building a world</p>
-          <h1 className="intro-title">Welcome to<br /><span>Sprout</span> island.</h1>
-          <p className="intro-lead">Walk around, visit every place to see what we do — and build the island yourself, one block at a time.</p>
+        <main className="intro">
+          <h1 className="intro-title">Welcome to <span>Sprout.</span></h1>
+          <p className="intro-lead">A playful place to learn coding, build 3D worlds and let your imagination grow.</p>
           <button type="button" className="toy-btn yellow huge" onClick={start}>
             <span className="huge-icon"><Play size={22} fill="currentColor" /></span>
-            {builtCount > 0 ? `Continue exploring · ${builtCount}/${places.length}` : 'Press to start exploring'}
+            {builtCount > 0 ? `Continue exploring · ${builtCount}/${places.length}` : 'Start exploring'}
           </button>
-          <div className="intro-alt">
-            <button type="button" className="toy-btn" onClick={() => { setView('play'); watch() }}><Play size={15} /> Just watch it build</button>
-            <a className="toy-btn" href="/atelier/new" onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={16} /> Build an island</a>
-            <span>Prefer reading? <button type="button" className="link" onClick={() => setListOpen(true)}>See all places</button></span>
-          </div>
-        </div>
+          <nav className="intro-alt" aria-label="Learn and create">
+            <a href="/meadow" onClick={(event) => { event.preventDefault(); navigate('/meadow') }}><BookOpen size={19} /> Start coding lessons</a>
+            <span aria-hidden="true">·</span>
+            <a href="/atelier/new" onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={19} /> Create your own island</a>
+          </nav>
+        </main>
       )}
 
       {view === 'avatar' && (
         <AvatarCreator look={look} onChange={setLook} onDone={finishAvatar} />
       )}
 
+      {tour && <IslandTour tour={tour} model={playerModel} flag={flag} walk={() => walkToFlag.current?.()}
+        advance={advanceTour} edit={fields => updateGuide({ ...tour, fields })} snap={buildStop}
+        changePaint={changeStop} next={keepBuilding} activity={runCta} leave={finishGuide} />}
+      {lifeTour && <LifeTour tour={lifeTour} edit={fields => updateGuide({ ...lifeTour, fields })} snap={applyLife}
+        next={() => {
+          if (lifeTour.index + 1 === lifeSteps.length) finishGuide()
+          else updateGuide({ ...lifeTour, index: lifeTour.index + 1, applied: false, fields: undefined })
+        }} />}
+      {guide && (
+        <FirstGate guide={guide} explorer={look.name}
+          advance={(step) => updateGuide({ ...guide, step })}
+          onSnap={() => {
+            if (guide.replay) sfx.build()
+            else saveGate(guide.name)
+            updateGuide({ ...guide, step: 'built' })
+          }}
+          onName={(name) => {
+            if (!guide.replay) saveGate(name)
+            updateGuide({ ...guide, name })
+          }}
+          onFinish={guide.replay ? finishGuide : keepBuilding} />
+      )}
+
       {listOpen && (
-        <div className="reader" role="dialog" aria-label="All places">
+        <dialog ref={placesDialog} className="reader" aria-label="All places" onClose={() => setListOpen(false)}>
           <div className="reader-bar">
-            <button type="button" className="toy-btn small" onClick={() => setListOpen(false)}><X size={15} /> Back to the island</button>
+            <button type="button" className="toy-btn small" onClick={() => placesDialog.current?.close()}><X size={15} /> Back to the island</button>
             <span className="reader-note">Sprout · learn to code by building a world</span>
           </div>
-          <PlacesList onCta={(cta) => { setListOpen(false); runCta(cta) }} />
-        </div>
+          <PlacesList onCta={(cta) => { placesDialog.current?.close(); runCta(cta) }} />
+        </dialog>
       )}
 
       {confetti > 0 && (

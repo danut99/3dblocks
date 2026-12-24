@@ -258,9 +258,9 @@ function Arena({ options }: { options: PlaceOptions }) {
   )
 }
 
-/* ---------- Clubhause ---------- */
+/* ---------- Clubhouse ---------- */
 
-function Clubhause({ options }: { options: PlaceOptions }) {
+function Clubhouse({ options }: { options: PlaceOptions }) {
   const bell = useRef<Group>(null)
   const chalk = useCanvasTexture(800, 520, 'clubhause-chalk', (ctx, w, h) => {
     ctx.fillStyle = '#2f4a3a'; ctx.fillRect(0, 0, w, h)
@@ -517,12 +517,20 @@ function ConstructionSite({ place }: { place: Place }) {
   })
   return (
     <group>
-      {[-1, 1].flatMap((x) => [-1, 1].map((z) => <Box key={`${x}${z}`} at={[x * 1.3, 1.1, z * 0.9]} size={[0.1, 2.2, 0.1]} color="#f2b632" />))}
-      {[0.9, 1.9].map((y) => <Box key={y} at={[0, y, 0.9]} size={[2.8, 0.08, 0.3]} color={wood} />)}
-      <Box at={[0, 0.12, 0]} size={[2.2, 0.24, 1.4]} color="#c9b98f" />
-      {[[-1.9, 1.6], [1.9, 1.6], [0, 2.1]].map(([x, z]) => (
-        <mesh key={`${x}${z}`} position={[x, 0.3, z]} castShadow><coneGeometry args={[0.2, 0.6, 10]} /><meshStandardMaterial color="#ff7a3d" /></mesh>
-      ))}
+      {place.id === 'gate' ? [-1, 1].map(side => (
+        <group key={side} position-x={side * 2.6}>
+          {[-1, 1].flatMap(x => [-1, 1].map(z => <Box key={`${x}${z}`} at={[x * 0.6, 1.1, z * 0.9]} size={[0.1, 2.2, 0.1]} color="#f2b632" />))}
+          {[0.9, 1.9].map(y => <Box key={y} at={[0, y, 0]} size={[1.3, 0.1, 1.9]} color={wood} />)}
+          <mesh position={[0, 0.3, 1.6]} castShadow><coneGeometry args={[0.2, 0.6, 10]} /><meshStandardMaterial color="#ff7a3d" /></mesh>
+        </group>
+      )) : <>
+        {[-1, 1].flatMap((x) => [-1, 1].map((z) => <Box key={`${x}${z}`} at={[x * 1.3, 1.1, z * 0.9]} size={[0.1, 2.2, 0.1]} color="#f2b632" />))}
+        {[0.9, 1.9].map((y) => <Box key={y} at={[0, y, 0.9]} size={[2.8, 0.08, 0.3]} color={wood} />)}
+        <Box at={[0, 0.12, 0]} size={[2.2, 0.24, 1.4]} color="#c9b98f" />
+        {[[-1.9, 1.6], [1.9, 1.6], [0, 2.1]].map(([x, z]) => (
+          <mesh key={`${x}${z}`} position={[x, 0.3, z]} castShadow><coneGeometry args={[0.2, 0.6, 10]} /><meshStandardMaterial color="#ff7a3d" /></mesh>
+        ))}
+      </>}
       <group ref={cube}>
         <mesh castShadow>
           <boxGeometry args={[0.7, 0.7, 0.7]} />
@@ -675,7 +683,7 @@ function ArenaCompound({ options, onIslandJam }: { options: PlaceOptions; onIsla
   )
 }
 
-function ClubhauseCompound() {
+function ClubhouseCompound() {
   const swings = useRef<Group>(null)
   useFrame(({ clock }) => {
     swings.current?.children.forEach((seat, i) => { seat.rotation.x = Math.sin(clock.elapsedTime * 2 + i * 1.3) * 0.5 })
@@ -775,10 +783,10 @@ function PortalCompound({ options }: { options: PlaceOptions }) {
 
 const compounds: Partial<Record<Place['id'], (props: { options: PlaceOptions; onIslandJam?: () => void }) => ReactNode>> = {
   gate: () => <GateCompound />, workshop: WorkshopCompound, lab: () => <AtelierCompound />, arena: ArenaCompound,
-  school: () => <ClubhauseCompound />, cafe: CafeCompound, park: () => <ParkCompound />, portal: PortalCompound,
+  school: () => <ClubhouseCompound />, cafe: CafeCompound, park: () => <ParkCompound />, portal: PortalCompound,
 }
 
-const buildings = { gate: Gate, workshop: Workshop, lab: Atelier, arena: Arena, school: Clubhause, cafe: Cafe, park: Park, portal: Portal }
+const buildings = { gate: Gate, workshop: Workshop, lab: Atelier, arena: Arena, school: Clubhouse, cafe: Cafe, park: Park, portal: Portal }
 
 export function PlaceSite({ place, options, blockId, highlighted, onBuildComplete, onIslandJam }: {
   place: Place; options?: PlaceOptions; blockId?: string; highlighted: boolean; onBuildComplete?: () => void; onIslandJam?: () => void

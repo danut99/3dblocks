@@ -1,0 +1,54 @@
+.view-guide .lp-stage { pointer-events: none; }
+.view-guide .hud-toasts { display: none; }
+.gate-guide {
+  position: absolute; z-index: 35; top: 50%; left: clamp(20px, 4vw, 72px); transform: translateY(-50%);
+  width: 410px; max-width: calc(100vw - 40px); max-height: calc(100dvh - 156px); overflow: auto;
+  padding: 26px 26px 30px; background: var(--cream); border: 3px solid var(--ink); border-radius: 26px;
+  box-shadow: 0 7px 0 var(--ink); animation: guide-in .36s ease-out;
+}
+@keyframes guide-in { from { opacity: 0; translate: -22px 0; } }
+.gate-speaker {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; background: var(--yellow); border: 2px solid var(--ink);
+  border-radius: 12px; font: 800 12px/1 var(--mono); text-transform: uppercase; letter-spacing: .03em;
+}
+.gate-guide h2 { margin: 16px 0 10px; outline: none; font: 900 34px/1.02 var(--toy); letter-spacing: -.035em; overflow-wrap: anywhere; }
+.gate-guide p { font-size: 17px; line-height: 1.45; font-weight: 550; margin-bottom: 20px; }
+.gate-guide .gate-note { margin-top: -6px; color: #48584c; font-size: 14px; }
+.gate-guide .toy-btn { font-size: 17px; height: 50px; }
+.gate-guide form { display: grid; gap: 9px; }
+.gate-guide label { font: 800 12px/1.2 var(--mono); text-transform: uppercase; }
+.gate-guide input { min-width: 0; border: 2px solid var(--ink); border-radius: 12px; padding: 12px; font: 750 20px/1.1 var(--toy); margin-bottom: 10px; }
+.gate-built {
+  position: absolute; top: 12%; left: 50%; translate: -50% 0; padding: 12px 18px; border-radius: 18px;
+  display: flex; align-items: center; gap: 8px; background: var(--lime); border: 3px solid var(--ink);
+  font: 800 20px/1.2 var(--toy); box-shadow: 0 5px 0 var(--ink); animation: hud-drop .35s ease;
+}
+.gate-drag { padding-bottom: 0; }
+.gate-board {
+  margin: 0 -26px; position: relative; height: 298px; border-top: 2px solid var(--ink);
+  overflow: hidden; border-radius: 0 0 22px 22px;
+}
+.gate-board .guide-slot > .blocklyPath {
+  fill: #f1ffe2; stroke: #bdff50; stroke-width: 3; stroke-dasharray: 6 4; animation: gate-pulse 1.5s ease-in-out infinite;
+}
+.gate-board .guide-slot .blocklyText { fill: #204e39; }
+@keyframes gate-pulse { 50% { fill: #d3ff8e; stroke: #26503b; } }
+.gate-hand {
+  position: absolute; top: 52px; left: 140px; pointer-events: none; opacity: 0; filter: drop-shadow(0 2px 0 #17281b60);
+  animation: gate-drag 3.2s ease-in-out 4s infinite;
+}
+@keyframes gate-drag {
+  8%, 59% { opacity: 1; }
+  12% { transform: scale(.85); }
+  55%, 72% { transform: translateY(156px); }
+  73% { opacity: 0; }
+}
+.gate-board:active .gate-hand { display: none; }
+.gate-assist {
+  position: absolute; bottom: 8px; left: 50%; translate: -50% 0; border: none; background: var(--cream);
+  font: 750 14px var(--toy); padding: 7px; text-decoration: underline; text-underline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gate-hand { display: none; }
+  .gate-board .guide-slot > .blocklyPath { animation: none; }
+}

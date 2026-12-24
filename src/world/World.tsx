@@ -8,16 +8,19 @@ import Avatar from './Avatar'
 import type { Look, Motion } from './Avatar'
 import { PlaceSite } from './Buildings'
 import { Butterflies, FriendBubbles, Friends } from './Life'
-import { facing, placeById, places } from './places'
+import { facing, placeById, placeEntrance, places } from './places'
+import { walkRoute } from './tourRoute'
+import TourTrail from './TourTrail'
+import type { Trail } from './TourTrail'
 import type { PlaceId } from './places'
 import IslandTerrain from './IslandTerrain'
 import { blocked, canStand, setBuiltPlaces } from './colliders'
-import { groundHeight, heightAt, main, route, walkable } from './terrain'
+import { groundHeight, heightAt, main, walkable } from './terrain'
 import type { Point } from './terrain'
 
 export type PlayerState = { x: number; z: number; heading: number; moving: boolean }
 export type WalkTarget = Point[] | null
-export type View = 'intro' | 'avatar' | 'overview' | 'play'
+export type View = 'intro' | 'avatar' | 'overview' | 'play' | 'guide'
 /** Right-drag orbit and wheel zoom, shared with the controls so W always means "away from the camera". */
 export type Orbit = { yaw: number; pitch: number; zoom: number }
 
@@ -26,6 +29,7 @@ const keyMap: Record<string, [number, number]> = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 }
 const held = new Set<string>()
+const lifePreviewCenter = { x: 0, z: 13 }
 export const pinHeights: Record<PlaceId, number> = { gate: 4.7, workshop: 4.4, lab: 4.5, arena: 3.8, school: 5, cafe: 3.6, park: 3.2, portal: 3.9 }
 export const placeY = (id: PlaceId) => (id === 'portal' ? 0 : groundHeight(placeById[id].x, placeById[id].z))
 
@@ -119,7 +123,6 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
   const near = useRef<PlaceId | null>(null)
   const inPortal = useRef(false)
   const waveTime = useRef(0)
-  const stuck = useRef(0)
   const lastTeleport = useRef(teleportCount)
 
   useEffect(() => {
@@ -146,11 +149,11 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
     if (!root.current || !player) return
     const teleported = lastTeleport.current !== teleportCount
     lastTeleport.current = teleportCount
-    if (teleported) stuck.current = 0
     const dt = Math.min(delta, 0.05)
     let ix = 0
     let iz = 0
-    for (const code of held) { ix += keyMap[code][0]; iz += keyMap[code][1] }
+    if (inputEnabled) for (const code of held) { ix += keyMap[code][0]; iz += keyMap[code][1] }
+    let step = 5.6 * dt
     let dx = 0
     let dz = 0
     if (ix || iz) {
@@ -158,35 +161,41 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
       const yaw = orbit.current?.yaw ?? 0
       dx = ix * Math.cos(yaw) + iz * Math.sin(yaw)
       dz = -ix * Math.sin(yaw) + iz * Math.cos(yaw)
-    } else if (walkTo.current?.length) {
-      const target = walkTo.current[0]
-      const vx = target.x - player.x
-      const vz = target.z - player.z
-      const distance = Math.hypot(vx, vz)
-      if (distance < (walkTo.current.length > 1 ? 0.6 : 0.2)) {
+    } else {
+      // Round a bend without pausing the walk animation or stepping past the turn.
+      while (walkTo.current?.length) {
+        const target = walkTo.current[0]
+        const vx = target.x - player.x
+        const vz = target.z - player.z
+        const distance = Math.hypot(vx, vz)
+        if (distance > 1e-6) {
+          dx = vx / distance
+          dz = vz / distance
+          step = Math.min(step, distance)
+          break
+        }
         walkTo.current.shift()
         if (!walkTo.current.length) walkTo.current = null
-      } else { dx = vx / distance; dz = vz / distance }
+      }
     }
     const length = Math.hypot(dx, dz)
     const moving = length > 0
     if (moving && !player.moving) onWalkStart()
     player.moving = moving
     if (moving) {
-      const step = 5.6 * dt
       const nx = player.x + (dx / length) * step
       const nz = player.z + (dz / length) * step
       // Slide along water, cliffs, walls and trees instead of walking into them.
       // Someone caught inside a freshly built place may still walk out of it.
       const free = blocked(player.x, player.z) ? walkable : canStand
-      if (free(nx, nz)) { player.x = nx; player.z = nz; stuck.current = 0 }
-      else if (free(nx, player.z)) { player.x = nx; stuck.current = 0 }
-      else if (free(player.x, nz)) { player.z = nz; stuck.current = 0 }
-      else if ((stuck.current += dt) > 0.4) {
-        stuck.current = 0
-        if (walkTo.current && walkTo.current.length > 1) walkTo.current.shift()
-        else walkTo.current = null
+      if (free(nx, nz)) { player.x = nx; player.z = nz }
+      else if (walkTo.current?.length) {
+        // A newly built object may have changed the route during the walk.
+        const dest = walkTo.current.at(-1)!
+        walkTo.current = walkRoute(player, dest)
       }
+      else if (free(nx, player.z)) { player.x = nx }
+      else if (free(player.x, nz)) { player.z = nz }
       const heading = Math.atan2(dx, dz)
       player.heading += Math.atan2(Math.sin(heading - player.heading), Math.cos(heading - player.heading)) * (1 - Math.exp(-12 * dt))
     }
@@ -346,9 +355,11 @@ function damp(current: number, target: number, v: number[], i: number, time: num
 type Rig = { x: number; y: number; z: number; yaw: number; elevation: number; distance: number; offset: number }
 
 /** Follows the explorer; right-drag orbits around, the wheel zooms. */
-function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inputEnabled, onSettled }: {
+function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inputEnabled, onSettled, previewBuild, previewLife }: {
   state: RefObject<PlayerState>; focus: PlaceId | null; drawerWidth: number; view: View; orbit: RefObject<Orbit>
   teleportCount: number; inputEnabled: boolean; onSettled?: () => void
+  previewBuild?: boolean
+  previewLife?: boolean
 }) {
   const { camera, size, gl } = useThree()
   const rig = useRef<Rig | null>(null)
@@ -408,10 +419,18 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
     let yaw = o.yaw
     if (view === 'intro') {
       lookTarget.set(0, -5, -4)
-      distance = 96
+      // Leave space for the headline and actions as the coastline rotates into view.
+      distance = MathUtils.clamp(165 * size.height / size.width, 104, 124)
       elevation = 0.42
       yaw = clock.elapsedTime / 16
       speed = 1.2
+    } else if (view === 'guide') {
+      const gate = placeById.gate
+      lookTarget.set(gate.x, placeY('gate') + 1.55, gate.z + 1.6)
+      distance = 16.5
+      elevation = 0.39
+      yaw = 0
+      speed = 3.5
     } else if (view === 'overview') {
       lookTarget.set(0, -2, -6)
       distance = 88 * o.zoom
@@ -424,11 +443,15 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
       elevation = Math.asin(desired.y / distance)
       yaw = Math.atan2(desired.x, desired.z)
       speed = 2.6
+    } else if (previewLife) {
+      lookTarget.set(lifePreviewCenter.x, 1, lifePreviewCenter.z)
+      distance = 33 * o.zoom
+      elevation = 0.49 + o.pitch
     } else if (focus) {
       const place = placeById[focus]
       lookTarget.set(place.x, placeY(focus) + 2, place.z)
-      distance = 25 * o.zoom
-      elevation = 0.66 + o.pitch
+      distance = (previewBuild ? 19 : 25) * o.zoom
+      elevation = (previewBuild ? 0.43 : 0.66) + o.pitch
       yaw = facing(place) + o.yaw
     } else if (player) {
       lookTarget.set(player.x, heightAt(player.x, player.z) + 1.2, player.z)
@@ -481,6 +504,21 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
   return null
 }
 
+function IslandGuide({ site = 'gate' }: { site?: PlaceId }) {
+  const motion = useRef<Motion>({ moving: false, wave: 1 })
+  const place = placeById[site]
+  const angle = facing(place)
+  const door = placeEntrance(place)
+  const side = site === 'lab' ? 2.1 : -2.1
+  const x = site === 'gate' ? place.x - 2.2 : door.x + side * Math.cos(angle)
+  const z = site === 'gate' ? place.z + 4 : door.z - side * Math.sin(angle)
+  return (
+    <group position={[x, heightAt(x, z), z]} rotation-y={angle + 0.4} scale={1.15}>
+      <Avatar look={{ color: '#f2b632', face: 'happy', hat: 'sprout', name: 'Pip' }} seed={2} motion={motion} />
+    </group>
+  )
+}
+
 const skies = {
   day: { hemi: 1.55, sun: 2.6, sunColor: '#fff0d0', fog: '#dcebf2' },
   sunset: { hemi: 1.2, sun: 2.2, sunColor: '#ffb27a', fog: '#f7b98f' },
@@ -488,12 +526,16 @@ const skies = {
 }
 
 export default function World({
-  model, focus, near, drawerWidth, view, look, player, walkTo, orbit, teleportCount, inputEnabled, pins,
-  onNear, onActivate, onWalkStart, onPortal, watchPlace, onWatchCameraReady, onWatchBuildComplete, fallback,
+  model, focus, near, drawerWidth, view, look, player, walkTo, orbit, teleportCount, inputEnabled, pins, tourSite, trail,
+  onNear, onActivate, onWalkStart, onPortal, watchPlace, onWatchCameraReady, onWatchBuildComplete, onTourBuilt, previewBuild, previewLife, fallback,
 }: {
   model: IslandModel; focus: PlaceId | null; near: PlaceId | null; drawerWidth: number; view: View; look: Look
   player: RefObject<PlayerState>; walkTo: RefObject<WalkTarget>; orbit: RefObject<Orbit>; teleportCount: number; inputEnabled: boolean
   pins: RefObject<Map<string, HTMLElement>>
+  tourSite?: PlaceId; trail?: Trail
+  onTourBuilt?: () => void
+  previewBuild?: boolean
+  previewLife?: boolean
   onNear: (id: PlaceId | null) => void; onActivate: (id: PlaceId) => void; onWalkStart: () => void; onPortal: () => void
   watchPlace: PlaceId | null; onWatchCameraReady: (id: PlaceId) => void; onWatchBuildComplete: (id: PlaceId) => void
   fallback: ReactNode
@@ -501,7 +543,7 @@ export default function World({
   useLayoutEffect(() => setBuiltPlaces((id) => !!model.places[id]), [model.places])
   const walk = useMemo(() => (x: number, z: number) => {
     if (!inputEnabled || !player.current) return
-    walkTo.current = route(player.current, { x, z }, canStand)
+    walkTo.current = walkRoute(player.current, { x, z }, false)
   }, [inputEnabled, walkTo, player])
   const forced = useMemo(() => {
     const params = new URLSearchParams(window.location.search)
@@ -544,16 +586,19 @@ export default function World({
           onPointerOut={() => { document.body.style.cursor = '' }}>
           <PlaceSite place={place} options={model.places[place.id]?.options} blockId={model.places[place.id]?.blockId}
             highlighted={focus === place.id || near === place.id}
-            onIslandJam={place.id === 'arena' && inputEnabled ? () => { document.body.style.cursor = ''; navigate('/arena/jam') } : undefined}
-            onBuildComplete={watchPlace === place.id ? () => onWatchBuildComplete(place.id) : undefined} />
+            onIslandJam={place.id === 'arena' && inputEnabled && !tourSite ? () => { document.body.style.cursor = ''; navigate('/arena/jam') } : undefined}
+            onBuildComplete={watchPlace === place.id ? () => onWatchBuildComplete(place.id) : tourSite === place.id ? onTourBuilt : undefined} />
         </group>
       ))}
-      {model.life.butterflies && tier < 2 && <Butterflies />}
-      <Player state={player} walkTo={walkTo} look={look} orbit={orbit} teleportCount={teleportCount} inputEnabled={inputEnabled} portalOpen={!!model.places.portal}
+      {model.life.butterflies && (tier < 2 || previewLife) &&
+        <Butterflies count={tier < 2 ? 16 : 8} previewCenter={previewLife ? lifePreviewCenter : undefined} />}
+      {(view === 'guide' || tourSite) && <IslandGuide site={tourSite} />}
+      {trail && <TourTrail trail={trail} player={player} walkTo={walkTo} />}
+      <Player state={player} walkTo={walkTo} look={look} orbit={orbit} teleportCount={teleportCount} inputEnabled={inputEnabled} portalOpen={!!model.places.portal && !previewLife && (!tourSite || !!trail && tourSite === 'portal')}
         greeting={view === 'avatar'} onNear={onNear} onWalkStart={onWalkStart} onPortal={onPortal} />
       <CloseUpClip active={view === 'avatar'} player={player} />
       <CameraRig state={player} focus={focus} drawerWidth={drawerWidth} view={view} orbit={orbit}
-        teleportCount={teleportCount} inputEnabled={inputEnabled}
+        teleportCount={teleportCount} inputEnabled={inputEnabled} previewBuild={previewBuild} previewLife={previewLife}
         onSettled={watchPlace ? () => onWatchCameraReady(watchPlace) : undefined} />
       {model.life.friends > 0 && <Friends count={model.life.friends} player={player} bubbles={friendBubbles}
         greet={inputEnabled && view === 'play' && !focus} />}

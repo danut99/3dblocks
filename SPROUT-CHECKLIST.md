@@ -1,0 +1,106 @@
+# Sprout improvement checklist
+
+Desktop review · 24 December 2026 · Original test size 1366 × 768
+
+Work down the list in priority order unless a task calls for a different focus. An unchecked item is open. Mark it `[x]` once the change works, then add a dated note beneath it describing what changed and how it was verified. For partial work, leave the box open and note what remains. Keep completed items here so we can track progress.
+
+## Before inviting testers
+
+### 1. Protect saved island progress
+
+- [x] **1a. Keep the demo separate from the player's island.** Rename the Welcome Gate to SUNNY, run **Watch it build**, stop it and reload. The custom sign and the original blocks must survive. Repeat after letting the demo finish and after reloading mid-demo.
+  - 24 December 2026 — Moved playback into a separate read-only Blockly workspace. Verified in desktop Chrome that Stop, Back to my island, full playback and mid-demo reload preserved the saved blocks. The full playback test included SUNNY, a sky-blue workshop, sunset and a loose block.
+- [x] **1b. Protect Reset.** Let players cancel a reset or undo it without losing their work.
+  - 24 December 2026 — Added a confirmation dialog with Keep my island focused by default. Verified in desktop Chrome that canceling with the button or Escape preserved the island after reload. Confirming cleared the island blocks and left the other saved data unchanged.
+
+### 2. Make the first minute easy to understand
+
+- [x] **2a. Give new players one clear task.** Keep character customization exactly as it is at the beginning. After the player clicks “Let’s go!”, guide them to build the Welcome Gate. Introduce the map, shortcuts and achievements gradually.
+  - 24 December 2026 — Added Pip and a guided view after character creation. Checked in desktop Chrome that the first task hides extra controls, the workshop introduces quest progress, and normal controls return after building it or choosing free exploration.
+  - 24 December 2026 — Extended the guided build through the Atelier. Verified at 1366 × 768 and 1024 × 768 that the Workshop now leads to the Atelier while extra controls stay hidden.
+- [x] **2b. Show where the first block goes.** Keep the blue Welcome Gate block and green destination visible together before dragging. Highlight the empty slot and explain the action in one sentence.
+  - 24 December 2026 — Added a two-block Blockly board with a pulsing slot, delayed hand hint and keyboard-accessible assistance. Tested a missed drop, a successful drag and “Snap it for me” with Enter.
+- [x] **2c. Make the first build personal.** Invite the player to change SPROUT on the gate and see their own word appear. Keep the player building until they reach the relevant places.
+  - 24 December 2026 — Verified live sign naming at 1366 × 768 and 1024 × 768. Checked the workshop, coding lessons and free exploration paths.
+  - 24 December 2026 — Replaced the three-way choice with **Keep building** on the naming form. Verified in desktop Chrome that **Explore freely** closes the Atelier card and drawer and **Start coding lessons** opens the courses from the Meadow Portal.
+- [x] **2d. Save, skip and replay the tutorial.** Resume interrupted steps and protect the main island during practice.
+  - 24 December 2026 — Reloaded during the drag, naming and workshop steps. Verified that skipping added no gate, completed players returned without a prompt, and a renamed practice gate left the main save unchanged after a reload.
+  - 24 December 2026 — Tested an older save on the removed choice screen, a reload after building the Workshop and a practice replay. The island kept its name and blocks.
+
+#### Walking tour after the Welcome Gate
+
+- [x] **2e. Teach walking on the way to the Workshop.** After naming the gate, keep the drawer closed and follow the explorer with the camera. Show one current task, “Walk to the Block Workshop,” with a small preview of the next task, “Then build it.” Mark the entrance with a flag and a trail along walkable ground. Let players use WASD, arrow keys or click the flag to walk there. Open the building prompt only when the character arrives.
+  - 24 December 2026 — In desktop Chrome, followed the trail with WASD, the arrow keys and the flag. Verified that the Workshop prompt appeared at the entrance and the real Blockly block could be dragged into place.
+- [x] **2f. Guide the player from one place to the next.** Visit the Welcome Gate, Block Workshop, Atelier, Meadow Portal, Quest Arena, Clubhouse, Village Café and Showcase Park in order.
+  - 24 December 2026 — Completed all eight stops in Chrome. Verified the Portal offers lessons or the Arena, returning from lessons resumes the walk to the Arena, and the final stop opens free exploration.
+- [x] **2g. Let players leave and resume the walk.** Keep the next destination visible if the player wanders off. Let them skip the guide, explore from the Atelier or resume after returning from a project. Test reloading while walking and building, visiting a place early, passing a completed site and reaching the portal without entering it by accident. Preserve the island and separate practice replay.
+  - 24 December 2026 — Verified reloading during a walk and a paint selection, skipping and resuming, returning from My Projects, bypassing the Portal, skipping existing builds and preserving the save during practice.
+- [x] **2h. Teach live block editing at the Block Workshop.** Show the paint block alongside the finished Workshop. Continue from later buildings without repeating the experiment.
+  - 24 December 2026 — Changed the sign, Workshop paint, robot count, Portal glow, Arena flags, Clubhouse bell, Café awning and Park fountain. Verified saved values and checked the block stayed visible after edits in Chrome.
+  - 24 December 2026 — Kept the live paint exercise at the Workshop only. Verified the paint changes and the shorter completion screens at Atelier and Showcase Park in desktop Chrome.
+- [x] **2i. Keep walking routes clear.** Use the roads and bridges for building clicks and the tour. Keep scenery away from intersections and give players a clear route back from beside objects.
+  - 24 December 2026 — Moved obstacles off paths and checked all eight building buttons in desktop Chrome. Added `node tests/island-walk.mjs` and verified road clearance, 128 routes on empty and completed islands, 159 approaches beside objects and the progressive tour.
+
+- [x] **2j. Introduce the Life blocks.** After the last building, show how to release butterflies, invite friends and change the time of day.
+  - 24 December 2026 — Finished all three steps in desktop Chrome. Verified that the tour resumed after reloading, saved the butterfly and sunset settings, and updated the existing friends block without duplicating it.
+
+### 3. Make coding lessons easy to find
+
+- [x] **3a. Clarify the homepage.** Give the island more room, explain what blocks do and keep one main action. Make **Start coding lessons** and **Create your own island** easy to find.
+  - 24 December 2026 — Set the smaller headline above the rotating island and the three actions below it. Moved the demo and directory into Menu. Checked the layout at 1024 × 768, 1366 × 768 and 1600 × 900 in Chrome. Verified the three actions, the menu and the returning player's progress display.
+  - 24 December 2026 — Changed the headline to “Welcome to Sprout.” and updated the description. Verified in Chrome that the description fits on one line at 1024 × 768 and 1366 × 768.
+- [x] **3b. Label destinations clearly.** Pair names such as Meadow and Atelier with **Coding lessons** and **My projects**. A beginner should be able to reach Coding Foundations directly without building the portal or searching all eight places.
+  - 24 December 2026 — Added a direct link to Coding Foundations and clearer labels for Meadow Portal and Atelier. Verified keyboard access from a fresh session and followed the directory links to both Coding Foundations and My Projects.
+
+### 4. Prepare sharing for testers
+
+- [ ] **4a. Explain visibility before sharing.** Keep drafts private by default and explain that anyone with a shared link can open it before the player creates the link.
+- [ ] **4b. Control public submissions.** Keep Showcase curated until there is a review process for titles, signs, stories and character dialogue. Verify the server enforces the publishing rules.
+- [ ] **4c. Support reporting and removal.** Confirm a visitor can report a project and a moderator can remove it from public access.
+
+## Improve the main experience
+
+### 5. Keep the world visible
+
+- [ ] **5a. Keep newly built objects in view.** At 1366 × 768, verify the entire customized sign stays readable with the block drawer open. Let the player open the information card when ready.
+- [ ] **5b. Prevent overlapping messages.** Check that achievements, quest progress, lesson results and hints leave relevant instructions and controls readable.
+  - 24 December 2026 — Verified the Atelier and Portal cards sit below the quest bar at 1024 × 768. The minimap still covers part of the shortcut strip at this width.
+
+### 6. Simplify the island editor
+
+- [ ] **6a. Make basic editing approachable.** Offer a visual way to add, move, rotate and resize objects. Keep coordinates, nested blocks and rules available through advanced controls.
+- [ ] **6b. Guide the first creation.** Try a short task such as adding a football pitch, starting **Play test** and kicking the ball. Verify the player can return to editing.
+- [ ] **6c. Fit the editor on a laptop.** Ensure the starting blocks and their fields are easy to reach at 1366 × 768.
+
+### 7. Make mistakes useful and scores encouraging
+
+- [ ] **7a. Give feedback about what happened.** Run the first lesson with one move. Acknowledge the step and encourage the player to count the remaining squares while the board stays visible.
+- [ ] **7b. Separate lesson constraints from optional scores.** Keep limits where they teach a concept. Celebrate a working solution before offering a fewer-block challenge.
+- [ ] **7c. Help players discover Python.** After the first solve, offer to show how the three movement blocks correspond to three `move()` calls.
+
+### 8. Connect lessons to personal islands
+
+- [ ] **8a. Give players something to use in their own world.** Try one course reward, such as a working windmill for completing loops. Verify it remains available when the player returns.
+
+## Help players return
+
+### 9. Improve previews and navigation
+
+- [ ] **9a. Show real scenes in project previews.** Give story templates an in-world image and let players try a story before remixing it.
+- [ ] **9b. Make saved work easy to resume.** Offer a direct route back to a recent project. Distinguish it from continuing the welcome island tour and check that it works after a reload.
+
+### 10. Add reasons to revisit an island
+
+- [ ] **10a. Try one recurring activity.** Test a creative prompt, seasonal event or hidden discovery that gives players a reason to change an island they already own.
+
+## Small fixes
+
+- [ ] **11a.** Show “1 block” in the coding workspace and “1 piece” in the island editor. Verify plural forms for zero and two.
+- [ ] **11b.** Reconcile the editor's piece count with **All pieces**, or explain what each count includes.
+- [x] **11c.** Use “Clubhouse” consistently and preserve existing saves.
+  - 24 December 2026 — Matched the editor’s English spelling. Verified the name on the sign and tour card in Chrome and the unchanged `pl_school` block in the save.
+- [ ] **11d.** Keep the lesson goal marker empty until the player meets the goal. Verify it updates on success and reset.
+
+## First playtest
+
+Give five new desktop players a fresh session and say “Make something on this island yours.” Stay quiet for the first minute. Record the first click, time to the first visible change and whether each player can explain what caused it. Then ask them to find a coding lesson. The next day, check whether they can find their own work again.

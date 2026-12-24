@@ -19,16 +19,23 @@ export const paints: Record<string, string> = {
 }
 const paint = (...names: string[]) => names.map((name) => [name, name])
 
+export const paintChoices = {
+  workshop: ['rainbow', 'lime', 'sky', 'lilac'],
+  arena: ['sun', 'coral', 'sky', 'lilac'],
+  cafe: ['coral', 'lime', 'sky', 'sun'],
+  portal: ['lime', 'sky', 'coral', 'lilac'],
+}
+
 type FieldDef = Record<string, unknown>
 const placeFields: Record<PlaceId, { message: string; field: FieldDef }> = {
   gate: { message: 'build Welcome Gate with sign %1', field: { type: 'field_input', name: 'TEXT', text: 'SPROUT' } },
-  workshop: { message: 'build Block Workshop painted %1', field: { type: 'field_dropdown', name: 'COLOR', options: paint('rainbow', 'lime', 'sky', 'lilac') } },
+  workshop: { message: 'build Block Workshop painted %1', field: { type: 'field_dropdown', name: 'COLOR', options: paint(...paintChoices.workshop) } },
   lab: { message: 'build Atelier with %1 prototypes', field: { type: 'field_dropdown', name: 'COUNT', options: [['2', '2'], ['1', '1'], ['3', '3']] } },
-  arena: { message: 'build Quest Arena with %1 flags', field: { type: 'field_dropdown', name: 'COLOR', options: paint('sun', 'coral', 'sky', 'lilac') } },
+  arena: { message: 'build Quest Arena with %1 flags', field: { type: 'field_dropdown', name: 'COLOR', options: paint(...paintChoices.arena) } },
   school: { message: `build ${placeById.school.title} · ring bell %1`, field: { type: 'field_checkbox', name: 'FLAG', checked: true } },
-  cafe: { message: `build ${placeById.cafe.title} with %1 awning`, field: { type: 'field_dropdown', name: 'COLOR', options: paint('coral', 'lime', 'sky', 'sun') } },
+  cafe: { message: `build ${placeById.cafe.title} with %1 awning`, field: { type: 'field_dropdown', name: 'COLOR', options: paint(...paintChoices.cafe) } },
   park: { message: 'build Showcase Park · fountain %1', field: { type: 'field_checkbox', name: 'FLAG', checked: true } },
-  portal: { message: 'open Meadow Portal glowing %1', field: { type: 'field_dropdown', name: 'COLOR', options: paint('lime', 'sky', 'coral', 'lilac') } },
+  portal: { message: 'open Meadow Portal glowing %1', field: { type: 'field_dropdown', name: 'COLOR', options: paint(...paintChoices.portal) } },
 }
 const typeOf = (id: PlaceId) => `pl_${id}`
 export const placeOfType = (type: string) => (type.startsWith('pl_') ? (type.slice(3) as PlaceId) : null)
@@ -44,6 +51,14 @@ export function registerBlocks() {
   Blockly.config.snapRadius = 48
   Blockly.config.connectingSnapRadius = 68
   Blockly.common.defineBlocksWithJsonArray([
+    {
+      type: 'tour_slot', message0: 'Drop your block here', previousStatement: 'place', nextStatement: 'place',
+      style: 'page_blocks',
+    },
+    {
+      type: 'guide_slot', message0: 'Drop the blue Welcome Gate block here', previousStatement: 'place', nextStatement: 'place',
+      style: 'page_blocks',
+    },
     {
       type: 'is_island', message0: 'when the island wakes up %1 %2', args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'PLACES', check: 'place' }],
       style: 'page_blocks', tooltip: 'Everything snapped in here appears on the island.',

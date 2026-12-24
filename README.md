@@ -1,5 +1,7 @@
 # Sprout 🌱 — learn to code by building a world
 
+Track open improvements and verified fixes in the [Sprout improvement checklist](SPROUT-CHECKLIST.md).
+
 Sprout is a playful, game-like way to learn programming. Instead of typing code, people snap colourful
 blocks together and watch them come alive in a 3D world. It is for everyone who is curious — beginners,
 kids, parents, teachers and teams.
@@ -38,13 +40,19 @@ There is no separate "classic" landing page: every piece of information lives in
 
 ### Visitor flow
 
-1. **Intro screen.** A slowly rotating aerial view of the island, with *“Welcome to Sprout island.”* and three ways in:
-   - **Press to start exploring**: leads to the avatar creator, then the island.
-   - **Just watch it build**: the island builds itself, block by block.
-   - **See all places**: a plain, readable list of everything (for people who prefer reading).
+1. **Intro screen.** “Welcome to Sprout.” appears above the rotating island.
+   - **Start exploring** opens the avatar creator for new players. Returning players can continue exploring their island.
+   - **Start coding lessons** opens Coding Foundations in Meadow.
+   - **Create your own island** opens the new project templates in Atelier.
+   - **Menu** contains **Watch it build** and **See all places**. The read-only demo returns to your island automatically. Choose **Stop** or **Back to my island** to return early. The directory lists all eight places and their activities.
 2. **Create your explorer.** Name, colour, hat (none, cap, beanie, sprout, crown, headphones) and face (happy, cool, wink).
    The camera is a close-up in the world. Anything between the camera and the character is clipped away, and the ground is never clipped.
-3. **Explore.** Walk around, click the floating labels to read about each place, and build the island with blocks.
+3. **Build your first gate.** After **Let’s go!**, Pip meets new players on an empty island. Drag the blue Welcome Gate block into the green start block or choose **Snap it for me**. The gate appears and its sign updates as you type an island name.
+4. **Walk with Pip.** Confirm the island name with **Keep building**. Walk along the golden trail with WASD or the arrow keys, click the ground or click the yellow flag to follow the road to the next entrance.
+5. **Build each stop.** Snap in the building block. After the Block Workshop appears, try repainting it and watch the roof change. The Atelier offers projects and free exploration. At the Meadow Portal, walk through for coding lessons or head straight to Quest Arena. Returning from lessons resumes the tour.
+6. **Bring the island to life.** After the last building, Pip shows how to release butterflies, invite friends and change the time of day. Each block takes effect as soon as it snaps in. If the island is already built, open **Menu → Island life tour**.
+
+The tutorial saves each step in this browser. **Skip tutorial** returns to the island and keeps anything already built. With a saved gate and unfinished stops, choose **Menu → Resume island tour** on the welcome screen. **Menu → Replay tutorial** lets you practice the first gate on a separate island. The practice gate and its name never replace the saved island.
 
 ### Places (the content)
 
@@ -55,11 +63,11 @@ The island text and course list live in `src/world/places.ts`.
 | 1 | Welcome Gate | Arrival Beach | What Sprout is, and that it is for everyone |
 | 2 | Block Workshop | Learning Quarter | How blocks work (sequences, events) |
 | 3 | Atelier | Learning Quarter | Build, save, and share your own projects |
-| 4 | Quest Arena | Arena Hill | Replayable coding puzzles with personal bests |
-| 5 | Clubhause | The Village | Planned private groups and shared challenges for friends, clubs and classes |
-| 6 | Village Café | The Village | Planned public discussions for coding questions, hints and tips |
-| 7 | Showcase Park | North-east | Discover, play, and remix published projects |
-| 8 | Meadow Portal | Sky islet | Browse and resume guided coding courses |
+| 4 | Meadow Portal | Sky islet | Browse and resume guided coding courses |
+| 5 | Quest Arena | Arena Hill | Replayable coding puzzles with personal bests |
+| 6 | Clubhouse | The Village | Planned private groups and shared challenges for friends, clubs and classes |
+| 7 | Village Café | The Village | Planned public discussions for coding questions, hints and tips |
+| 8 | Showcase Park | North-east | Discover, play, and remix published projects |
 
 Each place starts as a **construction site** (dashed ring, cones, floating block, 🔒 label). Snapping its block
 into **“when the island wakes up”** builds it with a pop and dust puff. Its full **compound** appears too:
@@ -72,11 +80,11 @@ Label states: 🔒 construction site, **!** built but not yet read, ✓ read.
 The editor slides in from the left (**B** key or the *Blocks* button). Toolbox categories:
 
 - **Learn**: Welcome Gate, Block Workshop, Atelier, Quest Arena.
-- **Community**: Clubhause, Village Café, Showcase Park, Meadow Portal.
+- **Community**: Meadow Portal, Clubhouse, Village Café, Showcase Park.
 - **Life**: invite friends (wandering islanders), release butterflies, set the time (day / sunset / night).
 
 Most place blocks have an option that changes the building: the gate sign text, the workshop paint colour,
-the number of prototypes, the arena flag colour, the Clubhause bell, the café awning, the park fountain and the portal glow.
+the number of prototypes, the arena flag colour, the Clubhouse bell, the café awning, the park fountain and the portal glow.
 
 Custom (non-Blockly-looking) UI: an icon rail with progress badges and a "next" sparkle, a **compost bin**
 instead of the trash can, and a **garden-tools dock** with undo, redo, zoom, find-start and tidy.
@@ -89,7 +97,8 @@ All island geography is pure math, shared by the 3D scene, the minimap and the c
 - A **river** crosses the island. **Bridges** are generated automatically wherever a path crosses it.
 - **Arena Hill** with pine trees, a **lily pond** with a duck, a **beach** with palms, a lighthouse, a windmill, a hot-air balloon, signposts, three plazas (block statue, gazebo, clock tower), a lamp-lit avenue and a running trail.
 - `S` (default `1.3`) scales the whole island.
-- `walkable()`, `heightAt()` and `route()` handle walking. Click-to-walk follows the paths and bridges and never crosses water.
+- Clicking a building or its label follows the paths and bridges to the entrance. Short ground clicks can go directly across clear land. The expanded map offers instant travel.
+- Run `node tests/island-walk.mjs` after changing roads, buildings or scenery. It checks road clearance, every pair of entrances, the guided route and approaches from beside lamps, seats and landmarks.
 
 ### Controls
 
@@ -281,6 +290,7 @@ src/
 | Key | Contents |
 |---|---|
 | `sprout.island.v1` | island blocks workspace |
+| `sprout.firstGate.v1` | gate step and sign, practice status, walking tour stop, position and block settings, or a completion marker |
 | `sprout.look` | explorer look used on the island and in courses |
 | `sprout.read` | places already read |
 | `sprout.achievements` | unlocked achievements |
@@ -292,7 +302,7 @@ src/
 | `sprout.atelier.layout.v1` | island editor drawer width and open state |
 | `sprout.pg.code.<lessonId>` | blocks workspace per lesson |
 
-Reset everything with `localStorage.clear()` in the browser console, or use the in-app **Reset** buttons.
+On Sprout Island, **Reset** asks before clearing the island blocks. Choose **Keep my island** or press Escape to cancel. Confirming **Reset island** preserves your explorer, course progress and other projects.
 
 ---
 

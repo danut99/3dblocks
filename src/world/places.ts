@@ -29,7 +29,7 @@ const rawPlaces: Place[] = [
   {
     id: 'gate', group: 'learn', title: 'Welcome Gate', color: '#4f8ff0', x: 0, z: 21, radius: 3.4,
     teaser: 'Where your Sprout journey begins.',
-    eyebrow: 'Stop 1 · What is Sprout',
+    eyebrow: 'What is Sprout',
     body: [
       'Sprout is a playground for learning to code. Instead of typing, you snap colourful blocks together — and every block makes something happen in a living 3D world.',
       'It’s for everyone: curious beginners, kids, parents, teachers and teams. If you can drag a block, you can code.',
@@ -39,7 +39,7 @@ const rawPlaces: Place[] = [
   {
     id: 'workshop', group: 'learn', title: 'Block Workshop', color: '#f0703f', x: -15, z: 19, radius: 3.8,
     teaser: 'See how one block becomes real code.',
-    eyebrow: 'Stop 2 · How blocks work',
+    eyebrow: 'How blocks work',
     body: [
       'Every block is one instruction. Snap blocks in order and the world runs them from top to bottom — that’s a program.',
       'Find the Workshop block in Learn and snap it under “when the island wakes up”. Change its paint colour to repaint the Workshop.',
@@ -51,7 +51,7 @@ const rawPlaces: Place[] = [
     // Keep the original plot ID so saved island workspaces still build this place.
     id: 'lab', group: 'learn', title: 'Atelier', color: '#2fb6a3', x: -26, z: 10, radius: 3.8,
     teaser: 'Build your own playable projects.',
-    eyebrow: 'Stop 3 · Build and code',
+    eyebrow: 'My projects',
     body: [
       'Design a level, give your explorer a program, and test it right away. Save your drafts in My Projects and share a playable copy when it’s ready.',
     ],
@@ -59,9 +59,19 @@ const rawPlaces: Place[] = [
     ctas: [{ label: 'Open My Projects', action: 'atelier' }, { label: 'New project', action: 'newProject' }],
   },
   {
+    id: 'portal', group: 'community', title: 'Meadow Portal', color: '#8fd14f', x: 0, z: -39, radius: 3.6,
+    teaser: 'Step through to learn coding across seven worlds.',
+    eyebrow: 'Coding lessons',
+    body: [
+      'Start with First steps, then unlock new worlds as you solve puzzles and build your coding skills.',
+    ],
+    chips: ['Seven worlds', 'Guided lessons'],
+    ctas: [{ label: 'Start coding lessons', action: 'meadow' }],
+  },
+  {
     id: 'arena', group: 'learn', title: 'Quest Arena', color: '#f2b632', x: -16, z: -14.5, radius: 4,
     teaser: 'Explore a collection of replayable coding challenges.',
-    eyebrow: 'Stop 4 · Coding challenges',
+    eyebrow: 'Coding challenges',
     body: [
       'Explore worlds built for the Arena. Bridge gaps between floating decks, warp between paired pads, or aim beams at crystals. Pick a puzzle and come back anytime to beat your best block count.',
       'At the Island Jam, build an island in Atelier from a shared brief and vote for your favorite entry when voting opens.',
@@ -71,9 +81,9 @@ const rawPlaces: Place[] = [
   },
   {
     // Keep the original plot ID so saved island workspaces still build this place.
-    id: 'school', group: 'community', title: 'Clubhause', color: '#e2554f', x: 14, z: 19, radius: 3.8,
+    id: 'school', group: 'community', title: 'Clubhouse', color: '#e2554f', x: 14, z: 19, radius: 3.8,
     teaser: 'A meeting place for friends, coding clubs and classes.',
-    eyebrow: 'Stop 5 · Groups & challenges',
+    eyebrow: 'Groups & challenges',
     body: [
       'A meeting place for friends, coding clubs and classrooms to build together.',
       'Group features are planned. You’ll be able to invite friends or classmates to a private group, pick a shared challenge and see what everyone builds.',
@@ -83,7 +93,7 @@ const rawPlaces: Place[] = [
   {
     id: 'cafe', group: 'community', title: 'Village Café', color: '#a58bff', x: 25, z: 9, radius: 3.6,
     teaser: 'Ask a coding question or help another explorer.',
-    eyebrow: 'Stop 6 · Community discussions',
+    eyebrow: 'Community discussions',
     body: [
       'Everyone is welcome at the Village Café, from first-time explorers to experienced builders.',
       'Public discussions are planned. You’ll be able to ask for a hint when you’re stuck, talk through how a block works or share something you’ve learned.',
@@ -93,27 +103,17 @@ const rawPlaces: Place[] = [
   {
     id: 'park', group: 'community', title: 'Showcase Park', color: '#5aa832', x: 14, z: -18, radius: 3.8,
     teaser: 'Worlds built by the Sprout community.',
-    eyebrow: 'Stop 7 · Community',
+    eyebrow: 'Community',
     body: [
       'Play projects published by other Sprout builders. If a level gives you an idea, remix it into your own editable copy in the Atelier.',
     ],
     chips: ['Play', 'Remix'],
     ctas: [{ label: 'Browse projects', action: 'showcase' }],
   },
-  {
-    id: 'portal', group: 'community', title: 'Meadow Portal', color: '#8fd14f', x: 0, z: -39, radius: 3.6,
-    teaser: 'Step through to learn coding across seven worlds.',
-    eyebrow: 'Stop 8 · Guided courses',
-    body: [
-      'Start with First steps, then unlock new worlds as you solve puzzles and build your coding skills.',
-    ],
-    chips: ['Seven worlds', 'Guided lessons'],
-    ctas: [{ label: 'Browse courses', action: 'meadow' }],
-  },
 ]
 
 /** Places sit in roomy compounds, scaled with the island. */
-export const places: Place[] = rawPlaces.map((place) => ({ ...place, x: place.x * S, z: place.id === 'portal' ? -40 * S : place.z * S, radius: place.id === 'portal' ? 4 : place.radius * 1.45 }))
+export const places: Place[] = rawPlaces.map((place, index) => ({ ...place, eyebrow: `Stop ${index + 1} · ${place.eyebrow}`, x: place.x * S, z: place.id === 'portal' ? -40 * S : place.z * S, radius: place.id === 'portal' ? 4 : place.radius * 1.45 }))
 
 export const placeById = Object.fromEntries(places.map((place) => [place.id, place])) as Record<PlaceId, Place>
 
