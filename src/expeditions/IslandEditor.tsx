@@ -19,7 +19,7 @@ import { blockDetails, blockPoint, bridgeBlock, bridgeStyles, focusIsland, pathS
   nearestLand, objectFromBlock, readIsland, regroupIsland, registerIslandBlocks, ruleFromBlock, ruleLabels, setBlockPoint, worldStart } from './islandBlocks'
 import { characterLooks, islandProblem, objectLabels, playableIsland } from './islandProject'
 import type { IslandObject, IslandProjectMap, IslandRule } from './islandProject'
-import { buildingKinds, colourKinds, expeditions, interactive, usedOnOpen, islandLooks, lakeDepth, lakeShapes, lakeWidth, radiusKinds, radiusMax, radiusMin, scaleRange, siteScale, sportScales } from './maps'
+import { buildingKinds, colourKinds, expeditions, interactive, usedOnOpen, islandLooks, lakeDepth, lakeShapes, lakeWidth, radiusKinds, radiusMax, radiusMin, scaleRange, seatKinds, siteScale, sportScales, groupCountRange, groupGap, groupLayouts, groupTypes, isGroupKind } from './maps'
 import type { BridgeStyle, IslandShape, IslandStyle, IslandTerrain, PathStyle, SceneryAmount } from './maps'
 import './islandEditor.css'
 
@@ -171,12 +171,35 @@ function Dimension({ label, value, onCommit }: { label: string; value: number; o
   </Field>
 }
 
-function ObjectDetails({ object, onName, onDetails, onTurn, onSize }: {
+const layoutMarks: Record<string, string> = { cluster: '🌳', row: '➖', circle: '⭕', grid: '▦' }
+
+/** How many, what kind and how they are laid out, for a group block. Each control writes straight to the block's fields. */
+function GroupDetails({ object, onField }: { object: IslandObject; onField: (name: string, value: string | number) => void }) {
+  if (!object.group || !isGroupKind(object.kind)) return null
+  const kind = object.kind
+  const { type, count, layout, gap, seed } = object.group
+  const { types, mixed } = groupTypes[kind]
+  return <>
+    {(types.length > 1 || mixed) && <Chips label="Type" value={type}
+      options={[...types.map(([label, id]) => ({ id: id as string, label })), ...(mixed ? [{ id: 'mixed', label: 'Mixed', mark: '🎲' }] : [])]}
+      onChange={(next) => { onField('TYPE', next); onField('GAP', groupGap(kind, next)) }} />}
+    <Size label="How many" value={count} min={groupCountRange[0]} max={groupCountRange[1]} step={1} onCommit={(value) => onField('COUNT', value)} />
+    {count > 1 && <>
+      <Chips label="Layout" value={layout} options={groupLayouts.map(([label, id]) => ({ id, label, mark: layoutMarks[id] }))}
+        onChange={(next) => onField('LAYOUT', next)} />
+      <Size label="Gap" value={gap} min={0} max={10} step={0.2} onCommit={(value) => onField('GAP', value)} />
+      {(layout === 'cluster' || type === 'mixed') && <button type="button" className="toy-btn small" onClick={() => onField('SEED', (seed + 1) % 100)}>🎲 Shuffle</button>}
+    </>}
+  </>
+}
+
+function ObjectDetails({ object, onName, onDetails, onTurn, onSize, onField }: {
   object: IslandObject
   onName: (name: string) => void
   onDetails: (changes: Partial<IslandObject>) => void
   onTurn: (degrees: number) => void
   onSize: (radius: number) => void
+  onField: (name: string, value: string | number) => void
 }) {
   const building = buildingKinds.has(object.kind)
   const choices = object.choices
@@ -185,7 +208,8 @@ function ObjectDetails({ object, onName, onDetails, onTurn, onSize }: {
   }
   return (
     <>
-      <EditText label="Name" value={object.name} onChange={onName} limit={60} />
+      {!object.group && <EditText label="Name" value={object.name} onChange={onName} limit={60} />}
+      <GroupDetails object={object} onField={onField} />
       {object.kind === 'lake' && <>
         <Chips label="Lake shape" value={object.lakeShape ?? 'round'}
           options={lakeShapes.map(([label, id]) => ({ id, label }))} onChange={(lakeShape) => onDetails({ lakeShape, outline: undefined })} />
@@ -202,7 +226,7 @@ function ObjectDetails({ object, onName, onDetails, onTurn, onSize }: {
       </>}
       {colourKinds[object.kind] && <ColourPicker set={colourKinds[object.kind]} value={object.colour}
         onChange={(colour) => onDetails({ colour })} />}
-      {turnable(object.kind) && <Size label="Turn" value={object.turn ?? 0} min={0} max={345} step={15} unit="°" onCommit={onTurn} />}
+      {(turnable(object.kind) || object.group) && <Size label="Turn" value={object.turn ?? 0} min={0} max={345} step={15} unit="°" onCommit={onTurn} />}
       {!interactive(object) && <label className="island-check"><input type="checkbox" checked={!!object.marker}
         onChange={(event) => onDetails({ marker: event.target.checked || undefined })} /> Show on the island map</label>}
       {building && <p className="island-tip">{object.kind === 'gate' ? 'The sign shows this name. ' : ''}Write a message and players can walk up and read it, like the places on the main island. Leave it empty and it is just scenery.</p>}
@@ -227,6 +251,12 @@ function ObjectDetails({ object, onName, onDetails, onTurn, onSize }: {
 }
 
 function RuleDetails({ rule, map, onChange }: { rule: IslandRule; map: IslandProjectMap; onChange: (rule: IslandRule) => void }) {
+  if (rule.kind === 'sit') return <>
+    <Pick label="Seat" value={rule.target} choices={map.objects.filter(({ kind }) => seatKinds[kind])} placeholder="Choose a bench, bean bag…"
+      onChange={(target) => onChange({ ...rule, target })} />
+    <p className="island-tip">Walk up to this seat and press F to sit down; press F again or walk away to stand up.</p>
+  </>
+  if (rule.kind === 'jump') return <p className="island-tip">Press Space to jump while exploring this island.</p>
   const objects = map.objects.filter(interactive)
   const triggers = objects.filter((object) => object.id !== rule.target)
   return (
@@ -241,6 +271,7 @@ function RuleDetails({ rule, map, onChange }: { rule: IslandRule; map: IslandPro
   )
 }
 
+const ruleNames: Record<IslandRule['kind'], string> = { unlock: 'Unlock rule', finish: 'Finish rule', sit: 'Sit rule', jump: 'Jump rule' }
 const clampWorld = (value: number) => Math.max(-200, Math.min(200, value))
 const islandOf = (workspace: Blockly.Workspace) => workspace.getBlocksByType(landBlock, true)[0] ?? null
 
@@ -409,7 +440,7 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
     }),
     ...[...[...map.bridges, ...(map.rivers ?? []), ...(map.roads ?? [])].filter(({ from }) => owners(from) < 0), ...map.objects.filter((object) => owners(object) < 0)]
       .map(({ id, name }) => ({ id, name, group: 'Between islands' })),
-    ...map.rules.map((rule, index) => ({ id: rule.id, name: (rule.kind === 'finish' ? 'Finish rule ' : 'Unlock rule ') + (index + 1), group: 'Rules' }))]
+    ...map.rules.map((rule, index) => ({ id: rule.id, name: ruleNames[rule.kind] + ' ' + (index + 1), group: 'Rules' }))]
   const attached = !!selected && pieces.some(({ id }) => id === selected.id)
 
   function select(id: string) {
@@ -621,11 +652,12 @@ function BlockWorkspace({ title, map, editor, capture, onChange }: Props) {
   </>
   else if (selected && isObjectBlock(selected)) {
     const object = objectFromBlock(selected)
-    const { id, name, kind: objectKind, character, x, z, turn, size, ...details } = object
+    const { id, name, kind: objectKind, character, x, z, turn, size, group, ...details } = object
     inspector = <ObjectDetails key={id} object={{ ...object, name: String(selected.getFieldValue('NAME')) }} onName={(value) => selected.setFieldValue(value, 'NAME')}
       onDetails={(changes) => saveData({ ...details, ...changes })}
       onTurn={(degrees) => selected.setFieldValue(degrees, 'TURN')}
-      onSize={(radius) => selected.setFieldValue(radius, 'SIZE')} />
+      onSize={(radius) => selected.setFieldValue(radius, 'SIZE')}
+      onField={(name, value) => selected.setFieldValue(value, name)} />
   } else if (selected && isRuleBlock(selected)) inspector =
     <RuleDetails rule={ruleFromBlock(selected)} map={map} onChange={({ target, after }) => saveData({ target, after })} />
 
@@ -789,7 +821,8 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
     const current = capture.current?.() ?? map
     const triggers = new Set(current.objects.filter(interactive).map(({ id }) => id))
     const targets = new Set([...triggers, ...current.bridges.map(({ id }) => id)])
-    const incomplete = current.rules.some(({ kind, target, after }) => (kind === 'unlock' && !targets.has(target)) ||
+    const seats = new Set(current.objects.filter(({ kind }) => seatKinds[kind]).map(({ id }) => id))
+    const incomplete = current.rules.some(({ kind, target, after }) => kind === 'jump' ? false : kind === 'sit' ? !seats.has(target) : (kind === 'unlock' && !targets.has(target)) ||
       !after.length || after.some((id) => !triggers.has(id) || id === target))
     const problem = incomplete && action === 'share' ? 'Finish setting up your attached rules before sharing.' : islandProblem(playableIsland(projectTitle, current))
     setMessage(problem)

@@ -103,6 +103,8 @@ export function IslandPlay({ map, project }: {
   const keys = useRef(new Set<string>())
   const pins = useRef(new Map<string, HTMLButtonElement>())
   const pending = useRef<Site | null>(null)
+  const actions = useRef({ sit: false, jump: false })
+  const [seat, setSeat] = useState<{ site: Site; seated: boolean } | null>(null)
   const ground = useMemo(() => makeGround(map, found), [map, found])
   const paused = journal || !!reading
   const finished = map.goals.length > 0 && map.goals.every(({ sites }) => complete(sites, found))
@@ -188,6 +190,12 @@ export function IslandPlay({ map, project }: {
       } else if (event.code === 'KeyE' && near && !event.repeat) {
         event.preventDefault()
         examine(near)
+      } else if (event.code === 'KeyF' && !event.repeat) {
+        event.preventDefault()
+        actions.current.sit = true
+      } else if (event.code === 'Space' && !event.repeat && map.jump !== false) {
+        event.preventDefault()
+        actions.current.jump = true
       } else if (event.code === 'KeyJ' && !event.repeat) {
         event.preventDefault()
         openJournal()
@@ -206,7 +214,7 @@ export function IslandPlay({ map, project }: {
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', clear)
     }
-  }, [near, paused])
+  }, [near, paused, map.jump])
 
   function openJournal() {
     keys.current.clear()
@@ -245,7 +253,8 @@ export function IslandPlay({ map, project }: {
     <main className="lp-app expedition-play" data-world={id} data-overview={overview} style={mapStyle(map)}>
       <div className="expedition-stage">
         <ExpeditionScene map={map} look={look} found={found} angles={angles} keys={keys} pins={pins} paused={paused} overview={overview}
-          walker={walker} waypoints={waypoints} ground={ground} onArrive={arrive} onWalk={move} />
+          walker={walker} waypoints={waypoints} ground={ground} onArrive={arrive} onWalk={move}
+          actions={actions} onSeat={(site, seated) => setSeat(site && { site, seated })} />
       </div>
       <header className="expedition-hud">
         {project ? <div className="expedition-play-actions">{project.controls}</div> : <Link href={expeditionPath()}><ArrowLeft size={16} /> Expeditions</Link>}
@@ -279,8 +288,11 @@ export function IslandPlay({ map, project }: {
         {near && !paused && <button className="toy-btn expedition-primary" type="button" onClick={() => examine(near)}>
           <kbd>E</kbd> {near.kind === 'secret' && !found.includes(near.id) ? 'Investigate the glimmer' : near.name}
         </button>}
+        {seat && !paused && !overview && <button className="toy-btn" type="button" onClick={() => { actions.current.sit = true }}>
+          <kbd>F</kbd> {seat.seated ? 'Stand up' : 'Sit on ' + seat.site.name}
+        </button>}
         <p className="expedition-controls"><Footprints size={15} /> <span>{overview ? 'Click a place to walk there · right-drag to turn · scroll to zoom · M or Esc to go back'
-          : 'WASD, arrows, or tap the ground to walk · right-drag to turn · scroll to zoom · M for the map'}</span></p>
+          : 'WASD, arrows, or tap the ground to walk' + (map.jump !== false ? ' · Space to jump' : '') + ' · right-drag to turn · scroll to zoom · M for the map'}</span></p>
       </div>
       {journal && (
         <StoryDialog title="Field journal" onClose={() => setJournal(false)}>

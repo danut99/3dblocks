@@ -6,8 +6,10 @@ export type Site = Point & {
   id: string
   name: string
   kind: 'keeper' | 'supply' | 'lantern' | 'beacon' | 'vane' | 'observatory' | 'greenhouse' | 'secret' | 'sign' | 'switch' | 'tree' | 'flowers' | 'rocks' | 'pond' | 'butterflies' | 'grass' | 'grove' | 'blossoms' | 'boulders' | 'clearing'
-    | 'pine' | 'palm' | 'willow' | 'cherry' | 'bush' | 'flowerbush' | 'lilies' | 'lake' | 'puddle' | DecorKind | BuildingKind
+    | 'pine' | 'palm' | 'willow' | 'cherry' | 'bush' | 'flowerbush' | 'lilies' | 'lake' | 'puddle' | DecorKind | BuildingKind | GroupKind
   character?: Character
+  /** Several of the same thing laid out together; only for group kinds. */
+  group?: Group
   /** Which way a building faces, in degrees. */
   turn?: number
   /** Legacy radius used by ponds and by lake projects saved before width/depth were added. */
@@ -64,7 +66,7 @@ export const buildingKinds: ReadonlySet<string> = new Set<BuildingKind>([
 export const footprint = (kind: string) => kind === 'tennis' ? 13.5 : kind === 'padel' ? 12.5
   : kind === 'football' ? 10.5 : kind === 'clubmodern' || kind === 'basketball' ? 7.6
   : kind === 'shed' ? 3.4 : kind === 'boathouse' ? 4.6 : 6.5
-export const scenery: ReadonlySet<string> = new Set(['tree', 'flowers', 'rocks', 'pond', 'butterflies', 'grass', 'grove', 'blossoms', 'boulders', 'clearing',
+export const scenery: ReadonlySet<string> = new Set(['tree', 'flowers', 'rocks', 'pond', 'butterflies', 'grass', 'grove', 'blossoms', 'boulders', 'clearing', 'trees', 'plants', 'stones', 'row',
   'pine', 'palm', 'willow', 'cherry', 'bush', 'flowerbush', 'lilies', 'lake', 'puddle', ...decorKinds, ...buildingKinds])
 /** Buildings only become something to talk to once you give them a message. */
 /** Talking to someone or reading a sign or building's message happens as soon as it opens; no extra button. */
@@ -116,10 +118,119 @@ export function lakeContains(lake: Site, point: Point, padding = 0) {
 }
 /** Pieces you can recolour, and which swatch set they use. */
 export const colourKinds: Readonly<Record<string, 'trees' | 'flowers' | 'rocks' | 'fabric'>> = {
+  trees: 'trees', plants: 'flowers', stones: 'rocks',
   tree: 'trees', grove: 'trees', flowers: 'flowers', blossoms: 'flowers', rocks: 'rocks', boulders: 'rocks',
   pine: 'trees', willow: 'trees', bush: 'trees', flowerbush: 'flowers', cherry: 'flowers',
   beanbag: 'fabric',
 }
+
+/** Groups: one block that places several trees, plants, rocks or fence pieces, laid out together. */
+export type GroupKind = 'trees' | 'plants' | 'stones' | 'row'
+export type GroupLayout = 'cluster' | 'row' | 'circle' | 'grid'
+/** `type` is one member kind, or `mixed` for a random mix of the group's kinds. `gap` is the space left between neighbours. */
+export type Group = { type: string; count: number; layout: GroupLayout; gap: number; seed: number }
+export const groupLayouts: [string, GroupLayout][] = [['cluster', 'cluster'], ['in a row', 'row'], ['in a circle', 'circle'], ['in a grid', 'grid']]
+/** What each group can hold: [label, member kind, how wide one is, default gap]. */
+export const groupTypes: Readonly<Record<GroupKind, { mixed: boolean; types: [string, Site['kind'], number, number][] }>> = {
+  trees: { mixed: true, types: [['Classic tree', 'tree', 1.6, 0.8], ['Pine', 'pine', 1.4, 0.8], ['Palm', 'palm', 1.6, 1], ['Willow', 'willow', 2.2, 0.6], ['Cherry blossom', 'cherry', 1.8, 0.7]] },
+  plants: { mixed: true, types: [['Wildflowers', 'flowers', 1, 0.2], ['Green bush', 'bush', 1.1, 0.3], ['Flowering bush', 'flowerbush', 1.1, 0.3], ['Lilies & reeds', 'lilies', 1.2, 0.2]] },
+  stones: { mixed: false, types: [['Rocks', 'rocks', 1.4, 0.3]] },
+  row: { mixed: false, types: [['Wooden fence', 'fence', 3.15, 0], ['Stone wall', 'wall', 3.15, 0], ['Hedge', 'hedge', 3, 0], ['Posts', 'posts', 3.6, 0],
+    ['Lamp post', 'lamppost', 0.5, 3], ['Ground lantern', 'groundlamp', 0.4, 2], ['Torch', 'torch', 0.4, 2.5]] },
+}
+export const isGroupKind = (kind: string): kind is GroupKind => kind in groupTypes
+export const groupCountRange = [1, 40] as const
+export function defaultGroup(kind: GroupKind, type = groupTypes[kind].types[0][1] as string, count = 1, layout: GroupLayout = 'cluster'): Group {
+  return { type, count, layout, gap: groupGap(kind, type), seed: 0 }
+}
+/** A group's name, made from what it holds: "Pine", "5 × Pine", "Mixed trees". */
+export function groupName(kind: GroupKind, group: Group) {
+  const label = group.type === 'mixed' ? 'Mixed ' + kind : groupTypes[kind].types.find(([, id]) => id === group.type)?.[0] ?? groupTypes[kind].types[0][0]
+  return group.count > 1 ? group.count + ' × ' + label : label
+}
+/** The gap a group starts with for a member type, so fences join up and lamps stand apart. */
+export const groupGap = (kind: GroupKind, type: string) => groupTypes[kind].types.find(([, id]) => id === type)?.[3] ?? groupTypes[kind].types[0][3]
+
+/** A repeatable pseudo-random number from a few inputs, so a group keeps its look while you edit. */
+function groupHash(...values: number[]) {
+  let h = 2166136261
+  for (const value of values) { h ^= Math.floor(value * 1000) | 0; h = Math.imul(h, 16777619) }
+  h ^= h >>> 13
+  h = Math.imul(h, 0x5bd1e995)
+  h ^= h >>> 15
+  return (h >>> 0) / 4294967296
+}
+
+const groupCache = new WeakMap<object, Site[]>()
+/** Every piece a group places, as ordinary scenery in world coordinates (turned with the group). */
+export function groupMembers(site: Pick<Site, 'id' | 'kind' | 'x' | 'z' | 'turn' | 'colour' | 'group' | 'name'>): Site[] {
+  const cached = groupCache.get(site)
+  if (cached) return cached
+  const members = layOutGroup(site)
+  groupCache.set(site, members)
+  return members
+}
+
+function layOutGroup(site: Pick<Site, 'id' | 'kind' | 'x' | 'z' | 'turn' | 'colour' | 'group' | 'name'>): Site[] {
+  if (!site.group || !isGroupKind(site.kind)) return []
+  const { types, mixed } = groupTypes[site.kind]
+  const { count: wanted, layout, gap, seed } = site.group
+  const count = Math.max(groupCountRange[0], Math.min(groupCountRange[1], Math.round(wanted) || 1))
+  const pool = mixed && site.group.type === 'mixed' ? types : types.filter(([, id]) => id === site.group!.type)
+  const picks = pool.length ? pool : [types[0]]
+  const step = Math.max(...picks.map(([, , width]) => width)) + Math.max(0, gap)
+  const natural = site.kind !== 'row'
+  const kindOf = (i: number) => picks.length === 1 ? picks[0][1] : picks[Math.floor(groupHash(seed, i, 7) * picks.length) % picks.length][1]
+  // Positions before the group's own turn, with each piece's turn in radians (fences follow the line they make).
+  const spots: { x: number; z: number; angle: number }[] = []
+  if (count === 1) spots.push({ x: 0, z: 0, angle: 0 })
+  else if (layout === 'row') for (let i = 0; i < count; i++) spots.push({ x: (i - (count - 1) / 2) * step, z: 0, angle: 0 })
+  else if (layout === 'circle') {
+    const radius = Math.max(step * count / (Math.PI * 2), step * 0.75)
+    for (let i = 0; i < count; i++) {
+      const a = i / count * Math.PI * 2
+      spots.push({ x: Math.cos(a) * radius, z: Math.sin(a) * radius, angle: -a - Math.PI / 2 })
+    }
+  } else if (layout === 'grid') {
+    const columns = Math.ceil(Math.sqrt(count))
+    const rows = Math.ceil(count / columns)
+    for (let i = 0; i < count; i++) {
+      const column = i % columns
+      const row = Math.floor(i / columns)
+      const inRow = row === rows - 1 ? count - row * columns : columns
+      spots.push({ x: (column - (inRow - 1) / 2) * step, z: (row - (rows - 1) / 2) * step, angle: 0 })
+    }
+  } else {
+    // A loose, natural clump: random spots inside a circle that grows with the count, never too close together.
+    const radius = step * Math.sqrt(count) * 0.62
+    for (let i = 0; spots.length < count; i++) {
+      const a = groupHash(seed, i, 1) * Math.PI * 2
+      const d = Math.sqrt(groupHash(seed, i, 2)) * radius * (1 + Math.floor(i / (count * 12)) * 0.25)
+      const p = { x: Math.cos(a) * d, z: Math.sin(a) * d, angle: groupHash(seed, i, 3) * Math.PI * 2 }
+      if (i < count * 60 && spots.some((other) => Math.hypot(p.x - other.x, p.z - other.z) < step * 0.92)) continue
+      spots.push(p)
+    }
+  }
+  const turn = -(site.turn ?? 0) * Math.PI / 180
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
+  return spots.map((spot, i) => {
+    // A little wobble keeps rows and grids of plants from looking machine-made.
+    const wobble = natural && layout !== 'cluster' && count > 1 ? step * 0.12 : 0
+    const x = spot.x + (groupHash(seed, i, 4) - 0.5) * wobble
+    const z = spot.z + (groupHash(seed, i, 5) - 0.5) * wobble
+    const kind = kindOf(i)
+    return {
+      id: site.id + '#' + i, name: site.name, kind, text: '', action: '', result: '',
+      x: site.x + x * cos + z * sin, z: site.z - x * sin + z * cos,
+      turn: ((-(turn + spot.angle) * 180 / Math.PI) % 360 + 360) % 360,
+      ...(site.colour && colourKinds[kind] ? { colour: site.colour } : {}),
+    }
+  })
+}
+/** How far a group reaches from its middle, so automatic scenery keeps clear. */
+export const groupReach = (site: Site) => Math.max(1.5, ...groupMembers(site).map((member) => Math.hypot(member.x - site.x, member.z - site.z) + 1.4))
+
 export type SceneryAmount = 'none' | 'few' | 'normal' | 'lots'
 export type River = { id?: string; from: Point; to: Point; width: number; style?: PathStyle; points?: Point[] }
 export type IslandShape = 'pebble' | 'round' | 'cove' | 'jagged'
@@ -147,7 +258,30 @@ export type Expedition = {
   goals: { text: string; sites: string[] }[]
   finale: string
   next: ExpeditionId
+  /** Seats the explorer may sit on; every seat when left out. */
+  seats?: string[]
+  /** Whether the explorer can jump; yes when left out. */
+  jump?: boolean
 }
+
+/** Pieces you can sit on, in the piece's own turned frame: the seat top, how far forward of the middle the sitter is
+ * (so their back clears the backrest), and whether to lie along it instead (hammocks). */
+export const seatKinds: Readonly<Record<string, { height: number; forward: number; lie?: boolean }>> = {
+  bench: { height: 0.47, forward: 0.27 }, beanbag: { height: 0.6, forward: 0.24 }, stool: { height: 0.54, forward: 0.02 },
+  lounger: { height: 0.4, forward: 0.05 }, hammock: { height: 0.55, forward: 0, lie: true },
+}
+export const seatReach = 1.7
+/** A hammock's bed slowly swings about the line between its posts, at this height; the angle at time `t`. */
+export const hammockPivot = 1.15
+export const hammockSway = (t: number) => Math.sin(t * 0.9) * 0.14
+/** Where someone sits on a seat, and which way they face. */
+export function seatSpot(site: Site) {
+  const { height, forward, lie = false } = seatKinds[site.kind]
+  const heading = -(site.turn ?? 0) * Math.PI / 180
+  // Lying down, the head points along the piece's x axis (a hammock's length).
+  return { x: site.x + Math.sin(heading) * forward, z: site.z + Math.cos(heading) * forward, y: height, lie, heading: lie ? heading - Math.PI / 2 : heading }
+}
+export const canSit = (map: Pick<Expedition, 'seats'>, site: Site) => !!seatKinds[site.kind] && (!map.seats || map.seats.includes(site.id))
 
 const crossing = (x1: number, z1: number, x2: number, z2: number, requires?: string[]): Crossing =>
   ({ from: { x: x1, z: z1 }, to: { x: x2, z: z2 }, requires })
@@ -424,7 +558,8 @@ const solidRound = new Set<Site['kind']>([
   'house', 'shop', 'lighthouse', 'windmill', 'gazebo', 'shed', 'clubhouse', 'clubmodern', 'boathouse',
 ])
 
-export function blockedBySite(site: Site, point: Point, pad = 0.36) {
+export function blockedBySite(site: Site, point: Point, pad = 0.36): boolean {
+  if (site.group) return groupMembers(site).some((member) => blockedBySite(member, point, pad))
   if (solidRound.has(site.kind)) {
     const radius = site.kind === 'rocks' ? 0.65 : site.kind === 'lighthouse' || site.kind === 'windmill' ? 1.6
       : site.kind === 'tree' || site.kind === 'pine' || site.kind === 'willow' || site.kind === 'cherry' ? 0.55 : 1.35

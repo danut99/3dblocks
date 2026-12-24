@@ -1,10 +1,10 @@
 import { useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Color, DoubleSide, Shape, Vector2 } from 'three'
+import { BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute, Quaternion, Shape, TubeGeometry, Vector2, Vector3 } from 'three'
 import type { Group, Mesh } from 'three'
 import type { Site } from './maps'
-import { pontoonSize } from './maps'
+import { hammockPivot, hammockSway, pontoonSize } from './maps'
 
 /* Low-poly outdoor pieces for the Atelier: trees, plants, fences, furniture, lights, boats and small buildings. */
 
@@ -211,14 +211,76 @@ function Posts() {
 
 /* ---------- Relax ---------- */
 
+/** A striped sling that sags along its length and curls up at the sides, with a trim tube along each edge. */
+const hammockBed = (() => {
+  const [nu, nv, half, wide] = [28, 14, 1.1, 0.56]
+  const stripes = ['#4fb3e3', '#fff4dc', '#e86a5a', '#f2b632', '#e86a5a', '#fff4dc', '#4fb3e3'].map((hex) => new Color(hex))
+  const positions: number[] = []
+  const colors: number[] = []
+  const index: number[] = []
+  // Heights are relative to the swing pivot between the posts.
+  const point = (u: number, v: number) => new Vector3(u * half, -0.65 + 0.45 * u * u + 0.3 * v * v * (1 - 0.6 * u * u), v * wide * (1 - 0.12 * u * u))
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+    const u = i / nu * 2 - 1
+    const v = j / nv * 2 - 1
+    const { x, y, z } = point(u, v)
+    positions.push(x, y, z)
+    const stripe = stripes[Math.min(stripes.length - 1, Math.floor((v + 1) / 2 * stripes.length))]
+    colors.push(stripe.r, stripe.g, stripe.b)
+  }
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const a = i * (nv + 1) + j
+    index.push(a, a + nv + 1, a + 1, a + 1, a + nv + 1, a + nv + 2)
+  }
+  const sling = new BufferGeometry()
+  sling.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  sling.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  sling.setIndex(index)
+  sling.computeVertexNormals()
+  const edge = (side: number) => new TubeGeometry(new CatmullRomCurve3(Array.from({ length: 13 }, (_, k) => point(k / 6 - 1, side))), 32, 0.025, 6)
+  return { sling, edges: [edge(-1), edge(1)], end: (side: number, across: number) => point(side, across) }
+})()
+
+/** A thin rope stretched between two points. */
+function Rope({ from, to }: { from: Vector3; to: Vector3 }) {
+  const { position, quaternion, length } = useMemo(() => {
+    const direction = to.clone().sub(from)
+    return { position: from.clone().add(to).multiplyScalar(0.5), length: direction.length(),
+      quaternion: new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), direction.normalize()) }
+  }, [from, to])
+  return <mesh position={position} quaternion={quaternion}><cylinderGeometry args={[0.014, 0.014, length, 5]} /><meshStandardMaterial color="#e9dcc0" roughness={1} /></mesh>
+}
+
+const hammockRings = [-1, 1].map((side) => new Vector3(side * 1.42, 0, 0))
+const hammockRopes = [-1, 1].flatMap((side) => [-1, -0.5, 0, 0.5, 1].map((across) => ({ from: hammockBed.end(side, across), to: hammockRings[(side + 1) / 2] })))
+
 function Hammock() {
+  const bed = useRef<Group>(null)
+  useFrame(({ clock }) => { if (bed.current) bed.current.rotation.x = hammockSway(clock.elapsedTime) })
   return (
     <group>
-      {[-1.4, 1.4].map((x) => <Box key={x} at={[x, 0.75, 0]} size={[0.14, 1.5, 0.14]} color={darkWood} />)}
-      <mesh position-y={0.95} rotation-z={Math.PI} scale={[1.35, 0.45, 0.42]}>
-        <sphereGeometry args={[1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color="#f2b632" side={DoubleSide} />
-      </mesh>
-      {[-1, 1].map((side) => <Rod key={side} at={[side * 1.37, 1.15, 0]} length={0.5} radius={0.02} color="#d9c89a" rotation={[0, 0, side * 1]} />)}
+      {[-1, 1].map((side) => <group key={side} position-x={side * 1.58}>
+        <mesh position-y={0.06}><cylinderGeometry args={[0.17, 0.2, 0.12, 10]} /><meshStandardMaterial color="#cfc8b8" roughness={0.9} /></mesh>
+        <mesh position-y={0.72}><cylinderGeometry args={[0.065, 0.085, 1.32, 10]} /><meshStandardMaterial color={wood} roughness={0.8} /></mesh>
+        <mesh position-y={1.4}><sphereGeometry args={[0.09, 12, 8]} /><meshStandardMaterial color={darkWood} roughness={0.8} /></mesh>
+        <mesh position={[-side * 0.1, hammockPivot, 0]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.03, 0.03, 0.12, 6]} /><meshStandardMaterial color={darkWood} /></mesh>
+      </group>)}
+      <group ref={bed} position-y={hammockPivot}>
+        <mesh geometry={hammockBed.sling} castShadow receiveShadow><meshStandardMaterial vertexColors side={DoubleSide} roughness={0.95} /></mesh>
+        {hammockBed.edges.map((edge, i) => <mesh key={i} geometry={edge}><meshStandardMaterial color="#fffaf0" roughness={0.9} /></mesh>)}
+        {[-1, 1].map((side) => {
+          const bar = hammockBed.end(side, 0)
+          return <mesh key={side} position={[bar.x, bar.y + 0.04, 0]} rotation-x={Math.PI / 2}>
+            <cylinderGeometry args={[0.03, 0.03, 1.12, 8]} /><meshStandardMaterial color={darkWood} roughness={0.8} />
+          </mesh>
+        })}
+        {hammockRopes.map(({ from, to }, i) => <Rope key={i} from={from} to={to} />)}
+        {hammockRings.map((ring, i) => <mesh key={i} position={ring} rotation-y={Math.PI / 2}>
+          <torusGeometry args={[0.05, 0.014, 6, 14]} /><meshStandardMaterial color="#b9b4aa" metalness={0.6} roughness={0.35} />
+        </mesh>)}
+        {/* The explorer lies with their head towards +x. */}
+        <mesh position={[0.58, -0.45, 0]} rotation-z={0.3} scale={[0.17, 0.08, 0.3]}><sphereGeometry args={[1, 14, 10]} /><meshStandardMaterial color="#fffaf0" roughness={1} /></mesh>
+      </group>
     </group>
   )
 }

@@ -7,7 +7,7 @@ import type { Group, Mesh, OrthographicCamera } from 'three'
 import Avatar, { defaultLook } from '../world/Avatar'
 import type { Look, Motion } from '../world/Avatar'
 import type { Point } from '../world/terrain'
-import { archHeight, bridgeWidth, buildingKinds, colourKinds, decorReach, siteFootprint, siteScale, complete, distance, interactive, islandLook, lakeContains, lakeDepth, lakeShoreline, lakeWidth, outlineHandleCount, poolSize, radiusKinds, reachOf, riverControlPoints, riverPoints, shoreline, standingHeight } from './maps'
+import { archHeight, bridgeWidth, buildingKinds, canSit, hammockPivot, hammockSway, seatReach, seatSpot, colourKinds, decorReach, groupMembers, groupReach, siteFootprint, siteScale, complete, distance, interactive, islandLook, lakeContains, lakeDepth, lakeShoreline, lakeWidth, outlineHandleCount, poolSize, radiusKinds, reachOf, riverControlPoints, riverPoints, shoreline, standingHeight } from './maps'
 import { decorModels } from './Decor'
 import { resortModels } from './Resort'
 import type { Crossing, Expedition, Island, IslandTerrain, River, Site } from './maps'
@@ -44,6 +44,10 @@ type Props = {
   ground: (p: Point) => boolean
   onArrive: (site: Site | null) => void
   onWalk: (target: Point) => void
+  /** One-shot requests from the keyboard or HUD; the scene clears each flag once it has handled it. */
+  actions?: RefObject<{ sit: boolean; jump: boolean }>
+  /** The seat in reach (or being sat on), and whether the explorer is sitting. */
+  onSeat?: (site: Site | null, seated: boolean) => void
 }
 
 type XYZ = [number, number, number]
@@ -357,7 +361,7 @@ function makeBlocked(map: Expedition) {
       ? lakeContains(site, p, 1.6 + extra)
       : distance(p, site) < (buildingKinds.has(site.kind) ? siteFootprint(site) : site.kind === 'clearing' ? (site.size ?? radiusKinds.clearing)
         : site.kind === 'pond' || site.kind === 'puddle' ? (site.size ?? radiusKinds[site.kind]) + 1.6
-        : decorReach[site.kind] ?? 2.4) + extra) ||
+        : site.group ? groupReach(site) : decorReach[site.kind] ?? 2.4) + extra) ||
     map.crossings.some(({ from, to }) => segmentDistance(from, to, p) < bridgeWidth / 2 + 1.4 + extra) ||
     lines.some(({ line, pad }) => line.some((a, i) => line[i + 1] && segmentDistance(a, line[i + 1], p) < pad + extra))
 }
@@ -1064,6 +1068,12 @@ function Landmark({ site, lit, angle, accent, cloud, preview }: { site: Site; li
   useFrame(({ clock }) => { if (marker.current) marker.current.position.y = 0.65 + Math.sin(clock.elapsedTime * 2.2) * 0.13 })
   const Resort = resortModels[site.kind]
   const Decor = decorModels[site.kind]
+  if (site.group) return (
+    <group position={[site.x, 0, site.z]}>
+      {groupMembers(site).map((member) => <Landmark key={member.id} site={{ ...member, x: member.x - site.x, z: member.z - site.z }}
+        lit={lit} angle={angle} accent={accent} cloud={cloud} preview={preview} />)}
+    </group>
+  )
   return (
     <group position={[site.x, 0, site.z]}>
       {site.kind === 'keeper' && <Avatar look={site.character ? characterLooks[site.character].look : { ...defaultLook,
@@ -1170,11 +1180,15 @@ export function zoomPlayView(factor: number) {
   playView.zoom = Math.min(zoomLimits[1], Math.max(zoomLimits[0], playView.zoom * factor))
 }
 
-function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overview = false, ground, onArrive, found }: Props) {
+function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overview = false, ground, onArrive, found, actions, onSeat }: Props) {
   const avatar = useRef<Group>(null)
   const ring = useRef<Mesh>(null)
   const motion = useRef<Motion>({ moving: false, wave: 0 })
   const last = useRef<Site | null>(null)
+  const seated = useRef<Site | null>(null)
+  const seatNear = useRef<Site | null>(null)
+  const lastSeat = useRef('')
+  const jump = useRef({ y: 0, v: 0 })
   const center = useMemo(() => new Vector3(map.spawn.x, 0, map.spawn.z), [map])
   const projected = useMemo(() => new Vector3(), [])
   const { camera, size, gl } = useThree()
@@ -1259,6 +1273,26 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
       x += kx * Math.cos(yaw) + kz * Math.sin(yaw)
       z += -kx * Math.sin(yaw) + kz * Math.cos(yaw)
     }
+    // Walking (by key or by tapping the ground) gets up from a seat.
+    if (seated.current && (x || z || waypoints.current.length)) seated.current = null
+    const act = actions?.current
+    if (act?.sit) {
+      act.sit = false
+      if (seated.current) seated.current = null
+      else if (!paused && !overview && !jump.current.y && seatNear.current) {
+        seated.current = seatNear.current
+        waypoints.current = []
+      }
+    }
+    if (act?.jump) {
+      act.jump = false
+      if (!paused && !overview && !seated.current && map.jump !== false && !jump.current.y) jump.current.v = 5.2
+    }
+    if (jump.current.v || jump.current.y) {
+      jump.current.v -= 16 * dt
+      jump.current.y += jump.current.v * dt
+      if (jump.current.y <= 0) jump.current = { y: 0, v: 0 }
+    }
     if (x || z) waypoints.current = []
     else if (!paused) {
       const step = waypoints.current[0]
@@ -1279,9 +1313,28 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
       const angle = Math.atan2(x, z)
       pos.heading += Math.atan2(Math.sin(angle - pos.heading), Math.cos(angle - pos.heading)) * (1 - Math.exp(-13 * dt))
     }
+    const seat = seated.current && seatSpot(seated.current)
+    motion.current.sit = seat ? seat.y : 0
+    motion.current.lie = !!seat && seat.lie
+    motion.current.air = jump.current.y
+    if (seat) {
+      motion.current.moving = false
+      pos.heading = seat.heading
+    }
     if (avatar.current) {
-      avatar.current.position.set(pos.x, standingHeight(map, pos), pos.z)
-      avatar.current.rotation.y = pos.heading
+      if (seat) avatar.current.position.set(seat.x, 0, seat.z)
+      else avatar.current.position.set(pos.x, standingHeight(map, pos) + jump.current.y, pos.z)
+      avatar.current.rotation.set(0, pos.heading, 0)
+      if (seat?.lie && seated.current?.kind === 'hammock') {
+        // Swing with the hammock's bed: its x axis is the explorer's -z, so the same turn is about their z the other way,
+        // around the pivot high between the posts.
+        const sway = -hammockSway(state.clock.elapsedTime)
+        avatar.current.rotation.z = sway
+        const side = hammockPivot * Math.sin(sway)
+        avatar.current.position.x += side * Math.cos(pos.heading)
+        avatar.current.position.z -= side * Math.sin(pos.heading)
+        avatar.current.position.y += hammockPivot * (1 - Math.cos(sway))
+      }
     }
     kicker.x = pos.x
     kicker.z = pos.z
@@ -1325,6 +1378,15 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
       fog.near = fogBase.current[0] * orbit.current.zoom * away
       fog.far = fogBase.current[1] * orbit.current.zoom * away
     }
+
+    let nearSeat: Site | null = null
+    for (const site of map.sites) {
+      if (canSit(map, site) && distance(pos, site) < seatReach && (!nearSeat || distance(pos, site) < distance(pos, nearSeat))) nearSeat = site
+    }
+    seatNear.current = nearSeat
+    const shown = seated.current ?? nearSeat
+    const seatKey = (shown?.id ?? '') + (seated.current ? ':sat' : '')
+    if (lastSeat.current !== seatKey) { lastSeat.current = seatKey; onSeat?.(shown, !!seated.current) }
 
     let near: Site | null = null
     for (const site of map.sites) {

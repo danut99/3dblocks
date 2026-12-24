@@ -1,14 +1,15 @@
 import { useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { CapsuleGeometry, Color, SphereGeometry } from 'three'
+import { CapsuleGeometry, Color, SphereGeometry, Vector3 } from 'three'
 import type { Group, Mesh } from 'three'
 
 export type Hat = 'none' | 'cap' | 'beanie' | 'sprout' | 'crown' | 'headphones'
 export type Face = 'happy' | 'cool' | 'wink'
 export type Look = { color: string; hat: Hat; face: Face; name: string }
 /** `kick` counts down from 1 to 0 while the right foot swings forward. */
-export type Motion = { moving: boolean; wave: number; kick?: number }
+/** `sit` is the seat height while sitting (`lie` to lie on it face up instead); `air` is how high off the ground a jump is. */
+export type Motion = { moving: boolean; wave: number; kick?: number; sit?: number; lie?: boolean; air?: number }
 /** Extra kit for special worlds, worn on top of the explorer's own look. */
 export type Gear = 'none' | 'sunhat' | 'goggles' | 'lantern' | 'straw' | 'scarf' | 'helmet'
 
@@ -19,6 +20,19 @@ export const defaultLook: Look = { color: '#4fc3a1', hat: 'sprout', face: 'happy
 
 const sphere = new SphereGeometry(1, 24, 18)
 const capsule = new CapsuleGeometry(1, 1, 6, 12)
+/** Sitting shrinks the explorer a little so they fit on benches and bean bags; lying in a hammock, a little more. */
+const seatedScale = 0.8
+const lyingScale = 0.62
+const hip = new Vector3()
+const toe = new Vector3()
+/** Stretch a capsule of the given radius between two points (it runs along y, from -1.5 to 1.5). */
+function limb(mesh: Mesh, from: Vector3, to: Vector3, radius: number) {
+  const dy = to.y - from.y
+  const dz = to.z - from.z
+  mesh.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2)
+  mesh.rotation.set(Math.atan2(dz, dy), 0, 0)
+  mesh.scale.set(radius, Math.max(0.001, Math.hypot(dy, dz) / 3), radius)
+}
 const ink = '#1b211d'
 
 function Mat({ color, rough = 0.55 }: { color: string; rough?: number }) {
@@ -150,6 +164,10 @@ export default function Avatar({ look, motion, seed = 0, gear = 'none' }: { look
   const armR = useRef<Group>(null)
   const footL = useRef<Mesh>(null)
   const footR = useRef<Mesh>(null)
+  const root = useRef<Group>(null)
+  const legs = useRef<Group>(null)
+  const thighL = useRef<Mesh>(null)
+  const thighR = useRef<Mesh>(null)
   const eyes = useRef<Group>(null)
   const phase = useRef(seed)
   const shade = useMemo(() => '#' + new Color(look.color).multiplyScalar(0.72).getHexString(), [look.color])
@@ -166,7 +184,7 @@ export default function Avatar({ look, motion, seed = 0, gear = 'none' }: { look
     if (state.moving) phase.current += Math.min(delta, 0.05) * 11
     const p = phase.current
     const step = state.moving ? Math.sin(p) : 0
-    body.current.position.y = state.moving ? Math.abs(Math.sin(p)) * 0.08 : Math.sin(t * 2.2) * 0.015
+    body.current.position.set(0, state.moving ? Math.abs(Math.sin(p)) * 0.08 : Math.sin(t * 2.2) * 0.015, 0)
     body.current.rotation.z = step * 0.06
     body.current.scale.set(1, state.moving ? 1 : 1 + Math.sin(t * 2.2) * 0.02, 1)
     footL.current.position.z = 0.04 + step * 0.2
@@ -190,10 +208,60 @@ export default function Avatar({ look, motion, seed = 0, gear = 'none' }: { look
       armL.current.rotation.x = swing * 0.9
       armR.current.rotation.x = -swing * 0.9
     }
+    const scale = state.sit ? (state.lie ? lyingScale : seatedScale) : 1
+    root.current?.scale.setScalar(scale)
+    if (legs.current) legs.current.visible = !!state.sit
+    footL.current.rotation.x = 0
+    footR.current.rotation.x = 0
+    if (state.sit && state.lie) {
+      // On the back, head towards -z, back sunk into the seat; legs out towards +z with the feet pointing up.
+      const seat = state.sit / scale
+      const middle = seat + 0.52 + Math.sin(t * 1.6) * 0.01
+      body.current.rotation.set(-Math.PI / 2, 0, 0)
+      body.current.position.set(0, middle, 0.62)
+      body.current.scale.set(1, 1, 1)
+      const parts: [number, Mesh, Mesh | null][] = [[-0.21, footL.current, thighL.current], [0.21, footR.current, thighR.current]]
+      for (const [x, foot, thigh] of parts) {
+        hip.set(x, middle, 0.35)
+        toe.set(x, middle, 0.72)
+        if (thigh) limb(thigh, hip, toe, 0.11)
+        foot.position.set(x, middle + 0.06, 0.8)
+        foot.rotation.x = -Math.PI / 2
+      }
+    } else if (state.sit) {
+      // Bottom on the seat, short legs lying straight out along it with the feet standing up at the tips,
+      // hands on the knees. The seat height is in world units; the whole explorer is scaled down while seated.
+      const seat = state.sit / scale
+      // The body's lowest point is 0.16 above its origin; rest it just on the seat.
+      body.current.position.y = seat - 0.15 + Math.sin(t * 2.2) * 0.008
+      body.current.rotation.set(-0.06, 0, 0)
+      body.current.scale.set(1, 1, 1)
+      const parts: [number, Mesh, Mesh | null][] = [[-0.21, footL.current, thighL.current], [0.21, footR.current, thighR.current]]
+      for (const [x, foot, thigh] of parts) {
+        hip.set(x, seat + 0.13, 0.1)
+        toe.set(x, seat + 0.13, 0.4)
+        if (thigh) limb(thigh, hip, toe, 0.11)
+        foot.position.set(x, seat + 0.16, 0.47)
+        foot.rotation.x = -Math.PI / 2
+      }
+      armL.current.rotation.x = -0.7
+      armR.current.rotation.x = -0.7
+    } else if (state.air) {
+      // Tuck the feet up and throw the arms up while off the ground.
+      footL.current.position.y = 0.09 + 0.12
+      footR.current.position.y = 0.09 + 0.12
+      armL.current.rotation.z = -1.6
+      armR.current.rotation.set(0, 0, 1.6)
+    }
     if (state.wave > 0) {
       // Hand up and out to the side, waving from the elbow-ish.
       armR.current.rotation.set(0, 0, 2.6 + Math.sin(t * 12) * 0.3)
-    } else armR.current.rotation.z = 0.45
+    } else if (!state.air) armR.current.rotation.z = 0.45
+    if (state.sit && state.lie) {
+      // Arms resting down along the sides.
+      armL.current.rotation.set(0, 0, -0.18)
+      armR.current.rotation.set(0, 0, 0.18)
+    }
     if (eyes.current) {
       const blink = (t % 3.7) < 0.12
       eyes.current.scale.y = blink ? 0.15 : 1
@@ -201,7 +269,11 @@ export default function Avatar({ look, motion, seed = 0, gear = 'none' }: { look
   })
 
   return (
-    <group>
+    <group ref={root}>
+      <group ref={legs} visible={false}>
+        <mesh ref={thighL} geometry={capsule} castShadow><Mat color={look.color} /></mesh>
+        <mesh ref={thighR} geometry={capsule} castShadow><Mat color={look.color} /></mesh>
+      </group>
       <mesh rotation-x={-Math.PI / 2} position-y={0.02}>
         <circleGeometry args={[0.55, 24]} />
         <meshBasicMaterial color="#1b211d" transparent opacity={0.18} depthWrite={false} />

@@ -1,5 +1,5 @@
 import { useId, useMemo } from 'react'
-import { expeditions, interactive, islandLook, siteScale, lakeDepth, lakeShoreline, lakeWidth, radiusKinds, riverPoints, shoreline } from './maps'
+import { expeditions, groupMembers, interactive, islandLook, siteScale, lakeDepth, lakeShoreline, lakeWidth, radiusKinds, riverPoints, shoreline } from './maps'
 import type { Island, IslandTerrain } from './maps'
 import type { IslandProjectMap } from './islandProject'
 
@@ -112,7 +112,8 @@ export default function IslandThumb({ map }: { map: IslandProjectMap }) {
         return <rect key={field.id} x={field.x - w / 2} y={field.z - h / 2} width={w} height={h} fill={fill} stroke="#fbfdf5" strokeWidth={dot * 0.5}
           transform={`rotate(${field.turn ?? 0} ${field.x} ${field.z})`} />
       })}
-      {map.objects.filter(({ kind }) => kind !== 'grass' && kind !== 'clearing' && !(kind in bunchTint) && !(kind in fields)).map((object) => (
+      {map.objects.flatMap((object) => object.group ? groupMembers(object) : [object])
+        .filter(({ kind }) => kind !== 'grass' && kind !== 'clearing' && !(kind in bunchTint) && !(kind in fields)).map((object) => (
         <circle key={object.id} cx={object.x} cy={object.z} r={dot * (interactive(object) ? 0.95 : 0.6)}
           fill={interactive(object) ? theme.accent : object.colour ?? '#2f6a4a'} stroke="#1b211d" strokeWidth={dot * 0.3} />
       ))}

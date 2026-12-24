@@ -1,7 +1,7 @@
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
 import type { Point } from '../world/terrain'
-import { buildingKinds, expeditions, interactive, makeGround, walkRoute, daySky } from './maps'
+import { buildingKinds, defaultGroup, expeditions, interactive, isGroupKind, makeGround, seatKinds, walkRoute, daySky } from './maps'
 import type { Character, Crossing, Expedition, ExpeditionId, Island, River, Site } from './maps'
 
 export type LandPiece = Island & { id: string }
@@ -9,7 +9,8 @@ export type BridgePiece = Omit<Crossing, 'requires'> & { id: string; name: strin
 export type RiverPiece = River & { id: string; name: string }
 export type RoadPiece = RiverPiece
 export type IslandObject = Omit<Site, 'requires'>
-export type IslandRule = { id: string; kind: 'unlock' | 'finish'; target: string; after: string[] }
+/** `sit` lets the explorer sit on the `target` seat; `jump` lets them jump. Neither uses `after`. */
+export type IslandRule = { id: string; kind: 'unlock' | 'finish' | 'sit' | 'jump'; target: string; after: string[] }
 export type IslandProjectMap = {
   theme: ExpeditionId
   intro: string
@@ -51,6 +52,7 @@ export const objectLabels: Record<Site['kind'], string> = {
   shed: 'Shed', boathouse: 'Boathouse',
   lappool: 'Swimming pool', resortpool: 'Resort pool', clubmodern: 'Modern clubhouse', pergola: 'Pergola cabana',
   basketball: 'Basketball court', padel: 'Padel court', parking: 'Parking lot', palmrow: 'Palm row', floodlight: 'Floodlight',
+  trees: 'Trees', plants: 'Plants', stones: 'Rocks', row: 'Row',
 }
 
 const presets: Partial<Record<Site['kind'], [string, string, string]>> = {
@@ -69,7 +71,7 @@ const presets: Partial<Record<Site['kind'], [string, string, string]>> = {
 export function newObject(kind: Site['kind'], point: Point, id: string, character: Character = 'guide'): IslandObject {
   const [action, text, result] = presets[kind] ?? (buildingKinds.has(kind) ? ['Read more', '', 'You looked around.'] : ['', '', ''])
   return { ...point, id, kind, name: kind === 'keeper' ? characterLooks[character].name : objectLabels[kind], action, text, result,
-    ...(kind === 'keeper' ? { character } : {}) }
+    ...(kind === 'keeper' ? { character } : {}), ...(isGroupKind(kind) ? { group: defaultGroup(kind) } : {}) }
 }
 
 export const islandTemplates = [
@@ -123,6 +125,9 @@ export function playableIsland(title: string, source: IslandProjectMap): Expedit
     rivers: source.rivers ?? [], roads: source.roads ?? [],
     crossings: source.bridges.map((bridge) => ({ ...bridge, requires: prerequisites(bridge.id) })),
     sites: source.objects.map((object) => ({ ...object, requires: prerequisites(object.id) })), goals,
+    seats: source.rules.filter(({ kind, target }) => kind === 'sit' && source.objects.some(({ id, kind }) => id === target && seatKinds[kind]))
+      .map(({ target }) => target),
+    jump: source.rules.some(({ kind }) => kind === 'jump'),
   }
 }
 
