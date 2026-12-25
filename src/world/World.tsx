@@ -144,7 +144,7 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
     }
   }, [inputEnabled])
 
-  useFrame(({ clock }, delta) => {
+  useFrame((_, delta) => {
     const player = state.current
     if (!root.current || !player) return
     const teleported = lastTeleport.current !== teleportCount
@@ -210,8 +210,7 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
       const goal = walkTo.current?.[walkTo.current.length - 1]
       marker.current.visible = !!goal
       if (goal) {
-        marker.current.position.set(goal.x, heightAt(goal.x, goal.z) + 0.08, goal.z)
-        marker.current.scale.setScalar(1 + Math.sin(clock.elapsedTime / 0.16) * 0.12)
+        marker.current.position.set(goal.x, heightAt(goal.x, goal.z) + 0.16, goal.z)
       }
     }
 
@@ -237,7 +236,7 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
       <group ref={root}><Avatar look={look} motion={motion} /></group>
       <mesh ref={marker} rotation-x={-Math.PI / 2} visible={false}>
         <ringGeometry args={[0.32, 0.48, 32]} />
-        <meshBasicMaterial color="#1b211d" transparent opacity={0.7} depthWrite={false} />
+        <meshBasicMaterial color="#1b211d" transparent opacity={0.7} depthWrite={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
       </mesh>
     </>
   )

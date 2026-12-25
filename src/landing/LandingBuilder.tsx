@@ -20,7 +20,7 @@ import LifeTour, { lifeSteps } from './LifeTour'
 import type { LifeTourState } from './LifeTour'
 import type { CompostState } from './compost'
 import { navigate } from '../router'
-import { trackMainIslandBuilding, trackPlaytest } from '../playtest'
+import { savePlaytestCharacterName, trackMainIslandBuilding, trackPlaytest } from '../playtest'
 import { defaultLook } from '../world/Avatar'
 import AvatarCreator from '../world/AvatarCreator'
 import type { Look } from '../world/Avatar'
@@ -665,15 +665,17 @@ export default function LandingBuilder() {
   }
 
   const start = () => {
-    trackPlaytest('exploration_started')
+    const savedLook = loadJson<Partial<Look> | null>(lookKey, null)
+    trackPlaytest('exploration_started', undefined, savedLook?.name)
     sfx.click()
     player.current.heading = Math.PI
-    if (loadJson<Partial<Look> | null>(lookKey, null)) enterIsland()
+    if (savedLook) enterIsland()
     else setView('avatar')
   }
 
   const finishAvatar = () => {
     localStorage.setItem(lookKey, JSON.stringify(look))
+    savePlaytestCharacterName(look.name)
     unlock('style', 'Achievement unlocked: Looking sharp')
     if (!localStorage.getItem(guideKey) && !builtCount && !model.loose && !model.life.used) beginGuide(false)
     else enterIsland()

@@ -15,6 +15,12 @@ import { placeById } from './places'
 const wood = '#8a5a3a'
 const rainbow = ['#f0703f', '#f2b632', '#8fd14f', '#4f8ff0', '#a58bff', '#ff6fa5']
 
+// Stack paint, solid paving and the uninterrupted plot outline above the pad.
+const compoundPaintY = 0.075
+const compoundStripeY = 0.095
+const compoundPavingY = 0.125
+const plotOutlineY = 0.165
+
 /** Pops its children in with a springy overshoot the first time it mounts. */
 export function Grow({ children, delay = 0, ...props }: ThreeElements['group'] & { delay?: number; children: ReactNode }) {
   const ref = useRef<Group>(null)
@@ -551,7 +557,7 @@ function FocusPulse({ radius, color }: { radius: number; color: string }) {
     ;(ring.current.material as { opacity: number }).opacity = 0.6 * (1 - t)
   })
   return (
-    <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={0.05}>
+    <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={plotOutlineY + 0.025}>
       <ringGeometry args={[radius, radius + 0.25, 48]} />
       <meshBasicMaterial color={color} transparent opacity={0.6} depthWrite={false} />
     </mesh>
@@ -599,7 +605,7 @@ function Pad({ radius, color }: { radius: number; color?: string }) {
   return (
     <group>
       <mesh position-y={-0.15} receiveShadow userData={{ ground: true }}><cylinderGeometry args={[radius, radius + 0.15, 0.4, 40]} /><meshStandardMaterial color="#efe6cf" /></mesh>
-      {color && <mesh position-y={0.06} rotation-x={-Math.PI / 2} userData={{ ground: true }}><ringGeometry args={[radius - 0.35, radius - 0.1, 40]} /><meshStandardMaterial color={color} /></mesh>}
+      {color && <mesh position-y={plotOutlineY} rotation-x={-Math.PI / 2} userData={{ ground: true }}><ringGeometry args={[radius - 0.35, radius - 0.1, 40]} /><meshStandardMaterial color={color} /></mesh>}
     </group>
   )
 }
@@ -625,7 +631,7 @@ function WorkshopCompound({ options }: { options: PlaceOptions }) {
   return (
     <group>
       {Array.from({ length: 16 }, (_, i) => (
-        <Box key={i} at={[-5.2 + (i % 4) * 0.8, 0.03, -1.2 + Math.floor(i / 4) * 0.8]} size={[0.78, 0.06, 0.78]} color={(i + Math.floor(i / 4)) % 2 ? colorAt(i) : cream} />
+        <Box key={i} at={[-5.2 + (i % 4) * 0.8, compoundPavingY / 2, -1.2 + Math.floor(i / 4) * 0.8]} size={[0.78, compoundPavingY, 0.78]} color={(i + Math.floor(i / 4)) % 2 ? colorAt(i) : cream} />
       ))}
       <group position={[-4.6, 0, -3.4]}>
         <Box at={[0, 2.4, 0]} size={[0.3, 4.8, 0.3]} color="#f2b632" />
@@ -655,8 +661,8 @@ function AtelierCompound() {
           <Box at={[0, 0.8, 0]} size={[1.6, 0.08, 1.1]} color="#2c4a8a" rotation={[0, 0, 0.5]} />
         </group>
       ))}
-      <mesh position={[0, 0.05, 2.9]} rotation-x={-Math.PI / 2}><ringGeometry args={[1.2, 2.2, 40]} /><meshStandardMaterial color="#c9a6ff" /></mesh>
-      <mesh position={[0, 0.06, 2.9]} rotation-x={-Math.PI / 2}><ringGeometry args={[1.66, 1.74, 40]} /><meshStandardMaterial color="#ffffff" /></mesh>
+      <mesh position={[0, compoundPaintY, 2.9]} rotation-x={-Math.PI / 2}><ringGeometry args={[1.2, 2.2, 40]} /><meshStandardMaterial color="#c9a6ff" /></mesh>
+      <mesh position={[0, compoundStripeY, 2.9]} rotation-x={-Math.PI / 2}><ringGeometry args={[1.66, 1.74, 40]} /><meshStandardMaterial color="#ffffff" /></mesh>
       {[[4, 1], [4.4, -0.8]].map(([x, z]) => (
         <group key={x} position={[x, 0, z]}>
           <mesh position-y={0.08}><cylinderGeometry args={[0.6, 0.6, 0.16, 20]} /><meshStandardMaterial color="#2fb6a3" emissive="#2fb6a3" emissiveIntensity={0.35} /></mesh>
@@ -671,9 +677,9 @@ function ArenaCompound({ options, onIslandJam }: { options: PlaceOptions; onIsla
   const flag = paints[options.color] ?? paints.sun
   return (
     <group>
-      <mesh position-y={0.04} rotation-x={-Math.PI / 2} scale={[1.18, 1, 1]}><ringGeometry args={[3.6, 4.7, 48]} /><meshStandardMaterial color="#e07a5f" /></mesh>
+      <mesh position-y={compoundPaintY} rotation-x={-Math.PI / 2} scale={[1.18, 1, 1]}><ringGeometry args={[3.6, 4.7, 48]} /><meshStandardMaterial color="#e07a5f" /></mesh>
       {[3.95, 4.35].map((r) => (
-        <mesh key={r} position-y={0.05} rotation-x={-Math.PI / 2} scale={[1.18, 1, 1]}><ringGeometry args={[r, r + 0.05, 48]} /><meshBasicMaterial color="#ffffff" /></mesh>
+        <mesh key={r} position-y={compoundStripeY} rotation-x={-Math.PI / 2} scale={[1.18, 1, 1]}><ringGeometry args={[r, r + 0.05, 48]} /><meshBasicMaterial color="#ffffff" /></mesh>
       ))}
       <group position={[0, 0, -5.4]}>
         {[0, 1, 2].map((i) => <Box key={i} at={[0, 0.25 + i * 0.4, -i * 0.5]} size={[5, 0.4, 0.6]} color={i % 2 ? flag : cream} />)}
@@ -694,9 +700,9 @@ function ClubhouseCompound() {
   return (
     <group>
       <group position={[-4.8, 0, 0.6]}>
-        <Box at={[0, 0.03, 0]} size={[3, 0.06, 4.2]} color="#4f8ff0" />
-        <Box at={[0, 0.07, 0]} size={[2.7, 0.02, 0.06]} color="#fff" />
-        <mesh position={[0, 0.08, 0]} rotation-x={-Math.PI / 2}><ringGeometry args={[0.5, 0.56, 24]} /><meshBasicMaterial color="#fff" /></mesh>
+        <Box at={[0, compoundPavingY / 2, 0]} size={[3, compoundPavingY, 4.2]} color="#4f8ff0" />
+        <Box at={[0, compoundPavingY + 0.01, 0]} size={[2.7, 0.02, 0.06]} color="#fff" />
+        <mesh position={[0, compoundPavingY + 0.03, 0]} rotation-x={-Math.PI / 2}><ringGeometry args={[0.5, 0.56, 24]} /><meshBasicMaterial color="#fff" /></mesh>
         <Box at={[0, 1.2, -1.9]} size={[0.1, 2.4, 0.1]} color={ink} />
         <Box at={[0, 2.3, -1.7]} size={[0.9, 0.6, 0.06]} color="#fff" />
         <mesh position={[0, 2.05, -1.45]} rotation-x={Math.PI / 2}><torusGeometry args={[0.22, 0.03, 6, 16]} /><meshStandardMaterial color="#ff7a3d" /></mesh>

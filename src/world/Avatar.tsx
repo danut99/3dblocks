@@ -87,12 +87,12 @@ function FaceModel({ face, eyes }: { face: Face; eyes: RefObject<Group | null> }
   return (
     <group position={[0, 0.86, 0.49]}>
       {face === 'cool' ? (
-        <group position-y={0.06}>
+        <group key="glasses" position-y={0.06}>
           {[-1, 1].map((side) => <mesh key={side} position={[side * 0.16, 0, 0.02]}><boxGeometry args={[0.24, 0.12, 0.05]} /><meshStandardMaterial color={ink} roughness={0.2} /></mesh>)}
           <mesh position-z={0.02}><boxGeometry args={[0.1, 0.03, 0.04]} /><Mat color={ink} /></mesh>
         </group>
       ) : (
-        <group ref={eyes} position-y={0.06}>
+        <group key="eyes" ref={eyes} position-y={0.06}>
           {[-1, 1].map((side) => face === 'wink' && side === -1 ? (
             <mesh key={side} position={[-0.16, 0, 0]} rotation-z={Math.PI / 2}><capsuleGeometry args={[0.022, 0.09, 4, 8]} /><Mat color={ink} /></mesh>
           ) : (

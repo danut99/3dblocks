@@ -9,7 +9,7 @@ import {
 import { CompostBin } from '../landing/compost'
 import type { CompostState } from '../landing/compost'
 import { navigate } from '../router'
-import { trackPlaytest } from '../playtest'
+import { savePlaytestCharacterName, trackPlaytest } from '../playtest'
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
 import AvatarCreator from '../world/AvatarCreator'
@@ -532,6 +532,7 @@ export default function Playground(props: Props) {
 
   const finishCreating = () => {
     localStorage.setItem(coderLookKey, JSON.stringify(look))
+    savePlaytestCharacterName(look.name)
     setCreating(false)
   }
 

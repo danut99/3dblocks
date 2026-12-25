@@ -41,7 +41,11 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env` for develo
 
 Apply the files in `supabase/migrations` in filename order, skipping any already applied. Set up [Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) in Supabase Auth and Google Cloud. Allow `http://localhost:5173/atelier` for development and `https://blokvale.pages.dev/atelier` for production in Supabase Auth. Use the Supabase callback URL shown by the Google provider as the Google Cloud redirect URI.
 
-Players can build before signing in. **My Projects** saves an explicit private cloud copy after Google sign-in. Opening a cloud copy brings it into the browser for editing. **Share** creates a playable snapshot for anyone with its link. The share link starts with `/projects/s-`.
+In Supabase Auth under **Sign In / Providers**, enable **Allow anonymous sign-ins**. Blokvale creates a guest account at the first tracked activity or when the player saves a character name, and reuses the saved browser login across visits. **Authentication → Users** shows the anonymous account. Supabase keeps the account row until it is deleted.
+
+In **Table Editor → public**, `blokvale_playtest_players` stores the latest character name submitted by each player. Its `player_id` references the Auth user ID, and `blokvale_playtest_events.player_id` points to the player record. Use `session_id` to group events from a single playtest visit. Older events and events recorded while guest sign-in is unavailable can have an empty `player_id`.
+
+**My Projects** saves an explicit private cloud copy after Google sign-in. Opening a cloud copy brings it into the browser for editing. **Share** creates a playable snapshot for anyone with its link. The share link starts with `/projects/s-`.
 
 Use the Supabase SQL Editor to compare distinct playtest sessions by milestone and see total runs per lesson.
 

@@ -14,7 +14,7 @@ export default function CloudProjects({ drafts }: { drafts: (Draft | IslandDraft
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const owner = session?.user.id
+  const owner = session?.user.is_anonymous ? undefined : session?.user.id
 
   useEffect(() => {
     const subscription = cloud?.auth.onAuthStateChange((_event, next) => setSession(next)).data.subscription
@@ -67,7 +67,7 @@ export default function CloudProjects({ drafts }: { drafts: (Draft | IslandDraft
   if (!client || session === undefined) return null
   return (
     <section className="cloud-projects" aria-label="Cloud saves">
-      {session ? (
+      {owner ? (
         <>
           <div className="project-actions">
             <label>Project to save <select value={selected} onChange={(event) => setSelected(event.target.value)}>

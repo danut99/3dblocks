@@ -109,7 +109,7 @@ export async function shareProject(project: ProjectSnapshot | IslandSnapshot) {
     const data = snapshot(input)
     if (!data) throw new Error('This project could not be shared. Try simplifying its program.')
     const { data: { session } } = await cloud.auth.getSession()
-    if (!session) throw new Error('Sign in with Google from My Projects to create a link.')
+    if (!session || session.user.is_anonymous) throw new Error('Sign in with Google from My Projects to create a link.')
     const { data: row, error } = await cloud.from('blokvale_shares').insert({ snapshot: data }).select('id').single()
     if (error) throw new Error('Could not create the share link. Check that the project fits and try again.')
     return { id: `s-${row.id}` }

@@ -122,11 +122,19 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 24 December 2026 — Matched the editor’s English spelling. Verified the name on the sign and tour card in Chrome and the unchanged `pl_school` block in the save.
 - [x] **11d.** Keep the lesson goal marker empty until the player meets the goal. Verify it updates on success and reset.
   - 25 December 2026 — Verified in desktop Chrome that the marker stayed empty before and during the run and after one- and four-move failures. Three moves earned the checkmark. Reset and Play again cleared it.
+- [x] **11e.** Keep the sunglasses at full size when switching faces during a blink.
+  - 26 December 2026 — Reproduced Wink → Cool flattening the sunglasses in desktop Chrome at 1366 × 768. Separated the eye and glasses groups and verified the sunglasses kept their full vertical scale during the same switch.
+- [x] **11f.** Keep the destination ring steady when walking to a place.
+  - 26 December 2026 — Removed the rapid scale pulse and raised the marker slightly above the ground. In desktop Chrome at 1366 × 768, clicked the Welcome Gate and verified the ring kept its size as the explorer walked.
+- [x] **11g.** Keep plot and plaza rings clear where they cross paving and roads.
+  - 26 December 2026 — Separated the Workshop tiles, plot outlines, plaza borders and nearby painted markings into distinct heights. In desktop Chrome at 1366 × 768, checked the full Workshop ring over the checkerboard from four angles and confirmed the borders of all three plazas clear their crossing road stones. Verified the Atelier, Arena and Clubhouse layers and passed the island walking and Fieldside checks.
 
 ## First playtest
 
 - [ ] **12a. Track anonymous playtest milestones.** Count sessions and runs across the gate, Workshop and coding lesson flows.
   - 25 December 2026 — Added anonymous event recording and SQL reports. Local PostgreSQL verified write-only guest access. Verify that real sessions appear in the report after deploying the migration and app.
   - 26 December 2026 — Added build milestones for all eight main-island places. In desktop Chrome at 1366 × 768, verified all eight Blockly builds sent the expected events to a mock collector and reloading the saved island sent none. Local PostgreSQL verified the follow-up migration with existing events, repeated builds and zero-build visits. Apply the new migration and verify real events after deployment.
+  - 26 December 2026 — Added guest accounts and linked playtest events to character profiles by player ID. At 1366 × 768 in desktop Chrome with a mock backend, submitted a character name, reused the guest account after reload, and checked Google sign-in and fallback tracking. Local PostgreSQL verified name updates, foreign keys, existing events and account permissions. Apply the hosted migration, enable anonymous sign-in and verify in the deployed app.
+  - 26 December 2026 — Disabled playtest tracking on loopback hosts. In desktop Chrome at 1366 × 768, started exploring and named a character on localhost, 127.0.0.1, [::1] and a .localhost subdomain. Each saved the character locally and made zero Supabase requests. The same flow on a non-local hostname sent the exploration event and character name to the mock backend.
 
 Give five new desktop players a fresh session and say “Make something on this island yours.” Stay quiet for the first minute. Record the first click, time to the first visible change and whether each player can explain what caused it. Then ask them to find a coding lesson. The next day, check whether they can find their own work again.

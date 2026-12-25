@@ -649,7 +649,8 @@ const Ground = memo(function Ground({ onWalk, detail }: { onWalk: (x: number, z:
       {plazas.map((plaza, i) => (
         <group key={i} position={[plaza.x, groundHeight(plaza.x, plaza.z) + 0.03, plaza.z]}>
           <mesh userData={{ ground: true }} receiveShadow><cylinderGeometry args={[plaza.radius, plaza.radius, 0.08, 36]} /><meshStandardMaterial color={plaza.color} /></mesh>
-          <mesh userData={{ ground: true }} position-y={0.05} rotation-x={-Math.PI / 2}><ringGeometry args={[plaza.radius - 0.5, plaza.radius - 0.3, 36]} /><meshStandardMaterial color="#d8c59c" /></mesh>
+          {/* Keep the border above the tops of the road stones crossing the plaza. */}
+          <mesh userData={{ ground: true }} position-y={0.10} rotation-x={-Math.PI / 2}><ringGeometry args={[plaza.radius - 0.5, plaza.radius - 0.3, 36]} /><meshStandardMaterial color="#d8c59c" /></mesh>
           {(() => {
             const Piece = centrepieces[i]
             if (!Piece) return null
