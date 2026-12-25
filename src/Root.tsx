@@ -11,6 +11,7 @@ const Showcase = lazy(() => import('./playground/ProjectPages').then(({ Showcase
 const SharedProject = lazy(() => import('./playground/ProjectPages').then(({ SharedProjectPage }) => ({ default: SharedProjectPage })))
 const Arena = lazy(() => import('./playground/ProjectPages').then(({ Arena }) => ({ default: Arena })))
 const Expedition = lazy(() => import('./expeditions/Expedition'))
+const SpaceStudio = lazy(() => import('./spaces/SpaceStudio'))
 const ExpeditionChart = lazy(() => import('./expeditions/Expedition').then(({ ExpeditionChart }) => ({ default: ExpeditionChart })))
 
 export default function Root() {
@@ -24,13 +25,14 @@ export default function Root() {
   const chart = path === '/expeditions'
   const meadowLesson = /^\/meadow\/lessons\/([\w-]+)$/.exec(path)
   const meadow = path === '/meadow' || path === '/meadow/courses' || path === '/playground' || meadowLesson
-  if (!meadow && !atelier && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase') return <LandingBuilder />
+  if (!meadow && !atelier && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase' && path !== '/spaces') return <LandingBuilder />
   return (
     <Suspense fallback={<div className="lp-loading">Growing the playground…</div>}>
       {meadow && <Meadow key={path} lessonId={meadowLesson?.[1]} />}
       {challenge ? <Playground key={path} activity="arena" challenge={challenge} /> : arena && <Arena jam={arena[1] === 'jam'} />}
       {atelier && <Atelier key={path} id={atelier[1]} />}
       {path === '/showcase' && <Showcase />}
+      {path === '/spaces' && <SpaceStudio />}
       {shared && <SharedProject key={path} id={shared[1]} />}
       {jamEntry && <SharedProject key={path} id={jamEntry[1]} jam />}
       {chart && <ExpeditionChart />}

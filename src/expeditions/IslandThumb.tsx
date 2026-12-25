@@ -1,5 +1,5 @@
 import { useId, useMemo } from 'react'
-import { expeditions, groupMembers, interactive, islandLook, siteScale, lakeDepth, lakeShoreline, lakeWidth, radiusKinds, riverPoints, shoreline } from './maps'
+import { asphalt, expeditions, groupMembers, interactive, islandLook, siteScale, lakeDepth, lakeShoreline, lakeWidth, radiusKinds, riverPoints, shoreline } from './maps'
 import type { Island, IslandTerrain } from './maps'
 import type { IslandProjectMap } from './islandProject'
 
@@ -9,7 +9,7 @@ const fields: Record<string, [number, number, string]> = { football: [16, 10.4, 
   lappool: [15.5, 9.5, '#3d9ee0'], resortpool: [13, 11.5, '#c99a63'], basketball: [13.4, 8.4, '#ff6fa5'], padel: [21.2, 11.4, '#2f6fc0'], parking: [12.6, 9, '#4a4f57'], clubmodern: [12, 9.5, '#fbfaf5'] }
 const bunchTint: Record<string, string> = { pond: '#4fb3e3', lake: '#3f9ad6', puddle: '#8cc4dc', grove: '#2f7d5b', blossoms: '#f0a3b1', boulders: '#8d9692' }
 const water = new Set(['pond', 'lake', 'puddle'])
-const roadTint: Record<string, string> = { avenue: '#efe3bf', dirt: '#b8946a', gravel: '#c4c6bd', pavers: '#b9b6ab', deck: '#a8774c', stepping: '#c9c5b8' }
+const roadTint: Record<string, string> = { avenue: '#efe3bf', dirt: '#b8946a', gravel: '#c4c6bd', pavers: '#b9b6ab', deck: '#a8774c', stepping: '#c9c5b8', asphalt }
 
 function outline({ x, z, rx, rz, shape, terrain, id, outline: profile }: Island) {
   const island = { x, z, rx, rz, shape, terrain, id, outline: profile }

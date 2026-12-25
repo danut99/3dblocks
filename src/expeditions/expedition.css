@@ -74,11 +74,19 @@
   background: #fffdf7; color: #1d2a7a; font: 900 15px/1 var(--toy); letter-spacing: .02em; text-transform: uppercase;
 }
 .expedition-play[data-overview='true'] .expedition-pin svg { display: none; }
+.expedition-play[data-overview='true'] .expedition-pin::after {
+  content: ''; position: absolute; left: calc(50% - 5px); bottom: -3px;
+  width: 10px; height: 10px; transform: rotate(45deg); background: inherit; border-radius: 2px; pointer-events: none;
+}
 .expedition-play[data-overview='true'] .expedition-pin-badge {
   display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -6px -6px -6px 2px; border-radius: 50%;
   background: #f0245a; color: #fff; font: 900 14px/1 var(--toy);
 }
 .expedition-play[data-overview='true'] .expedition-pin:hover, .expedition-play[data-overview='true'] .expedition-pin:focus-visible { background: var(--quest-accent); }
+@media (max-width: 900px) {
+  .expedition-play[data-overview='true'] .expedition-pin { padding: 6px 9px; gap: 4px; font-size: 12px; }
+  .expedition-play[data-overview='true'] .expedition-pin-badge { width: 17px; height: 17px; margin: -4px -3px -4px 1px; font-size: 12px; }
+}
 .expedition-zoom {
   position: absolute; z-index: 4; right: 16px; top: 50%; transform: translateY(-50%);
   display: grid; gap: 8px;
@@ -127,3 +135,10 @@
   .expedition-pin { padding: 5px 7px; font-size: 12px; }
   .expedition-dialog { right: 10px; bottom: 14px; width: calc(100% - 20px); }
 }
+.expedition-booking { display: grid; gap: 12px; }
+.expedition-booking label { display: grid; gap: 4px; font-size: 13px; font-weight: 750; }
+.expedition-booking select { border: 1px solid #d6dfcd; border-radius: 8px; padding: 8px; background: #fffdf6; color: inherit; font: inherit; }
+.expedition-reception { display: grid; gap: 8px; }
+.expedition-reception .toy-btn { width: 100%; justify-content: flex-start; }
+.expedition-reception-detail { display: grid; justify-items: start; gap: 12px; }
+.expedition-reception-detail :is(.expedition-booking, .expedition-reception) { width: 100%; }

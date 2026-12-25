@@ -1,11 +1,13 @@
 import type { Point } from '../world/terrain'
+import { businessFurniture, businessRoomKinds, isBusinessRoom } from './businessRooms'
+import type { BusinessRoomKind } from './businessRooms'
 
 export type ExpeditionId = 'lantern-marsh' | 'cloudgarden'
 export type Character = 'guide' | 'gardener' | 'mechanic' | 'traveler'
 export type Site = Point & {
   id: string
   name: string
-  kind: 'keeper' | 'supply' | 'lantern' | 'beacon' | 'vane' | 'observatory' | 'greenhouse' | 'secret' | 'sign' | 'switch' | 'tree' | 'flowers' | 'rocks' | 'pond' | 'butterflies' | 'grass' | 'grove' | 'blossoms' | 'boulders' | 'clearing'
+  kind: 'keeper' | 'supply' | 'lantern' | 'beacon' | 'vane' | 'observatory' | 'greenhouse' | 'secret' | 'sign' | 'booking' | 'switch' | 'tree' | 'flowers' | 'rocks' | 'pond' | 'butterflies' | 'grass' | 'grove' | 'blossoms' | 'boulders' | 'clearing'
     | 'pine' | 'palm' | 'willow' | 'cherry' | 'bush' | 'flowerbush' | 'lilies' | 'lake' | 'puddle' | DecorKind | BuildingKind | GroupKind
   character?: Character
   /** Several of the same thing laid out together; only for group kinds. */
@@ -25,15 +27,20 @@ export type Site = Point & {
   scale?: number
   /** Show a label for it on the island map, even if it has nothing to read. */
   marker?: boolean
+  /** Visitor arrival offset in the landmark's own frame. */
+  arrival?: Point
+  /** Height multiplier for scenery. The ground footprint stays the same. */
+  heightScale?: number
   text: string
   action: string
   result: string
   requires?: string[]
   locked?: string
   choices?: { options: string[]; answer: number }
+  services?: string[]
 }
 export type BuildingKind = 'gate' | 'workshop' | 'atelier' | 'arena' | 'clubhouse' | 'cafe' | 'park' | 'portal' | 'bench' | 'hedge' | 'flowerbed'
-  | 'football' | 'tennis' | 'playground' | 'house' | 'shop' | 'lighthouse' | 'windmill' | 'gazebo' | 'shed' | 'boathouse' | 'clubmodern' | 'basketball' | 'padel'
+  | 'football' | 'tennis' | 'playground' | 'house' | 'shop' | 'lighthouse' | 'windmill' | 'gazebo' | 'shed' | 'boathouse' | 'clubmodern' | 'basketball' | 'padel' | BusinessRoomKind
 /** Small outdoor things: fences, furniture, lights, boats. Scenery you can turn, without a message. */
 export type DecorKind = 'fence' | 'wall' | 'gardengate' | 'posts' | 'hammock' | 'swing' | 'parasol' | 'lounger' | 'table' | 'stool' | 'beanbag' | 'fountain'
   | 'lamppost' | 'groundlamp' | 'campfire' | 'torch' | 'pontoon' | 'rowboat' | 'canoe' | 'sailboat' | 'pool'
@@ -44,7 +51,8 @@ export const decorKinds: ReadonlySet<string> = new Set<DecorKind>([
   'lappool', 'resortpool', 'pergola', 'parking', 'palmrow', 'floodlight',
 ])
 /** How a path looks on the ground. Older roads without one keep their lamp-lit avenue. */
-export type PathStyle = 'avenue' | 'dirt' | 'gravel' | 'pavers' | 'deck' | 'stepping'
+export type PathStyle = 'avenue' | 'dirt' | 'gravel' | 'pavers' | 'deck' | 'stepping' | 'asphalt'
+export const asphalt = '#4a4f57'
 export type BridgeStyle = 'boardwalk' | 'arch' | 'rope' | 'stone'
 /** The pool's water, in its own turned frame. */
 export const poolSize = { w: 5, d: 3 }
@@ -60,27 +68,37 @@ export const pontoonSize = { w: 1.8, d: 5 }
 /** Buildings and parks from the main island. They set the scene but can't be used. */
 export const buildingKinds: ReadonlySet<string> = new Set<BuildingKind>([
   'gate', 'workshop', 'atelier', 'arena', 'clubhouse', 'cafe', 'park', 'portal', 'bench', 'hedge', 'flowerbed', 'football', 'tennis', 'playground', 'house', 'shop', 'lighthouse', 'windmill', 'gazebo',
-  'shed', 'boathouse', 'clubmodern', 'basketball', 'padel',
+  'shed', 'boathouse', 'clubmodern', 'basketball', 'padel', ...businessRoomKinds,
 ])
 /** How far a building reaches from its middle; scenery keeps clear of it. Sports grounds are bigger than houses. */
 export const footprint = (kind: string) => kind === 'tennis' ? 13.5 : kind === 'padel' ? 12.5
   : kind === 'football' ? 10.5 : kind === 'clubmodern' || kind === 'basketball' ? 7.6
-  : kind === 'shed' ? 3.4 : kind === 'boathouse' ? 4.6 : 6.5
+  : isBusinessRoom(kind) ? 4.5 : kind === 'shed' ? 3.4 : kind === 'boathouse' ? 4.6 : 6.5
 export const scenery: ReadonlySet<string> = new Set(['tree', 'flowers', 'rocks', 'pond', 'butterflies', 'grass', 'grove', 'blossoms', 'boulders', 'clearing', 'trees', 'plants', 'stones', 'row',
   'pine', 'palm', 'willow', 'cherry', 'bush', 'flowerbush', 'lilies', 'lake', 'puddle', ...decorKinds, ...buildingKinds])
 /** Buildings only become something to talk to once you give them a message. */
 /** Talking to someone or reading a sign or building's message happens as soon as it opens; no extra button. */
-export const usedOnOpen = (site: Pick<Site, 'kind' | 'choices'>) => !site.choices && (site.kind === 'keeper' || site.kind === 'sign' || buildingKinds.has(site.kind))
+export const usedOnOpen = (site: Pick<Site, 'kind' | 'choices' | 'arrival'>) => !site.choices &&
+  (site.kind === 'keeper' || site.kind === 'sign' || buildingKinds.has(site.kind) || !!site.arrival && site.kind !== 'booking')
 
 /** Pieces that get a label on the island map: everything you can use, plus anything marked by the builder. */
-export const onIslandMap = (site: Site) => interactive(site) || !!site.marker
-export const interactive = ({ kind, text }: Site) => !scenery.has(kind) || (buildingKinds.has(kind) && text.trim() !== '')
+export const onIslandMap = (site: Site) => interactive(site) || !!site.marker || !!site.arrival
+export const interactive = ({ kind, text, arrival }: Site) => !scenery.has(kind) || ((buildingKinds.has(kind) || !!arrival) && text.trim() !== '')
 /** Sports grounds whose surface the player can resize, with the size each starts at. */
 export const sportScales: Readonly<Record<string, number>> = { football: 1.5, tennis: 1, basketball: 1.4, padel: 1, playground: 1.3 }
 export const scaleRange = [0.6, 2.5] as const
+export const heightScaleKinds: ReadonlySet<string> = new Set(['tree', 'pine', 'palm', 'willow', 'cherry', 'trees', 'gate', 'gazebo', 'pergola'])
 export const siteScale = (site: Pick<Site, 'kind' | 'scale'>) => site.scale ?? sportScales[site.kind] ?? 1
 export const siteFootprint = (site: Pick<Site, 'kind' | 'scale'>) => footprint(site.kind) * siteScale(site)
-export const reachOf = (site: Site) => buildingKinds.has(site.kind) ? siteFootprint(site) - 1.3 : reach
+export function interactionPoint(site: Site): Point {
+  if (!site.arrival) return site
+  const angle = -(site.turn ?? 0) * Math.PI / 180
+  const { x, z } = site.arrival
+  return { x: site.x + x * Math.cos(angle) + z * Math.sin(angle), z: site.z - x * Math.sin(angle) + z * Math.cos(angle) }
+}
+
+export const reachOf = (site: Site) => site.arrival ? 2.7 : buildingKinds.has(site.kind) ? siteFootprint(site) - 1.3
+  : site.kind === 'keeper' && site.services?.length ? 3.25 : reach
 /** Pieces with a radius, and how wide they start. */
 export const radiusKinds: Readonly<Record<string, number>> = { pond: 4, lake: 8, puddle: 2, grove: 4, blossoms: 3, boulders: 2.5, clearing: 4 }
 /** The widest each of those may grow; a lake can be a small sea. */
@@ -262,6 +280,7 @@ export type Expedition = {
   seats?: string[]
   /** Whether the explorer can jump; yes when left out. */
   jump?: boolean
+  startInMap?: boolean
 }
 
 /** Pieces you can sit on, in the piece's own turned frame: the seat top, how far forward of the middle the sitter is
@@ -408,6 +427,10 @@ export const expeditionPath = (id?: ExpeditionId) => id ? '/expeditions/' + id :
 export const complete = (requires: readonly string[] | undefined, found: readonly string[]) =>
   !requires || requires.every((id) => found.includes(id))
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
+export const walkKeys: Record<string, [number, number]> = {
+  KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
+  KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
+}
 export const bridgeWidth = 2.8
 export const reach = 2.35
 export const shoreline = (island: Island, angle: number) => outlineRadius(island.outline, angle, () => {
@@ -513,7 +536,9 @@ const prop = (x: number, z: number, w: number, d: number, scale: number): LocalR
 
 /** Real geometry that a walker cannot pass through, expressed in the site's own frame. Mirrors Venues.tsx and Resort.tsx. */
 function solidRects(site: Site, scale: number): LocalRect[] {
+  if (isBusinessRoom(site.kind)) return businessFurniture[site.kind]
   switch (site.kind) {
+    case 'clubmodern': return [{ x: -1, z: -1.6, w: 7, d: 4.4 }, { x: 4.1, z: -2, w: 3.2, d: 3.6 }]
     case 'football': return [-1, 1].flatMap((side) => [
       { x: side * 8.1, z: 0, w: 0.1, d: 2.5 },
       { x: side * 7.75, z: -1.2, w: 0.7, d: 0.1 }, { x: side * 7.75, z: 1.2, w: 0.7, d: 0.1 },
@@ -555,7 +580,7 @@ function solidRects(site: Site, scale: number): LocalRect[] {
 
 const solidRound = new Set<Site['kind']>([
   'tree', 'pine', 'palm', 'willow', 'cherry', 'bush', 'flowerbush', 'rocks', 'boulders',
-  'house', 'shop', 'lighthouse', 'windmill', 'gazebo', 'shed', 'clubhouse', 'clubmodern', 'boathouse',
+  'house', 'shop', 'lighthouse', 'windmill', 'gazebo', 'shed', 'clubhouse', 'boathouse',
 ])
 
 export function blockedBySite(site: Site, point: Point, pad = 0.36): boolean {
@@ -595,7 +620,7 @@ const surfaces: Readonly<Record<string, [number, number, number][]>> = {
 export function standingHeight(map: Expedition, point: Point) {
   let floor = 0
   for (const site of map.sites) {
-    const layers = surfaces[site.kind]
+    const layers = isBusinessRoom(site.kind) ? [[6, 5.2, 0.16]] : surfaces[site.kind]
     if (!layers) continue
     const scale = siteScale(site)
     for (const [w, d, top] of layers) if (top > floor && insideFrame(site, point, w * scale, d * scale)) floor = top

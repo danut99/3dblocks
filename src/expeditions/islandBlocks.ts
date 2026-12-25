@@ -27,7 +27,7 @@ const groupedKinds = new Set<string>(['tree', 'pine', 'palm', 'willow', 'cherry'
 const groupTypeOptions = (kind: GroupKind) => [...groupTypes[kind].types.map(([label, id]) => [label, id]), ...(groupTypes[kind].mixed ? [['mixed', 'mixed']] : [])]
 /** Buildings and outdoor decor can be turned to face any way. */
 export const turnable = (kind: string) => buildingKinds.has(kind) || decorKinds.has(kind)
-export const pathStyles: [string, PathStyle][] = [['lamp-lit avenue', 'avenue'], ['dirt path', 'dirt'], ['gravel', 'gravel'], ['stone pavers', 'pavers'], ['wooden deck', 'deck'], ['stepping stones', 'stepping']]
+export const pathStyles: [string, PathStyle][] = [['lamp-lit avenue', 'avenue'], ['dirt path', 'dirt'], ['gravel', 'gravel'], ['stone pavers', 'pavers'], ['wooden deck', 'deck'], ['stepping stones', 'stepping'], ['asphalt', 'asphalt']]
 export const bridgeStyles: [string, BridgeStyle][] = [['boardwalk', 'boardwalk'], ['arched wood', 'arch'], ['rope bridge', 'rope'], ['stone', 'stone']]
 /** Bridges and rivers join two points; the rest sit at one. */
 export const isSpanBlock = (block: Blockly.Block) => block.type === bridgeBlock || block.type === riverBlock || block.type === roadBlock
@@ -122,6 +122,7 @@ export const islandBlockLibrary: { id: string; name: string; short: string; colo
     { type: riverBlock, label: 'River', icon: '🏞️', section: 'OBJECTS' },
     ...objects(undefined, [['lake', '🌊'], ['pond', '🦆'], ['puddle', '💧'], ['pool', '🛁'], ['lappool', '🏊'], ['resortpool', '🏖️']])] },
   { id: 'paths', name: 'Paths', short: 'Paths', colour: '#a8774c', blocks: [
+    pathBlock('asphalt', 'Asphalt road', '🚘'),
     pathBlock('dirt', 'Dirt path', '🟫'), pathBlock('gravel', 'Gravel road', '🩶'), pathBlock('pavers', 'Stone pavers', '🧱'),
     pathBlock('deck', 'Wooden deck', '🪵'), pathBlock('stepping', 'Stepping stones', '🦶'), pathBlock('avenue', 'Lamp-lit avenue', '🛤️')] },
   { id: 'trees', name: 'Trees', short: 'Trees', colour: '#2f7d4a', blocks: [
@@ -138,6 +139,8 @@ export const islandBlockLibrary: { id: string; name: string; short: string; colo
     ...objects('On water', [['pontoon', '🛟'], ['rowboat', '🚣'], ['canoe', '🛶'], ['sailboat', '⛵']]),
     ...objects('Town', [['parking', '🅿️']])] },
   { id: 'buildings', name: 'Buildings', short: 'Buildings', colour: '#b8791f', blocks: [
+    ...objects('Business', [['space-reception', '🛎️'], ['space-styling', '✂️'], ['space-treatment', '🌿'], ['space-counter', '☕'],
+      ['space-display', '🛍️'], ['space-lounge', '🛋️'], ['booking', '📅']]),
     ...objects('Home', [['house', '🏡'], ['gazebo', '⛩️'], ['shed', '🛖'], ['boathouse', '⚓']]),
     ...objects('Resort', [['clubmodern', '🏢'], ['pergola', '⛱️']]),
     ...objects('Village', [['gate', '🚩'], ['workshop', '🔧'], ['atelier', '🎨'], ['arena', '🏆'], ['clubhouse', '🏫'], ['cafe', '☕'],
@@ -217,7 +220,7 @@ export function islandWorkspaceState(map: IslandProjectMap) {
   return { blocks: { languageVersion: 0, blocks: [{
     type: worldStart, id: 'island', x: 16, y: 20, deletable: false, movable: false,
     fields: { THEME: map.theme, PLAYER: map.player, X: map.spawn.x, Z: map.spawn.z },
-    data: JSON.stringify({ intro: map.intro, ending: map.ending }),
+    data: JSON.stringify({ intro: map.intro, ending: map.ending, startInMap: map.startInMap }),
     inputs: { ...(terrain && { TERRAIN: terrain }), ...(objects && { OBJECTS: objects }), ...(rules && { RULES: rules }) },
   }] } }
 }
@@ -241,7 +244,7 @@ export function objectFromBlock(block: Blockly.Block): IslandObject {
   const kind = character ? 'keeper' : block.type.slice('island_object_'.length) as Site['kind']
   const name = block.getField('NAME') ? String(block.getFieldValue('NAME')).trim().slice(0, 60) : ''
   const object = newObject(kind, blockPoint(block), block.id, character)
-  return { ...object, ...blockDetails<Pick<IslandObject, 'text' | 'action' | 'result' | 'locked' | 'choices' | 'colour' | 'width' | 'depth' | 'lakeShape' | 'outline' | 'scale' | 'marker'>>(block), name: name || object.name,
+  return { ...object, ...blockDetails<Pick<IslandObject, 'text' | 'action' | 'result' | 'locked' | 'choices' | 'services' | 'colour' | 'width' | 'depth' | 'lakeShape' | 'outline' | 'scale' | 'marker' | 'arrival' | 'heightScale'>>(block), name: name || object.name,
     ...(block.getField('TURN') ? { turn: Number(block.getFieldValue('TURN')) } : {}),
     ...(block.getField('SIZE') ? { size: Number(block.getFieldValue('SIZE')) } : {}),
     ...(block.getField('LAYOUT') && !character ? (() => { const group = groupFromBlock(block); return { group, name: groupName(kind as GroupKind, group) } })() : {}),
@@ -287,10 +290,10 @@ export function ruleFromBlock(block: Blockly.Block): IslandRule {
 export function readIsland(workspace: Blockly.Workspace, fallback: IslandProjectMap): IslandProjectMap {
   const root = workspace.getBlocksByType(worldStart, false)[0]
   if (!root) return fallback
-  const { intro = '', ending = 'Adventure complete' } = blockDetails<IslandProjectMap>(root)
+  const { intro = '', ending = 'Adventure complete', startInMap } = blockDetails<IslandProjectMap>(root)
   const map: IslandProjectMap = {
     theme: root.getFieldValue('THEME') as ExpeditionId, player: root.getFieldValue('PLAYER') as Character,
-    intro, ending, spawn: blockPoint(root), land: [], bridges: [], rivers: [], roads: [], objects: [], rules: [],
+    intro, ending, startInMap, spawn: blockPoint(root), land: [], bridges: [], rivers: [], roads: [], objects: [], rules: [],
   }
   const usable = (block: Blockly.Block | null) => {
     const blocks: Blockly.Block[] = []

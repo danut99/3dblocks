@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Check, Compass, Flame, Footprints, Lock, Map as MapIcon, MapPin, Sparkles, Sprout, Wind, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, Compass, Flame, Footprints, Lock, Map as MapIcon, MapPin, Sparkles, Sprout, Wind, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { navigate } from '../router'
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
@@ -8,8 +8,10 @@ import { sfx } from '../world/sfx'
 import type { Point } from '../world/terrain'
 import ExpeditionScene, { walkKeys, zoomPlayView } from './ExpeditionScene'
 import type { Walker } from './ExpeditionScene'
-import { buildingKinds, complete, distance, usedOnOpen, expeditionIds, expeditionPath, expeditions, interactive, loadDiscoveries, makeGround, onIslandMap, reachOf, siteFootprint, walkRoute } from './maps'
+import { buildingKinds, complete, distance, usedOnOpen, expeditionIds, expeditionPath, expeditions, interactive, interactionPoint, loadDiscoveries, makeGround, onIslandMap, reachOf, siteFootprint, walkRoute } from './maps'
 import type { Expedition as ExpeditionMap, ExpeditionId, Site } from './maps'
+import { walkToSite } from './islandProject'
+import { isBusinessRoom } from './businessRooms'
 import './expedition.css'
 
 function Link({ href, children, className = 'toy-btn small' }: { href: string; children: ReactNode; className?: string }) {
@@ -83,16 +85,71 @@ export default function Expedition({ id }: { id: ExpeditionId }) {
   return <IslandPlay map={expeditions[id]} />
 }
 
+function TrialBooking({ site, startedAt, initialService = '', onConfirm }: {
+  site: Site; startedAt: number; initialService?: string; onConfirm?: () => void
+}) {
+  const [service, setService] = useState(initialService)
+  const [time, setTime] = useState('')
+  const [elapsed, setElapsed] = useState<number | null>(null)
+  if (elapsed !== null) return <p role="status">{service} at {time}. Trial booking complete in {elapsed} {elapsed === 1 ? 'second' : 'seconds'}.</p>
+  return <form className="expedition-booking" onSubmit={(event) => {
+    event.preventDefault()
+    if (!service || !time) return
+    setElapsed(Math.max(1, Math.round((performance.now() - startedAt) / 1000)))
+    onConfirm?.()
+  }}>
+    <label>Service<select value={service} onChange={(event) => setService(event.target.value)} required>
+      <option value="">Choose a service</option>
+      {(site.services?.length ? site.services : ['Visit']).map((option) => <option key={option}>{option}</option>)}
+    </select></label>
+    <label>Time<select value={time} onChange={(event) => setTime(event.target.value)} required>
+      <option value="">Choose a time</option>
+      {['10:00 AM', '11:30 AM', '2:00 PM'].map((option) => <option key={option}>{option}</option>)}
+    </select></label>
+    <button className="toy-btn expedition-primary" type="submit">Confirm trial booking</button>
+  </form>
+}
+
+function ReceptionOptions({ host, rooms, startedAt, onVisit }: {
+  host: Site; rooms: Site[]; startedAt: number; onVisit: (room: Site) => void
+}) {
+  const [panel, setPanel] = useState<'options' | 'services' | 'rooms' | 'booking'>('options')
+  const [service, setService] = useState('')
+  function book(next = '') {
+    setService(next)
+    setPanel('booking')
+  }
+
+  if (panel === 'options') return <div className="expedition-reception">
+    <button className="toy-btn small" type="button" onClick={() => setPanel('services')}><BookOpen size={16} /> See services</button>
+    <button className="toy-btn expedition-primary" type="button" onClick={() => book()}><CalendarDays size={16} /> Book a visit</button>
+    {rooms.length > 0 && <button className="toy-btn small" type="button" onClick={() => setPanel('rooms')}><MapPin size={16} /> Show me around</button>}
+  </div>
+
+  return <div className="expedition-reception-detail">
+    <button className="toy-btn small" type="button" onClick={() => setPanel('options')}><ArrowLeft size={15} /> Back to options</button>
+    {panel === 'booking' ? <TrialBooking site={host} startedAt={startedAt} initialService={service} />
+      : <div className="expedition-reception">
+        {panel === 'services' ? host.services?.map((option) => (
+          <button key={option} type="button" className="toy-btn small" onClick={() => book(option)}>{option} <ArrowRight size={15} /></button>
+        )) : rooms.map((room) => (
+          <button key={room.id} type="button" className="toy-btn small" onClick={() => onVisit(room)}><Footprints size={15} /> Walk to {room.name}</button>
+        ))}
+      </div>}
+  </div>
+}
+
 export function IslandPlay({ map, project }: {
   map: ExpeditionMap
   project?: { look: Look; controls: ReactNode }
 }) {
   const { id } = map
   const [look] = useState(() => project?.look ?? loadLook())
+  const [startedAt] = useState(() => performance.now())
   const [found, setFound] = useState(() => project ? [] : loadDiscoveries(map))
   const [angles, setAngles] = useState<Record<string, number>>({})
   const [journal, setJournal] = useState(false)
-  const [overview, setOverview] = useState(false)
+  const [overview, setOverview] = useState(() => !!map.startInMap)
   const [reading, setReading] = useState<Site | null>(null)
   const [near, setNear] = useState<Site | null>(null)
   const [feedback, setFeedback] = useState('')
@@ -133,25 +190,36 @@ export function IslandPlay({ map, project }: {
   function move(target: Point, site?: Site) {
     setStatus('')
     pending.current = null
-    if (site && distance(walker.current, site) < reachOf(site)) return examine(site)
-    const path = walkRoute(walker.current, target, ground)
+    if (site && interactive(site) && distance(walker.current, interactionPoint(site)) < reachOf(site)) return examine(site)
+    const path = site ? walkToSite(walker.current, site, ground) : walkRoute(walker.current, target, ground)
     if (!path) {
       waypoints.current = []
       setStatus(ground(target) ? 'There’s no open crossing to that spot yet.' : '')
       return
     }
-    pending.current = site ?? null
+    pending.current = site && interactive(site) ? site : null
     waypoints.current = path
   }
 
   /** Jump straight to free ground beside a place, facing it, and open it if there's something to read. */
   function teleport(site: Site) {
-    setOverview(false)
     setStatus('')
     pending.current = null
     waypoints.current = []
     keys.current.clear()
     const here = walker.current
+    if (site.arrival) {
+      const arrival = interactionPoint(site)
+      if (ground(arrival)) {
+        setOverview(false)
+        Object.assign(here, arrival, { heading: Math.atan2(site.x - arrival.x, site.z - arrival.z) })
+        sfx.open()
+        return
+      }
+      setStatus('This arrival point is blocked.')
+      return
+    }
+    setOverview(false)
     const start = Math.atan2(here.x - site.x, here.z - site.z)
     const usable = interactive(site)
     // Usable places: within reach so they open at once. Others: as close to the middle as the ground allows (e.g. on a pitch).
@@ -248,6 +316,7 @@ export function IslandPlay({ map, project }: {
 
   const recorded = reading && found.includes(reading.id)
   const locked = reading && !complete(reading.requires, found)
+  const assistant = reading?.kind === 'keeper' && !!reading.services?.length
 
   return (
     <main className="lp-app expedition-play" data-world={id} data-overview={overview} style={mapStyle(map)}>
@@ -260,7 +329,7 @@ export function IslandPlay({ map, project }: {
         {project ? <div className="expedition-play-actions">{project.controls}</div> : <Link href={expeditionPath()}><ArrowLeft size={16} /> Expeditions</Link>}
         <div className="expedition-goal">
           <h1>{map.name}</h1>
-          <p role="status">{finished ? map.finale + ' · Story complete' : (project && !found.length && map.introduction) || nextGoal?.text || 'Explore the island.'}</p>
+          <p role="status">{overview && map.startInMap ? 'Choose a venue to explore.' : finished ? map.finale + ' · Story complete' : (project && !found.length && map.introduction) || nextGoal?.text || 'Explore the island.'}</p>
           {map.goals.length > 0 && <div className="expedition-steps" aria-label="Story progress">
             {[...new Set(map.goals.flatMap((goal) => goal.sites))].map((site) => <span key={site} data-done={found.includes(site)} />)}
           </div>}
@@ -268,7 +337,7 @@ export function IslandPlay({ map, project }: {
         <button type="button" className="toy-btn small expedition-journal" onClick={openJournal}><BookOpen size={16} /> Journal</button>
       </header>
       <div className="expedition-pins" aria-label="Nearby landmarks">
-        {map.sites.filter(onIslandMap).map((site) => (
+        {map.sites.filter((site) => onIslandMap(site) && !(overview && map.startInMap && site.kind === 'keeper' && !site.arrival)).map((site) => (
           <button key={site.id} type="button" className="expedition-pin" onClick={() => overview ? teleport(site) : move(site, site)}
             ref={(element) => { if (element) pins.current.set(site.id, element); else pins.current.delete(site.id) }}>
             {found.includes(site.id) ? <Check size={14} /> : site.kind === 'secret' ? <Sparkles size={14} /> : <MapPin size={14} />}
@@ -285,13 +354,14 @@ export function IslandPlay({ map, project }: {
       </div>
       <div className="expedition-foot">
         {status && <p className="expedition-status" role="status">{status}</p>}
-        {near && !paused && <button className="toy-btn expedition-primary" type="button" onClick={() => examine(near)}>
-          <kbd>E</kbd> {near.kind === 'secret' && !found.includes(near.id) ? 'Investigate the glimmer' : near.name}
+        {near && !paused && !overview && <button className="toy-btn expedition-primary" type="button" onClick={() => examine(near)}>
+          <kbd>E</kbd> {near.kind === 'secret' && !found.includes(near.id) ? 'Investigate the glimmer'
+            : near.kind === 'keeper' && near.services?.length ? `Talk to ${near.name}` : near.name}
         </button>}
         {seat && !paused && !overview && <button className="toy-btn" type="button" onClick={() => { actions.current.sit = true }}>
           <kbd>F</kbd> {seat.seated ? 'Stand up' : 'Sit on ' + seat.site.name}
         </button>}
-        <p className="expedition-controls"><Footprints size={15} /> <span>{overview ? 'Click a place to walk there · right-drag to turn · scroll to zoom · M or Esc to go back'
+        <p className="expedition-controls"><Footprints size={15} /> <span>{overview ? 'Select a landmark to visit · right-drag to turn · scroll to zoom · M or Esc to walk'
           : 'WASD, arrows, or tap the ground to walk' + (map.jump !== false ? ' · Space to jump' : '') + ' · right-drag to turn · scroll to zoom · M for the map'}</span></p>
       </div>
       {journal && (
@@ -314,12 +384,16 @@ export function IslandPlay({ map, project }: {
       )}
       {reading && (
         <StoryDialog key={reading.id} title={reading.name} onClose={() => setReading(null)}>
-          <p>{recorded && !usedOnOpen(reading) ? reading.result : reading.text}</p>
+          <p>{recorded && !usedOnOpen(reading) && reading.kind !== 'booking' ? reading.result : reading.text}</p>
           {locked && <p className="expedition-secret"><Lock size={16} /> {reading.locked || 'First use ' + map.sites
             .filter(({ id }) => reading.requires?.includes(id) && !found.includes(id)).map(({ name }) => name).join(' and ') + '.'}</p>}
           {feedback && <p className="expedition-feedback" role="status">{feedback}</p>}
-          {recorded && <p className="expedition-secret"><Check size={16} /> {usedOnOpen(reading) && reading.result ? reading.result : 'In your field journal'}</p>}
-          {!recorded && !locked && !usedOnOpen(reading) && (
+          {recorded && reading.kind !== 'booking' && !assistant && <p className="expedition-secret"><Check size={16} /> {usedOnOpen(reading) && reading.result ? reading.result : 'In your field journal'}</p>}
+          {!locked && assistant && <ReceptionOptions host={reading} startedAt={startedAt}
+            rooms={map.sites.filter((room) => isBusinessRoom(room.kind) && room.kind !== 'space-reception' && interactive(room))}
+            onVisit={(room) => { setReading(null); move(room, room) }} />}
+          {!locked && reading.kind === 'booking' && <TrialBooking site={reading} startedAt={startedAt} onConfirm={() => interact(reading)} />}
+          {!recorded && !locked && reading.kind !== 'booking' && !usedOnOpen(reading) && (
             <div className="expedition-actions">
               {reading.choices ? reading.choices.options.map((choice, index) => (
                 <button className="toy-btn small" type="button" key={index} onClick={() => interact(reading, index)}>{choice || 'Choice ' + (index + 1)}</button>

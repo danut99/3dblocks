@@ -1,0 +1,23 @@
+.space-studio { min-height: 100dvh; background: #f7f5ef; color: #23382e; }
+.space-header, .space-page { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
+.space-header { min-height: 69px; display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid #e4e6d9; }
+.space-home, .space-projects { display: inline-flex; gap: 9px; align-items: center; color: inherit; text-decoration: none; }
+.space-home { font: 800 24px/1 'Bricolage Grotesque Variable', sans-serif; }
+.space-home span { width: 35px; height: 35px; border-radius: 11px; display: grid; place-items: center; background: #e4edcf; }
+.space-projects { border: 1px solid #d5dfc2; background: #f3f6e8; border-radius: 9px; padding: 8px 11px; font-size: 13px; font-weight: 800; }
+.space-page { padding-block: 35px; }
+.space-page h1 { font: 800 clamp(38px, 5vw, 63px)/1 'Bricolage Grotesque Variable', sans-serif; letter-spacing: -0.055em; }
+.space-lead { margin: 8px 0 23px; color: #526457; }
+.space-templates, .space-drafts ul { display: grid; gap: 14px; padding: 0; margin: 0; list-style: none; }
+.space-templates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr)); }
+.space-template-card { overflow: hidden; background: #fffdf7; border: 1px solid #e4e6d9; border-radius: 13px; }
+.space-template-create { display: grid; grid-template-columns: 102px 1fr auto; gap: 11px; align-items: center; width: 100%; min-height: 105px; padding: 9px; border: 0; color: inherit; background: transparent; text-align: left; }
+.space-template-create:hover { background: #f2f4e8; }
+.space-template-create h2, .space-drafts h2 { font: 800 21px/1.02 'Bricolage Grotesque Variable', sans-serif; }
+.space-template-create p { margin-top: 5px; color: #526457; font-size: 13px; line-height: 1.35; }
+.space-template-create .island-thumb { display: block; width: 100%; height: auto; aspect-ratio: 1.4; border-radius: 7px; }
+.space-continue { width: 100%; padding: 7px 10px; text-align: left; border: 0; border-top: 1px solid #e4e6d9; background: #edf4d8; font-size: 13px; font-weight: 750; }
+.space-drafts { margin-bottom: 22px; }
+.space-drafts ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); margin-top: 9px; }
+.space-drafts a { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px; border: 1px solid #d5dfc2; border-radius: 9px; background: #edf4d8; color: inherit; font-size: 14px; font-weight: 750; text-decoration: none; }
+.space-studio :is(button, a):focus-visible { outline: 2px solid #347a55; outline-offset: -3px; }

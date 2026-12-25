@@ -830,6 +830,7 @@ export default function LandingBuilder() {
               <button type="button" className="toy-btn" popoverTarget="intro-menu" aria-label="Menu"><Menu size={18} /> Menu</button>
               <div id="intro-menu" className="intro-menu" popover="auto">
                 <button type="button" onClick={watch}><Play size={17} /> Watch it build</button>
+                <button type="button" onClick={() => navigate('/spaces')}><MapIcon size={17} /> Space Studio</button>
                 {localStorage.getItem(lookKey) && <button type="button" onClick={() => beginGuide(true)}><RotateCcw size={17} /> Replay tutorial</button>}
                 {playerModel.places.gate && !complete && <button type="button" onClick={keepBuilding}><Compass size={17} /> Resume island tour</button>}
                 {complete && <button type="button" onClick={keepBuilding}><Leaf size={17} /> Island life tour</button>}

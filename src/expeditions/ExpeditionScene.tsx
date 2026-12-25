@@ -11,7 +11,7 @@ import { archHeight, bridgeWidth, buildingKinds, canSit, hammockPivot, hammockSw
 import { decorModels } from './Decor'
 import { resortModels } from './Resort'
 import type { Crossing, Expedition, Island, IslandTerrain, River, Site } from './maps'
-import { Bench, FlowerBed, Hedge, Pad, PlaceModel } from '../world/Buildings'
+import { Bench, FlowerBed, Hedge, Pad, PlaceModel, SignText } from '../world/Buildings'
 import { Cottage, FootballField, Gazebo, Lighthouse, MarketStall, Playground, TennisCourt, Windmill } from '../world/Venues'
 import type { PlaceOptions } from '../landing/blocks'
 import { placeById } from '../world/places'
@@ -19,15 +19,15 @@ import type { Place } from '../world/places'
 import { canvasTexture } from '../world/labels'
 import { characterLooks } from './islandProject'
 import { kicker } from '../world/kicker'
+import { asphalt, interactionPoint, walkKeys } from './maps'
+import { businessModels } from './BusinessModels'
+import { isBusinessRoom } from './businessRooms'
+export { walkKeys } from './maps'
 
 /** A click moves less than this many pixels; anything more is a pan. */
 const clickSlop = 4
 
 export type Walker = Point & { heading: number }
-export const walkKeys: Record<string, [number, number]> = {
-  KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
-  KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
-}
 
 type Props = {
   map: Expedition
@@ -43,7 +43,7 @@ type Props = {
   overview?: boolean
   ground: (p: Point) => boolean
   onArrive: (site: Site | null) => void
-  onWalk: (target: Point) => void
+  onWalk: (target: Point, site?: Site) => void
   /** One-shot requests from the keyboard or HUD; the scene clears each flag once it has handled it. */
   actions?: RefObject<{ sit: boolean; jump: boolean }>
   /** The seat in reach (or being sat on), and whether the explorer is sitting. */
@@ -253,10 +253,15 @@ function ShoreTrack({ island }: { island: Island }) {
 /** The middle and reach of all the land, for the clouds and the overview camera. */
 function mapBounds(map: Expedition) {
   const islands = map.islands.length ? map.islands : [{ ...map.spawn, rx: 10, rz: 10 }]
-  const minX = Math.min(...islands.map(({ x, rx }) => x - rx))
-  const maxX = Math.max(...islands.map(({ x, rx }) => x + rx))
-  const minZ = Math.min(...islands.map(({ z, rz }) => z - rz))
-  const maxZ = Math.max(...islands.map(({ z, rz }) => z + rz))
+  const shore = islands.flatMap((island) => Array.from({ length: 48 }, (_, index) => {
+    const angle = index * Math.PI / 24
+    const radius = shoreline(island, angle)
+    return { x: island.x + Math.cos(angle) * island.rx * radius, z: island.z + Math.sin(angle) * island.rz * radius }
+  }))
+  const minX = Math.min(...shore.map(({ x }) => x))
+  const maxX = Math.max(...shore.map(({ x }) => x))
+  const minZ = Math.min(...shore.map(({ z }) => z))
+  const maxZ = Math.max(...shore.map(({ z }) => z))
   return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, radius: Math.hypot(maxX - minX, maxZ - minZ) / 2 }
 }
 
@@ -489,8 +494,8 @@ function Tree({ at, cloud, colour }: { at: XYZ; cloud: boolean; colour?: string 
 }
 
 /** A flat, upward-facing strip that follows a line, with texture coordinates running along it.
- * Built from one rectangle per segment plus a round joint at every bend, so tight bends never
- * fold the strip over itself (folded triangles face down and flicker against the rest). */
+ * Each segment has a straight cap. Bevel the outside of each bend so joined roads
+ * stay flush without spilling onto the adjacent road or parking pad. */
 function ribbon(line: { x: number; z: number }[], width: number) {
   const positions: number[] = []
   const uvs: number[] = []
@@ -518,22 +523,24 @@ function ribbon(line: { x: number; z: number }[], width: number) {
     const r1 = vertex(b.x - nx, b.z - nz, 1, vb)
     index.push(l0, l1, r0, r0, l1, r1)
   })
-  const sides = 14
   line.slice(1, -1).forEach((point, j) => {
     const i = j + 1
-    const length = Math.hypot(line[i + 1].x - line[i - 1].x, line[i + 1].z - line[i - 1].z) || 1
-    const tx = (line[i + 1].x - line[i - 1].x) / length
-    const tz = (line[i + 1].z - line[i - 1].z) / length
+    const ax = point.x - line[i - 1].x
+    const az = point.z - line[i - 1].z
+    const bx = line[i + 1].x - point.x
+    const bz = line[i + 1].z - point.z
+    const aLength = Math.hypot(ax, az)
+    const bLength = Math.hypot(bx, bz)
+    const turn = ax * bz - az * bx
+    if (!aLength || !bLength || Math.abs(turn) < aLength * bLength * 0.00001) return
+    const side = turn > 0 ? -1 : 1
     const v = alongs[i] / width
-    const ring = (k: number) => {
-      const angle = k / sides * Math.PI * 2
-      const ox = Math.cos(angle) * half
-      const oz = Math.sin(angle) * half
-      return vertex(point.x + ox, point.z + oz, 0.5 - (-tz * ox + tx * oz) / width, v + (tx * ox + tz * oz) / width)
-    }
+    const u = side === 1 ? 0 : 1
     const centre = vertex(point.x, point.z, 0.5, v)
-    const rim = Array.from({ length: sides }, (_, k) => ring(k))
-    rim.forEach((current, k) => index.push(centre, rim[(k + 1) % sides], current))
+    const before = vertex(point.x - az / aLength * half * side, point.z + ax / aLength * half * side, u, v)
+    const after = vertex(point.x - bz / bLength * half * side, point.z + bx / bLength * half * side, u, v)
+    if (turn > 0) index.push(centre, after, before)
+    else index.push(centre, before, after)
   })
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
@@ -610,6 +617,7 @@ const pathLooks = {
   dirt: { edge: '#9b7a52', top: '#b8946a' },
   gravel: { edge: '#9a9e92', top: '#c4c6bd' },
   pavers: { edge: '#8d8f88', top: '#b9b6ab' },
+  asphalt: { edge: asphalt, top: asphalt },
   deck: { edge: '#7a5133', top: '#a8774c' },
   stepping: null,
 }
@@ -641,7 +649,7 @@ function RoadMesh(props: LineProps & { accent: string }) {
   const style = road.style ?? 'avenue'
   const look = pathLooks[style]
   const points = useMemo(() => riverPoints(road, 28, 0.6), [road])
-  const base = useMemo(() => ribbon(points, road.width + (style === 'deck' ? 0.15 : 0.5)), [points, road.width, style])
+  const base = useMemo(() => style === 'asphalt' ? null : ribbon(points, road.width + (style === 'deck' ? 0.15 : 0.5)), [points, road.width, style])
   const dust = useMemo(() => ribbon(points, road.width), [points, road.width])
   const details = useMemo(() => {
     const w = road.width
@@ -661,6 +669,7 @@ function RoadMesh(props: LineProps & { accent: string }) {
       return { ...p, x: p.x + Math.cos(p.angle) * off, z: p.z - Math.sin(p.angle) * off }
     }), lamps: [] }
     if (style === 'pavers' || style === 'deck') return { stones: alongLine(points, style === 'deck' ? 0.32 : 0.6, 0.2, overLand), lamps: [] }
+    if (style === 'asphalt') return { stones: alongLine(points, 2.65, 1.65, overLand), lamps: [] }
     if (style === 'stepping') return { stones: alongLine(points, 0.85, 0.4, overLand).map((p) => {
       const off = (p.k % 2 ? 1 : -1) * 0.18 * w
       return { ...p, x: p.x + Math.cos(p.angle) * off, z: p.z - Math.sin(p.angle) * off }
@@ -670,9 +679,9 @@ function RoadMesh(props: LineProps & { accent: string }) {
   return (
     <group {...linePointer(props)}>
       {look && <>
-        <mesh geometry={base} position-y={0.018} renderOrder={2}>
+        {base && <mesh geometry={base} position-y={0.018} renderOrder={2}>
           <meshStandardMaterial color={look.edge} roughness={1} {...onlyOnGround} />
-        </mesh>
+        </mesh>}
         <mesh geometry={dust} position-y={0.024} renderOrder={3}>
           <meshStandardMaterial color={look.top} roughness={style === 'deck' ? 0.7 : 1} {...onlyOnGround} />
         </mesh>
@@ -695,6 +704,8 @@ function RoadMesh(props: LineProps & { accent: string }) {
           <boxGeometry args={[road.width * 0.46, 0.04, 0.54]} /><meshStandardMaterial color={(k + side) % 3 ? '#c9c5b8' : '#b3afa1'} roughness={0.9} />
         </mesh>
       }))}
+      {style === 'asphalt' && details.stones.map(({ x, z, angle, k }) =>
+        <Box key={k} at={[x, 0.03, z]} size={[0.08, 0.01, 0.9]} angle={angle} color="#f4f2dc" />)}
       {style === 'deck' && details.stones.map(({ x, z, angle, k }) => (
         <mesh key={k} position={[x, 0.07, z]} rotation-y={angle}>
           <boxGeometry args={[road.width + 0.1, 0.06, 0.28]} /><meshStandardMaterial color={k % 3 ? '#a8774c' : '#b98a5c'} roughness={0.8} />
@@ -1068,14 +1079,16 @@ function Landmark({ site, lit, angle, accent, cloud, preview }: { site: Site; li
   useFrame(({ clock }) => { if (marker.current) marker.current.position.y = 0.65 + Math.sin(clock.elapsedTime * 2.2) * 0.13 })
   const Resort = resortModels[site.kind]
   const Decor = decorModels[site.kind]
+  const Business = isBusinessRoom(site.kind) ? businessModels[site.kind] : null
+  const heightScale = site.heightScale ?? 1
   if (site.group) return (
-    <group position={[site.x, 0, site.z]}>
+    <group position={[site.x, 0, site.z]} scale={[1, heightScale, 1]}>
       {groupMembers(site).map((member) => <Landmark key={member.id} site={{ ...member, x: member.x - site.x, z: member.z - site.z }}
         lit={lit} angle={angle} accent={accent} cloud={cloud} preview={preview} />)}
     </group>
   )
   return (
-    <group position={[site.x, 0, site.z]}>
+    <group position={[site.x, 0, site.z]} scale={[1, heightScale, 1]}>
       {site.kind === 'keeper' && <Avatar look={site.character ? characterLooks[site.character].look : { ...defaultLook,
         color: cloud ? '#ad85dc' : '#efa774', hat: cloud ? 'sprout' : 'beanie' }} motion={keeperMotion} />}
       {site.kind === 'supply' && <><Box at={[0, 0.32, 0]} size={[1.18, 0.65, 0.84]} color="#ac7352" /><Box at={[0, 0.7, lit ? -0.32 : 0]} size={[1.25, 0.16, 0.91]} color="#dfa569" /><Box at={[0, 0.46, 0.45]} size={[0.18, 0.16, 0.08]} color="#f7cf71" /></>}
@@ -1130,8 +1143,13 @@ function Landmark({ site, lit, angle, accent, cloud, preview }: { site: Site; li
         <Box at={[0, 1.03, 0]} size={[1.11, 0.48, 0.16]} color="#e2b27d" />
         <Box at={[0.04, 1.04, 0.085]} size={[0.55, 0.045, 0.025]} color="#765955" />
       </>}
+      {site.kind === 'booking' && <>
+        <Box at={[0, 0.63, 0]} size={[0.14, 1.26, 0.14]} color="#886b52" />
+        <SignText text="BOOK A VISIT" at={[0, 1.36, 0.03]} width={1.9} color="#dcecb4" />
+      </>}
+      {Business && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180}><Business name={site.name} /></group>}
       {buildingPlaces[site.kind] && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180}>
-        <Pad radius={placeById[buildingPlaces[site.kind]!].radius} color={placeById[buildingPlaces[site.kind]!].color} />
+        {site.kind !== 'gate' && <Pad radius={placeById[buildingPlaces[site.kind]!].radius} />}
         <PlaceModel id={buildingPlaces[site.kind]!} options={{ text: site.name, color: buildingPaint[site.kind] ?? '', count: 2, flag: true } satisfies PlaceOptions} />
       </group>}
       {site.kind === 'grass' && <GrassPatch light="#8fd16a" dark="#6db551" />}
@@ -1173,6 +1191,25 @@ function Landmark({ site, lit, angle, accent, cloud, preview }: { site: Site; li
 
 const keeperMotion = { current: { moving: false, wave: 0 } }
 
+function placeOverviewPins(pins: { element: HTMLButtonElement; x: number; y: number }[], width: number, height: number) {
+  const placed: { x: number; y: number; halfWidth: number; halfHeight: number }[] = []
+  for (const { element, x, y } of pins.sort((a, b) => a.y - b.y)) {
+    const halfWidth = element.offsetWidth / 2 + 5
+    const halfHeight = element.offsetHeight / 2 + 5
+    const left = Math.max(halfWidth + 8, Math.min(width - halfWidth - 8, x))
+    let top = Math.max(110 + halfHeight, y)
+    for (const other of placed) {
+      if (Math.abs(left - other.x) < halfWidth + other.halfWidth) top = Math.max(top, other.y + halfHeight + other.halfHeight)
+    }
+    if (top > height - 51 - halfHeight) {
+      element.style.visibility = 'hidden'
+      continue
+    }
+    placed.push({ x: left, y: top, halfWidth, halfHeight })
+    element.style.transform = `translate(${left}px, ${top}px) translate(-50%, -50%)`
+  }
+}
+
 /** Camera distance multiplier for the play view; on-screen buttons and the wheel both change it. */
 const playView = { zoom: 1 }
 const zoomLimits = [0.3, 2.6] as const
@@ -1193,10 +1230,10 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
   const projected = useMemo(() => new Vector3(), [])
   const { camera, size, gl } = useThree()
   // Right-drag turns and tilts the view, the wheel (or a pinch) zooms.
-  const orbit = useRef({ yaw: 0, tilt: 0, get zoom() { return playView.zoom } })
+  const orbit = useRef({ yaw: map.startInMap ? -0.38 : 0, tilt: 0, get zoom() { return playView.zoom } })
   const fogBase = useRef<[number, number] | null>(null)
   const bounds = useMemo(() => mapBounds(map), [map])
-  const aerial = useRef(0)
+  const aerial = useRef(overview ? 1 : 0)
   // The map view circles the island on its own; turning it by hand pauses that for a moment.
   const spin = useRef(0)
   const lastTurn = useRef(-Infinity)
@@ -1351,25 +1388,26 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
     center.z += (pos.z - center.z) * (1 - Math.exp(-5 * dt))
     const narrow = size.width < 640
     const pitch = (narrow ? Math.PI / 4 : Math.atan2(15, 16)) + orbit.current.tilt
-    const reach = (narrow ? 25.5 : 21.9) * orbit.current.zoom
+    const reach = (narrow ? 25.5 : map.startInMap ? 19 : 21.9) * orbit.current.zoom
     const lead = narrow ? 2.1 : 3.2
     const back = { x: Math.sin(yaw), z: Math.cos(yaw) }
     // Ease between following the explorer and a tilted aerial view of all the land.
     aerial.current += ((overview ? 1 : 0) - aerial.current) * (1 - Math.exp(-3 * dt))
     const blend = aerial.current * aerial.current * (3 - 2 * aerial.current)
     // The same slow, low turn as the landing page's opening view (a full circle every ~100 s).
-    if (overview && performance.now() - lastTurn.current > 2500) spin.current += dt / 16
+    if (overview && !map.startInMap && performance.now() - lastTurn.current > 2500) spin.current += dt / 16
     else if (!overview && aerial.current < 0.01) spin.current = 0
     const around = { x: Math.sin(yaw + spin.current), z: Math.cos(yaw + spin.current) }
-    const highPitch = Math.min(1.2, 0.42 + orbit.current.tilt * 0.5)
-    const highReach = Math.max(22, bounds.radius * (narrow ? 1.7 : 1.25)) * orbit.current.zoom
+    const highPitch = Math.min(1.2, (map.startInMap ? 0.62 : 0.42) + orbit.current.tilt * 0.5)
+    const fitWidth = map.startInMap ? Math.max(1, 1.32 * size.height / Math.max(1, size.width)) : 1
+    const highReach = Math.max(22, bounds.radius * (narrow ? 1.7 : map.startInMap ? 1.49 : 1.25)) * orbit.current.zoom * fitWidth
     const mix = (a: number, b: number) => a + (b - a) * blend
     const followX = center.x + back.x * Math.cos(pitch) * reach
     const followZ = center.z + back.z * Math.cos(pitch) * reach
     const highX = bounds.x + around.x * Math.cos(highPitch) * highReach
     const highZ = bounds.z + around.z * Math.cos(highPitch) * highReach
     camera.position.set(mix(followX, highX), mix(Math.sin(pitch) * reach, Math.sin(highPitch) * highReach), mix(followZ, highZ))
-    camera.lookAt(target.set(mix(center.x - back.x * lead, bounds.x), mix(0, -highReach * 0.05), mix(center.z - back.z * lead, bounds.z)))
+    camera.lookAt(target.set(mix(center.x - back.x * lead, bounds.x), mix(0, -highReach * (map.startInMap ? 0.08 : 0.05)), mix(center.z - back.z * lead, bounds.z)))
     camera.updateMatrixWorld()
     const fog = state.scene.fog
     if (fog instanceof Fog) {
@@ -1389,24 +1427,29 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
     if (lastSeat.current !== seatKey) { lastSeat.current = seatKey; onSeat?.(shown, !!seated.current) }
 
     let near: Site | null = null
+    let nearDistance = Infinity
+    const overviewPins: Parameters<typeof placeOverviewPins>[0] = []
     for (const site of map.sites) {
       const usable = interactive(site)
-      if (!usable && !site.marker) continue
-      const dist = distance(pos, site)
-      if (usable && dist < reachOf(site) && (!near || dist < distance(pos, near))) near = site
+      if (!usable && !site.marker && !site.arrival) continue
+      const dist = distance(pos, interactionPoint(site))
+      if (usable && dist < reachOf(site) && dist < nearDistance) { near = site; nearDistance = dist }
       const pin = pins.current.get(site.id)
       if (!pin) continue
       const height = site.kind === 'lighthouse' ? 8.6 : site.kind === 'windmill' ? 7 : buildingKinds.has(site.kind) ? 4.4 : site.kind === 'beacon' ? 4.35 : site.kind === 'greenhouse' || site.kind === 'vane' ? 3.5 : site.kind === 'lantern' ? 2.5 : 1.85
-      projected.set(site.x, height, site.z).project(camera)
+      projected.set(site.x, height * (site.heightScale ?? 1) + (site.kind === 'keeper' ? standingHeight(map, site) : 0), site.z).project(camera)
       const sx = (projected.x / 2 + 0.5) * size.width
       const sy = (0.5 - projected.y / 2) * size.height
       const hiddenSecret = site.kind === 'secret' && !found.includes(site.id)
-      const visible = !paused && (overview ? !hiddenSecret && projected.z < 1 : usable && dist < (hiddenSecret ? 4.2 : 13))
+      const steady = !map.startInMap || (overview ? blend > 0.985 : blend < 0.24)
+      const visible = !paused && steady && projected.z >= -1 && projected.z < 1 && (overview ? !hiddenSecret : usable && dist < (hiddenSecret ? 4.2 : 13))
         && sx > 55 && sx < size.width - 55 && sy > 115 && sy < size.height - 65
       pin.style.visibility = visible ? 'visible' : 'hidden'
-      pin.style.transform = 'translate(' + sx + 'px, ' + sy + 'px) translate(-50%, -50%)'
+      if (visible && overview && map.startInMap) overviewPins.push({ element: pin, x: sx, y: sy })
+      else pin.style.transform = 'translate(' + sx + 'px, ' + sy + 'px) translate(-50%, -50%)'
       pin.style.zIndex = String(Math.round(overview ? 100 + projected.y * 50 : 100 - dist))
     }
+    if (overviewPins.length) placeOverviewPins(overviewPins, size.width, size.height)
     if (last.current !== near) { last.current = near; onArrive(near) }
   })
   return (
@@ -1417,8 +1460,9 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
   )
 }
 
-function Scenery({ map, found, angles, preview, onSelect, onGrab }: Pick<Props, 'map' | 'found' | 'angles'> & {
+function Scenery({ map, found, angles, preview, onSelect, onGrab, onTalk }: Pick<Props, 'map' | 'found' | 'angles'> & {
   preview?: boolean; onSelect?: (id: string) => void; onGrab?: (event: ThreeEvent<PointerEvent>, site: Site) => void
+  onTalk?: (site: Site) => void
 }) {
   const { palette } = map
   const cloud = map.id === 'cloudgarden'
@@ -1446,13 +1490,16 @@ function Scenery({ map, found, angles, preview, onSelect, onGrab }: Pick<Props, 
       <Landscape map={map} found={found} preview={preview} onSelect={onSelect} />
       <SkyClouds map={map} preview={preview} />
       {map.sites.map((site) => <Follow key={site.id} id={site.id}><group
-        onPointerOver={() => { if (onSelect || onGrab) document.body.style.cursor = onGrab ? 'grab' : 'pointer' }}
+        position-y={site.kind === 'keeper' ? standingHeight(map, site) : 0}
+        onPointerOver={() => {
+          if (onSelect || onGrab || (onTalk && site.kind === 'keeper' && site.services?.length)) document.body.style.cursor = onGrab ? 'grab' : 'pointer'
+        }}
         onPointerOut={() => { if (!handleDrag.active) document.body.style.cursor = '' }}
         onPointerDown={(event) => onGrab?.(event, site)}
         onClick={(event) => {
-        if (!onSelect || event.delta >= clickSlop) return
-        event.stopPropagation()
-        onSelect(site.id)
+        if (event.delta >= clickSlop) return
+        if (onSelect) { event.stopPropagation(); onSelect(site.id) }
+        else if (onTalk && site.kind === 'keeper' && site.services?.length) { event.stopPropagation(); onTalk(site) }
       }}>
         <Landmark site={site} lit={found.includes(site.id)} angle={angles[site.id] ?? (found.includes(site.id) ? (site.choices?.answer ?? 0) * 0.95 - 0.7 : 0)} accent={map.accent} cloud={cloudAt(site)} preview={preview} />
       </group></Follow>)}
@@ -1468,7 +1515,7 @@ export default function ExpeditionScene(props: Props) {
   return (
     <Canvas dpr={[0.8, 1.4]} camera={{ fov: 47, near: 0.3, far: 1400 }} gl={{ antialias: true, stencil: true, logarithmicDepthBuffer: true }}
       fallback={<div className="expedition-webgl">This island needs a browser with WebGL enabled.</div>}>
-      <Scenery map={map} found={found} angles={angles} />
+      <Scenery map={map} found={found} angles={angles} onTalk={paused ? undefined : (site) => onWalk(site, site)} />
       <mesh rotation-x={-Math.PI / 2} position-y={0.022} onClick={(event) => {
         if (!paused && event.delta < 7) onWalk({ x: event.point.x, z: event.point.z })
       }}><planeGeometry args={[520, 520]} /><meshBasicMaterial visible={false} /></mesh>

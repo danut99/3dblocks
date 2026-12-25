@@ -7,7 +7,7 @@ export type ProjectMap = MapDef & { world: WorldId }
 export type ProjectSnapshot = { version: 1; title: string; map: ProjectMap; workspace: object | null }
 export type Draft = ProjectSnapshot & { id: string; updatedAt?: number }
 export type IslandSnapshot = { version: 2; title: string; map: IslandProjectMap }
-export type IslandDraft = IslandSnapshot & { id: string; editor?: object; updatedAt?: number }
+export type IslandDraft = IslandSnapshot & { id: string; editor?: object; updatedAt?: number; space?: string; importedSpace?: boolean }
 export type GridSharedProject = ProjectSnapshot & { id: string; listed: boolean }
 export type IslandSharedProject = IslandSnapshot & { id: string; listed: boolean }
 export type SharedProject = GridSharedProject | IslandSharedProject
@@ -49,7 +49,8 @@ export function createDraft(source?: ProjectSnapshot) {
   })
 }
 
-export const createIslandDraft = (title: string, map: IslandProjectMap) => addDraft<IslandSnapshot>({ version: 2, title, map })
+export const createIslandDraft = (title: string, map: IslandProjectMap, options?: Pick<IslandDraft, 'space' | 'importedSpace'>) =>
+  addDraft({ version: 2 as const, title, map, ...options })
 
 export function updateDraft(id: string, changes: Partial<Pick<Draft, 'title' | 'map' | 'workspace'>>) {
   const drafts = getDrafts()
@@ -74,7 +75,7 @@ export function duplicateDraft(id: string) {
   if (!source) throw new Error('Project not found.')
   const title = `${source.title.slice(0, 48)} (copy)`
   if (source.version === 1) return addDraft<ProjectSnapshot>(structuredClone({ version: 1, title, map: source.map, workspace: source.workspace }))
-  return addDraft<IslandSnapshot>(structuredClone({ version: 2, title, map: source.map }))
+  return addDraft(structuredClone({ version: 2 as const, title, map: source.map, space: source.space }))
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {

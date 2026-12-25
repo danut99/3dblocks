@@ -594,20 +594,22 @@ function Bench({ at, rotation = 0 }: { at: [number, number, number]; rotation?: 
   )
 }
 
-function Pad({ radius, color }: { radius: number; color: string }) {
+function Pad({ radius, color }: { radius: number; color?: string }) {
   return (
     <group>
       <mesh position-y={-0.15} receiveShadow userData={{ ground: true }}><cylinderGeometry args={[radius, radius + 0.15, 0.4, 40]} /><meshStandardMaterial color="#efe6cf" /></mesh>
-      <mesh position-y={0.06} rotation-x={-Math.PI / 2} userData={{ ground: true }}><ringGeometry args={[radius - 0.35, radius - 0.1, 40]} /><meshStandardMaterial color={color} /></mesh>
+      {color && <mesh position-y={0.06} rotation-x={-Math.PI / 2} userData={{ ground: true }}><ringGeometry args={[radius - 0.35, radius - 0.1, 40]} /><meshStandardMaterial color={color} /></mesh>}
     </group>
   )
 }
 
-function GateCompound() {
+function GateCompound({ showPlanters = true }: { showPlanters?: boolean }) {
   return (
     <group>
-      <FlowerBed at={[-4.4, 0, 0.6]} />
-      <FlowerBed at={[4.4, 0, 0.6]} colors={['#ff8a5b', '#fff7d6', '#4f8ff0']} />
+      {showPlanters && <>
+        <FlowerBed at={[-4.4, 0, 0.6]} />
+        <FlowerBed at={[4.4, 0, 0.6]} colors={['#ff8a5b', '#fff7d6', '#4f8ff0']} />
+      </>}
       {[-4.2, -2.6, 2.6, 4.2].map((x) => <Flag key={x} at={[x, 0, -1.8]} color={x < 0 ? '#4f8ff0' : '#f2b632'} height={2.2} />)}
       <Bench at={[-3.6, 0, 2.6]} rotation={0.3} />
       <Bench at={[3.6, 0, 2.6]} rotation={-0.3} />
@@ -735,15 +737,17 @@ function CafeCompound({ options }: { options: PlaceOptions }) {
   )
 }
 
-function ParkCompound() {
+function ParkCompound({ showPlanters = true }: { showPlanters?: boolean }) {
   return (
     <group>
       <Hedge at={[-4.6, 0, 0]} length={3.6} rotation={Math.PI / 2} />
       <Hedge at={[4.6, 0, 0]} length={3.6} rotation={Math.PI / 2} />
       <Hedge at={[-2.6, 0, -4.2]} length={3} rotation={0.4} />
       <Hedge at={[2.6, 0, -4.2]} length={3} rotation={-0.4} />
-      <FlowerBed at={[-3.6, 0, 3.6]} width={1.8} />
-      <FlowerBed at={[3.6, 0, 3.6]} width={1.8} colors={['#ff8a5b', '#c9b8ff']} />
+      {showPlanters && <>
+        <FlowerBed at={[-3.6, 0, 3.6]} width={1.8} />
+        <FlowerBed at={[3.6, 0, 3.6]} width={1.8} colors={['#ff8a5b', '#c9b8ff']} />
+      </>}
       <Tree at={[-4.8, 0, -3.4]} scale={0.6} variant={0} />
       <Tree at={[4.8, 0, -3.4]} scale={0.55} variant={2} />
     </group>
@@ -781,9 +785,9 @@ function PortalCompound({ options }: { options: PlaceOptions }) {
   )
 }
 
-const compounds: Partial<Record<Place['id'], (props: { options: PlaceOptions; onIslandJam?: () => void }) => ReactNode>> = {
-  gate: () => <GateCompound />, workshop: WorkshopCompound, lab: () => <AtelierCompound />, arena: ArenaCompound,
-  school: () => <ClubhouseCompound />, cafe: CafeCompound, park: () => <ParkCompound />, portal: PortalCompound,
+const compounds: Partial<Record<Place['id'], (props: { options: PlaceOptions; onIslandJam?: () => void; showPlanters?: boolean }) => ReactNode>> = {
+  gate: GateCompound, workshop: WorkshopCompound, lab: () => <AtelierCompound />, arena: ArenaCompound,
+  school: () => <ClubhouseCompound />, cafe: CafeCompound, park: ParkCompound, portal: PortalCompound,
 }
 
 const buildings = { gate: Gate, workshop: Workshop, lab: Atelier, arena: Arena, school: Clubhouse, cafe: Cafe, park: Park, portal: Portal }
@@ -812,7 +816,7 @@ export function PlaceSite({ place, options, blockId, highlighted, onBuildComplet
 export function PlaceModel({ id, options }: { id: Place['id']; options: PlaceOptions }) {
   const Building = buildings[id]
   const Compound = compounds[id]
-  return <><Building options={options} />{Compound && <Compound options={options} />}</>
+  return <><Building options={options} />{Compound && <Compound options={options} showPlanters={false} />}</>
 }
 
 export { Bench, Box, Flag, FlowerBed, Hedge, Pad, SignText }

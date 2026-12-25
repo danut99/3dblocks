@@ -403,7 +403,7 @@ export function Playground() {
   })
   return (
     <group>
-      <Pad radius={4.3} color="#f2b632" />
+      <Pad radius={4.3} />
       <group position={[-1.5, 0, -1.2]}>
         {[-1.5, 1.5].map((x) => (
           <group key={x} position-x={x}>
@@ -447,7 +447,7 @@ export function Playground() {
 export function Cottage({ color = '#e2554f' }: { color?: string }) {
   return (
     <group>
-      <Pad radius={3.8} color={color} />
+      <Pad radius={3.8} />
       <Box at={[0, 1.1, 0]} size={[3.4, 2.2, 2.8]} color={cream} />
       {[-1, 1].map((side) => (
         <Box key={side} at={[0, 2.62, side * 0.78]} size={[3.8, 0.16, 1.95]} rotation={[side * 0.62, 0, 0]} color={color} />
@@ -488,7 +488,7 @@ export function MarketStall({ name, color = '#f0703f' }: { name: string; color?:
   const awning = Array.from({ length: 7 }, (_, i) => -1.62 + (i + 0.5) * (3.24 / 7))
   return (
     <group>
-      <Pad radius={3.6} color={color} />
+      <Pad radius={3.6} />
       <group position-z={-0.5}>
         {/* Counter with a planked front */}
         <Box at={[0, 0.47, 0]} size={[3.2, 0.94, 1]} color={wood} />
@@ -578,7 +578,7 @@ export function Lighthouse({ color = '#e2554f' }: { color?: string }) {
   useFrame(({ clock }) => { if (beam.current) beam.current.rotation.y = clock.elapsedTime * 0.9 })
   return (
     <group>
-      <Pad radius={3.4} color={color} />
+      <Pad radius={3.4} />
       <mesh position-y={0.4} castShadow><cylinderGeometry args={[1.6, 1.8, 0.8, 10]} /><meshStandardMaterial color="#b9b2a3" flatShading /></mesh>
       {Array.from({ length: 5 }, (_, i) => (
         <mesh key={i} position-y={1.2 + i * 1.02} castShadow>
@@ -605,7 +605,7 @@ export function Windmill({ color = '#a87447' }: { color?: string }) {
   useFrame((_, dt) => { if (sails.current) sails.current.rotation.z += Math.min(dt, 0.05) * 0.9 })
   return (
     <group>
-      <Pad radius={3.6} color="#8fd14f" />
+      <Pad radius={3.6} />
       <mesh position-y={2} castShadow><cylinderGeometry args={[1, 1.5, 4, 8]} /><meshStandardMaterial color={cream} flatShading /></mesh>
       <mesh position-y={4.55}><coneGeometry args={[1.25, 1.2, 8]} /><meshStandardMaterial color={color} flatShading /></mesh>
       <Box at={[0, 0.7, 1.42]} size={[0.7, 1.4, 0.1]} color="#8a5a3a" />
@@ -626,7 +626,7 @@ export function Windmill({ color = '#a87447' }: { color?: string }) {
 export function Gazebo({ color = '#a58bff' }: { color?: string }) {
   return (
     <group>
-      <Pad radius={3.4} color={color} />
+      <Pad radius={3.4} />
       <mesh position-y={0.2} castShadow receiveShadow><cylinderGeometry args={[2.3, 2.4, 0.4, 6]} /><meshStandardMaterial color="#d9d2bd" flatShading /></mesh>
       {Array.from({ length: 6 }, (_, i) => {
         const a = (i / 6) * Math.PI * 2

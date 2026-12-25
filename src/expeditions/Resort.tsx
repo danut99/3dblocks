@@ -4,6 +4,7 @@ import { CanvasTexture, DoubleSide, RepeatWrapping, SRGBColorSpace, Shape, Vecto
 import { SignText } from '../world/Buildings'
 import { canvasTexture } from '../world/labels'
 import { Ball, Box, Glow, Lounger, Palm, Parasol, Rod } from './Decor'
+import { asphalt } from './maps'
 import type { Site } from './maps'
 
 /* A resort set: lane pool, resort pool, modern clubhouse, cabana, courts, parking and palm rows. */
@@ -402,7 +403,8 @@ function Parking() {
   return (
     <group>
       <Box at={[0, 0.04, 0]} size={[12.6, 0.08, 9]} color="#c9c5b8" />
-      <Box at={[0, 0.07, 0]} size={[12, 0.06, 8.4]} color="#4a4f57" />
+      <Box at={[0, 0.07, 0]} size={[12, 0.06, 8.4]} color={asphalt} />
+      {[-1, 1].map((side) => <Box key={side} at={[side * 6.15, 0.052, 0]} size={[0.3, 0.061, 3.2]} color={asphalt} />)}
       {[-1, 1].map((row) => <group key={row}>
         {[...stalls.map((x) => x - 1.1), stalls[4] + 1.1].map((x) => <Box key={'line' + x} at={[x, 0.105, row * 2.6]} size={[0.07, 0.01, 2.6]} color="#ffffff" />)}
         {stalls.map((x, i) => taken[row > 0 ? 1 : 0][i] ? <group key={'car' + x} position={[x, 0.1, row * 2.6]} rotation-y={row > 0 ? Math.PI : 0}>
