@@ -28,11 +28,11 @@ function mapStyle(map: ExpeditionMap): CSSProperties {
 }
 
 export function ExpeditionChart() {
-  useEffect(() => { document.title = 'Sprout — Expeditions' }, [])
+  useEffect(() => { document.title = 'Blokvale — Expeditions' }, [])
   return (
     <div className="lp-app">
       <main className="expedition-chart">
-        <nav className="expedition-chart-nav"><Link href="/"><ArrowLeft size={16} /> Sprout Island</Link><Sprout size={24} /></nav>
+        <nav className="expedition-chart-nav"><Link href="/"><ArrowLeft size={16} /> Blokvale Island</Link><Sprout size={24} /></nav>
         <div className="expedition-chart-content">
           <h1>Island templates</h1>
           <p>Try a story, then make an editable copy in the Atelier.</p>
@@ -170,7 +170,7 @@ export function IslandPlay({ map, project }: {
   const secretFound = map.sites.filter((site) => site.kind === 'secret').every((site) => found.includes(site.id))
   const nextMap = expeditions[map.next]
 
-  useEffect(() => { document.title = 'Sprout — ' + map.name }, [map.name])
+  useEffect(() => { document.title = 'Blokvale — ' + map.name }, [map.name])
   useEffect(() => {
     if (project) return
     try { localStorage.setItem('sprout.expedition.' + map.id, JSON.stringify(found)); setSaveError(false) }

@@ -1,4 +1,4 @@
-# Sprout improvement checklist
+# Blokvale improvement checklist
 
 Desktop review · 24 December 2026 · Original test size 1366 × 768
 
@@ -20,7 +20,7 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 24 December 2026 — Extended the guided build through the Atelier. Verified at 1366 × 768 and 1024 × 768 that the Workshop now leads to the Atelier while extra controls stay hidden.
 - [x] **2b. Show where the first block goes.** Keep the blue Welcome Gate block and green destination visible together before dragging. Highlight the empty slot and explain the action in one sentence.
   - 24 December 2026 — Added a two-block Blockly board with a pulsing slot, delayed hand hint and keyboard-accessible assistance. Tested a missed drop, a successful drag and “Snap it for me” with Enter.
-- [x] **2c. Make the first build personal.** Invite the player to change SPROUT on the gate and see their own word appear. Keep the player building until they reach the relevant places.
+- [x] **2c. Make the first build personal.** Invite the player to change BLOKVALE on the gate and see their own word appear. Keep the player building until they reach the relevant places.
   - 24 December 2026 — Verified live sign naming at 1366 × 768 and 1024 × 768. Checked the workshop, coding lessons and free exploration paths.
   - 24 December 2026 — Replaced the three-way choice with **Keep building** on the naming form. Verified in desktop Chrome that **Explore freely** closes the Atelier card and drawer and **Start coding lessons** opens the courses from the Meadow Portal.
 - [x] **2d. Save, skip and replay the tutorial.** Resume interrupted steps and protect the main island during practice.
@@ -51,6 +51,9 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 24 December 2026 — Changed the headline to “Welcome to Sprout.” and updated the description. Verified in Chrome that the description fits on one line at 1024 × 768 and 1366 × 768.
 - [x] **3b. Label destinations clearly.** Pair names such as Meadow and Atelier with **Coding lessons** and **My projects**. A beginner should be able to reach Coding Foundations directly without building the portal or searching all eight places.
   - 24 December 2026 — Added a direct link to Coding Foundations and clearer labels for Meadow Portal and Atelier. Verified keyboard access from a fresh session and followed the directory links to both Coding Foundations and My Projects.
+
+- [x] **3c. Rename the website to Blokvale.** Update the visible brand, page titles, metadata and default island sign. Verify the desktop onboarding and existing saved islands.
+  - 31 January 2026 — Updated the site branding, metadata and default gate sign. Verified the production build in desktop Chrome at 1366 × 768 across the homepage, gate tutorial, Meadow, a lesson, Atelier, the island editor, Showcase, Expeditions and Space Studio. Renamed the gate to SUNNY and confirmed it survived a reload using the existing save keys. The build, island walking and Fieldside layout checks passed.
 
 ### 4. Prepare sharing for testers
 

@@ -20,7 +20,7 @@ import '../expeditions/islandEditor.css'
 const IslandEditor = lazy(() => import('../expeditions/IslandEditor'))
 
 function ProjectPage({ title, children }: { title: string; children: ReactNode }) {
-  useEffect(() => { document.title = `Sprout — ${title}` }, [title])
+  useEffect(() => { document.title = `Blokvale — ${title}` }, [title])
   return (
     <div className="lp-app">
       <main className="reader project-page">
@@ -200,7 +200,7 @@ export function Showcase() {
   }, [before, retry])
   return (
     <ProjectPage title="Showcase Park">
-      <p>Play a project from another Sprout builder, or remix it in the Atelier.</p>
+      <p>Play a project from another Blokvale builder, or remix it in the Atelier.</p>
       <ul className="project-grid">
         {entries.map((entry) => <ProjectCard key={entry.id} entry={entry} path="/projects" label="Play" />)}
       </ul>

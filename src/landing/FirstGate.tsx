@@ -1,7 +1,8 @@
+import { defaultGateSign } from '../brand'
 import { useEffect, useRef } from 'react'
 import * as Blockly from 'blockly/core'
 import { ArrowRight, Check, Hand, Sprout } from 'lucide-react'
-import { emptyIsland, sproutTheme, typeOfPlace } from './blocks'
+import { emptyIsland, blokvaleTheme, typeOfPlace } from './blocks'
 import type { PlaceId } from '../world/places'
 import './firstGate.css'
 
@@ -35,7 +36,7 @@ export function GatePuzzle({ place = 'gate', blockType = typeOfPlace(place), fie
   useEffect(() => {
     const element = host.current!
     const ws = Blockly.inject(element, {
-      theme: sproutTheme(), renderer: 'zelos', sounds: false, trashcan: false, maxBlocks: 3,
+      theme: blokvaleTheme(), renderer: 'zelos', sounds: false, trashcan: false, maxBlocks: 3,
       grid: { spacing: 22, length: 2, colour: '#e3d9bd' },
       move: { scrollbars: false, drag: false, wheel: false }, zoom: { startScale: 0.94 },
     })
@@ -107,7 +108,7 @@ export default function FirstGate({ guide, explorer, advance, onSnap, onName, on
         <p>That block was your first program. Now give your island a name and watch the sign change.</p>
         <form onSubmit={(event) => { event.preventDefault(); onFinish() }}>
           <label htmlFor="gate-sign">Island name</label>
-          <input ref={field} id="gate-sign" value={guide.name} maxLength={14} placeholder="SPROUT" autoComplete="off"
+          <input ref={field} id="gate-sign" value={guide.name} maxLength={14} placeholder={defaultGateSign} autoComplete="off"
             onChange={(event) => onName(event.target.value)} />
           <button className="toy-btn lime" type="submit">{guide.replay ? 'Back to my island' : 'Keep building'} <ArrowRight size={18} /></button>
         </form>

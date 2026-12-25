@@ -18,7 +18,7 @@ function random(seed: number) {
 
 // Each pair of waypoints reserves a stretch beside a path, away from junctions and bridges.
 const islandFriends = [
-  { name: 'Pip', message: 'Welcome to Sprout! Try snapping a block into the island and see what grows.', start: [1.1, 16.8], end: [1.7, 9.5] },
+  { name: 'Pip', message: 'Welcome to Blokvale! Try snapping a block into the island and see what grows.', start: [1.1, 16.8], end: [1.7, 9.5] },
   { name: 'Mina', message: 'Have you tried repainting the Block Workshop? Pick a new color on its block.', start: [-7.8, 12.1], end: [-13.4, 12.6] },
   { name: 'Tavi', message: 'Hi, explorer! The village is just up this path.', start: [8.2, 12.1], end: [13.8, 12.4] },
   { name: 'Fern', message: 'I’m headed to Showcase Park. You can play worlds made by other builders there.', start: [5.4, -6.7], end: [11.4, -9.8] },

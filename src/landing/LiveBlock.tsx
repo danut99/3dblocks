@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as Blockly from 'blockly/core'
 import { Check } from 'lucide-react'
-import { paintChoices, paints, sproutTheme } from './blocks'
+import { paintChoices, paints, blokvaleTheme } from './blocks'
 import type { PlaceOptions } from './blocks'
 
 export type ChangeField = (field: string, value: string) => void
@@ -20,7 +20,7 @@ export default function LiveBlock({ options, change }: {
 
   useEffect(() => {
     const ws = Blockly.inject(host.current!, {
-      theme: sproutTheme(), renderer: 'zelos', sounds: false, trashcan: false, maxBlocks: 1,
+      theme: blokvaleTheme(), renderer: 'zelos', sounds: false, trashcan: false, maxBlocks: 1,
       move: { scrollbars: false, drag: false, wheel: false }, zoom: { startScale: 0.88 },
     })
     const piece = ws.newBlock('pl_workshop')

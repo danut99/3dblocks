@@ -171,7 +171,7 @@ export const islandToolbox = {
     kind: 'category', name: short, toolboxitemid: id, colour, contents: blocks.map(({ type, fields }) => ({ kind: 'block', type, ...(fields ? { fields } : {}) })),
   })),
 }
-export const islandTheme = () => makeTheme('sprout-island-editor', {
+export const islandTheme = () => makeTheme('blokvale-island-editor', {
   world: '#397257', terrain: '#397257', characters: '#7553ab', objects: '#a35f32', buildings: '#b8791f', rules: '#3f6da5',
 }, {})
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight, FolderOpen, Sprout } from 'lucide-react'
 import { navigate } from '../router'
 import IslandThumb from '../expeditions/IslandThumb'
@@ -12,6 +12,8 @@ export default function SpaceStudio() {
     draft.version === 2 && availableSpaceTemplateIds.some((id) => id === draft.space) ? [draft] : []))
   const [legacy] = useState(legacySpaces)
   const [error, setError] = useState('')
+
+  useEffect(() => { document.title = 'Blokvale — Space Studio' }, [])
 
   function start(id: SpaceTemplate, restore = false) {
     try {
@@ -30,7 +32,7 @@ export default function SpaceStudio() {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
         navigate('/')
-      }}><span><Sprout size={19} /></span> Sprout</a>
+      }}><span><Sprout size={19} /></span> Blokvale</a>
       <a className="space-projects" href="/atelier" onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()

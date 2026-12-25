@@ -38,7 +38,7 @@ function CourseOverview({ stars }: { stars: Record<string, number> }) {
   const mapSelected = courses.find((entry) => entry.id === mapCourse) ?? lastLesson.course
   const mapWorldNumber = courses.indexOf(mapSelected) + 1
 
-  useEffect(() => { document.title = `Sprout — ${curriculumTitle}` }, [])
+  useEffect(() => { document.title = `Blokvale — ${curriculumTitle}` }, [])
 
   const openLesson = (id: string) => {
     sfx.click()

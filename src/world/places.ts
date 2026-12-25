@@ -28,10 +28,10 @@ export const spawn = { x: 0, z: 26 * S }
 const rawPlaces: Place[] = [
   {
     id: 'gate', group: 'learn', title: 'Welcome Gate', color: '#4f8ff0', x: 0, z: 21, radius: 3.4,
-    teaser: 'Where your Sprout journey begins.',
-    eyebrow: 'What is Sprout',
+    teaser: 'Where your Blokvale journey begins.',
+    eyebrow: 'What is Blokvale',
     body: [
-      'Sprout is a playground for learning to code. Instead of typing, you snap colourful blocks together — and every block makes something happen in a living 3D world.',
+      'Blokvale is a playground for learning to code. Instead of typing, you snap colourful blocks together — and every block makes something happen in a living 3D world.',
       'It’s for everyone: curious beginners, kids, parents, teachers and teams. If you can drag a block, you can code.',
     ],
     chips: ['Runs in your browser', 'Real coding ideas', 'Free to start'],
@@ -102,10 +102,10 @@ const rawPlaces: Place[] = [
   },
   {
     id: 'park', group: 'community', title: 'Showcase Park', color: '#5aa832', x: 14, z: -18, radius: 3.8,
-    teaser: 'Worlds built by the Sprout community.',
+    teaser: 'Worlds built by the Blokvale community.',
     eyebrow: 'Community',
     body: [
-      'Play projects published by other Sprout builders. If a level gives you an idea, remix it into your own editable copy in the Atelier.',
+      'Play projects published by other Blokvale builders. If a level gives you an idea, remix it into your own editable copy in the Atelier.',
     ],
     chips: ['Play', 'Remix'],
     ctas: [{ label: 'Browse projects', action: 'showcase' }],

@@ -854,7 +854,7 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
   const preview = useMemo(() => playableIsland(projectTitle, map), [projectTitle, map])
   const theme = expeditions[map.theme]
 
-  useEffect(() => { if (!play) document.title = 'Sprout — ' + projectTitle }, [projectTitle, play])
+  useEffect(() => { if (!play) document.title = 'Blokvale — ' + projectTitle }, [projectTitle, play])
   function save(change: Parameters<typeof updateIslandDraft>[1]) {
     try { updateIslandDraft(draft.id, change); setSaveError(false) }
     catch { setSaveError(true) }
@@ -890,7 +890,7 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
       <header className="hud-top">
         <div className="hud-left">
           <a className="toy-btn brand-pill" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }} title="Back to the island">
-            <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>sprout<b>.</b>
+            <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>Blokvale<b>.</b>
           </a>
           <a className="toy-btn yellow" href={draft.space ? '/spaces' : '/atelier'} onClick={(event) => {
             event.preventDefault()

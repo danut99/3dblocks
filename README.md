@@ -1,8 +1,8 @@
-# Sprout 🌱 — learn to code by building a world
+# Blokvale 🌱 — learn to code by building a world
 
-Track open improvements and verified fixes in the [Sprout improvement checklist](SPROUT-CHECKLIST.md).
+Track open improvements and verified fixes in the [Blokvale improvement checklist](SPROUT-CHECKLIST.md).
 
-Sprout is a playful, game-like way to learn programming. Instead of typing code, people snap colourful
+Blokvale is a playful, game-like way to learn programming. Instead of typing code, people snap colourful
 blocks together and watch them come alive in a 3D world. It is for everyone who is curious — beginners,
 kids, parents, teachers and teams.
 
@@ -10,7 +10,7 @@ The product has two parts:
 
 | Route | What it is |
 |---|---|
-| `/` | **Sprout Island** — the landing page. A walkable 3D island that explains what Sprout is. Visitors build the island themselves with blocks. |
+| `/` | **Blokvale Island** — the landing page. A walkable 3D island that explains what Blokvale is. Visitors build the island themselves with blocks. |
 | `/meadow` (aliases `/meadow/courses` and `/playground`) | **Meadow** — browse coding courses and select a lesson. |
 | `/meadow/lessons/:id` | **The Playground** — program your explorer on a grid island. |
 | `/atelier` | **Atelier** — create your own maps and program them with blocks. |
@@ -33,14 +33,14 @@ Bricolage Grotesque (display), DM Sans (body) and JetBrains Mono (labels).
 
 ---
 
-## 1. Sprout Island — the landing page (`/`)
+## 1. Blokvale Island — the landing page (`/`)
 
 The landing page *is* the map, inspired by game-like sites such as kodeclubs.com and alessiobiscotto.com.
 There is no separate "classic" landing page: every piece of information lives in a place on the island.
 
 ### Visitor flow
 
-1. **Intro screen.** “Welcome to Sprout.” appears above the rotating island.
+1. **Intro screen.** “Welcome to Blokvale.” appears above the rotating island.
    - **Start exploring** opens the avatar creator for new players. Returning players can continue exploring their island.
    - **Start coding lessons** opens Coding Foundations in Meadow.
    - **Create your own island** opens the new project templates in Atelier.
@@ -60,7 +60,7 @@ The island text and course list live in `src/world/places.ts`.
 
 | # | Place | Area | Explains |
 |---|---|---|---|
-| 1 | Welcome Gate | Arrival Beach | What Sprout is, and that it is for everyone |
+| 1 | Welcome Gate | Arrival Beach | What Blokvale is, and that it is for everyone |
 | 2 | Block Workshop | Learning Quarter | How blocks work (sequences, events) |
 | 3 | Atelier | Learning Quarter | Build, save, and share your own projects |
 | 4 | Meadow Portal | Sky islet | Browse and resume guided coding courses |
@@ -126,7 +126,7 @@ All island geography is pure math, shared by the 3D scene, the minimap and the c
 
 Open Meadow to browse the world map, then start or continue a lesson in the Playground.
 
-A small floating island with a **7×7 grid**. You program your Sprout Island explorer with blocks.
+A small floating island with a **7×7 grid**. You program your Blokvale Island explorer with blocks.
 If you open a course before creating an island explorer, it uses your saved Playground coder or a default explorer.
 Every course takes place in its **own world**, with its own look, gear for your explorer, and a new mechanic.
 
@@ -235,7 +235,7 @@ src/
   models.tsx            shared low-poly models: Robot, Apple, Tree, Rock
   styles.css            base/reset styles only
 
-  landing/              Sprout Island UI
+  landing/              Blokvale Island UI
     LandingBuilder.tsx  intro, avatar, HUD, pins, info cards, blocks drawer, map, achievements, list view
     blocks.ts           island block definitions, toolbox, read workspace → IslandModel, makeTheme()
     compost.ts          custom Blockly delete area (the compost bin)
@@ -302,7 +302,7 @@ src/
 | `sprout.atelier.layout.v1` | island editor drawer width and open state |
 | `sprout.pg.code.<lessonId>` | blocks workspace per lesson |
 
-On Sprout Island, **Reset** asks before clearing the island blocks. Choose **Keep my island** or press Escape to cancel. Confirming **Reset island** preserves your explorer, course progress and other projects.
+On Blokvale Island, **Reset** asks before clearing the island blocks. Choose **Keep my island** or press Escape to cancel. Confirming **Reset island** preserves your explorer, course progress and other projects.
 
 ---
 

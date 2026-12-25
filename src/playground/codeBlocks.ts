@@ -93,7 +93,7 @@ export function registerCodeBlocks() {
   ])
 }
 
-export const codeTheme = () => makeTheme('sprout-code', palette, outlines)
+export const codeTheme = () => makeTheme('blokvale-code', palette, outlines)
 
 const toolboxEntries: Record<BlockKind, object[]> = {
   move: [{ kind: 'block', type: 'pg_move' }],
@@ -244,7 +244,7 @@ export function toPython(program: Program): PythonLine[] {
       }
     }
   }
-  emit(0, '# Sprout Python', undefined, 'comment')
+  emit(0, '# Blokvale Python', undefined, 'comment')
   for (const [name, fn] of Object.entries(program.functions)) {
     emit(0, `def ${py(name)}():`, fn.id, 'keyword')
     block(fn.body, 1)

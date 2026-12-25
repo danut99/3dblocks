@@ -179,7 +179,7 @@ export default function Playground(props: Props) {
   }, [draftId])
 
   useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
-  useEffect(() => { document.title = `Sprout — ${screenTitle}` }, [screenTitle])
+  useEffect(() => { document.title = `Blokvale — ${screenTitle}` }, [screenTitle])
   useEffect(() => { if (isCourse) localStorage.setItem(lessonKey, lessonId) }, [isCourse, lessonId])
   useEffect(() => { setPythonOpen(isCourse && course.id === 'python') }, [isCourse, course.id])
 
@@ -554,7 +554,7 @@ export default function Playground(props: Props) {
       <header className="hud-top">
         <div className="hud-left">
           <a className="toy-btn brand-pill" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }} title="Back to the island">
-            <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>sprout<b>.</b>
+            <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>Blokvale<b>.</b>
           </a>
           {isCourse && <button type="button" className="toy-btn yellow" onClick={() => { sfx.click(); stop(); navigate('/meadow') }}><ArrowLeft size={16} /> Back to Meadow</button>}
           {isArena && <button type="button" className="toy-btn yellow" onClick={() => navigate('/arena')}><ArrowLeft size={16} /> Challenges</button>}

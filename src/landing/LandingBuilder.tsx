@@ -1,3 +1,4 @@
+import { defaultGateSign } from '../brand'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
@@ -7,7 +8,7 @@ import {
   Recycle, Redo2, RotateCcw, Sparkle, Sprout, Square, Undo2, Users, Volume2, VolumeX, WandSparkles, X, ZoomIn, ZoomOut,
 } from 'lucide-react'
 import {
-  buildSequence, emptyIsland, goals, placeOfBlock, readModel, registerBlocks, sproutTheme, toolbox, typeOfPlace, workspaceState,
+  buildSequence, emptyIsland, goals, placeOfBlock, readModel, registerBlocks, blokvaleTheme, toolbox, typeOfPlace, workspaceState,
 } from './blocks'
 import type { CategoryId, IslandModel } from './blocks'
 import { CompostBin } from './compost'
@@ -153,7 +154,7 @@ export default function LandingBuilder() {
   }, [checklist, model.life.used])
 
   useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
-  useEffect(() => { document.title = 'Sprout — Learn to code by building a world' }, [])
+  useEffect(() => { document.title = 'Blokvale — Learn to code by building a world' }, [])
   useEffect(() => {
     if (listOpen) placesDialog.current?.showModal()
   }, [listOpen])
@@ -181,7 +182,7 @@ export default function LandingBuilder() {
     if (!fontsReady) return
     registerBlocks()
     const ws = Blockly.inject(host.current!, {
-      toolbox, theme: sproutTheme(), renderer: 'zelos', sounds: false, trashcan: false,
+      toolbox, theme: blokvaleTheme(), renderer: 'zelos', sounds: false, trashcan: false,
       grid: { spacing: 28, length: 2, colour: '#e3d9bd', snap: true },
       zoom: { controls: false, wheel: true, startScale, maxScale: 1.6, minScale: 0.35, scaleSpeed: 1.15 },
       move: { scrollbars: true, drag: true, wheel: false },
@@ -557,7 +558,7 @@ export default function LandingBuilder() {
     Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: 1 })
     setFocus(null)
     setView('guide')
-    updateGuide({ step: 'welcome', replay, name: 'SPROUT' })
+    updateGuide({ step: 'welcome', replay, name: defaultGateSign })
   }
 
   const finishGuide = () => {
@@ -644,7 +645,7 @@ export default function LandingBuilder() {
     const current = readModel(ws).places.gate
     const gate = current ? ws.getBlockById(current.blockId)! : Blockly.serialization.blocks.append({ type: 'pl_gate' }, ws)
     if (!current) root.getInput('PLACES')!.connection!.connect(gate.previousConnection!)
-    gate.setFieldValue(name.trim() || 'SPROUT', 'TEXT')
+    gate.setFieldValue(name.trim() || defaultGateSign, 'TEXT')
     setPlayerModel(readModel(ws))
     localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
   }
@@ -798,14 +799,14 @@ export default function LandingBuilder() {
             setMapOpen(false)
             openDrawer(false)
           }}>
-            <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>sprout<b>.</b>
+            <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>Blokvale<b>.</b>
           </a>
         </div>
         {playing && (
           <div className={`quest${complete ? ' done' : ''}${model.loose > 0 && mode === 'build' && !complete ? ' warn' : ''}`}>
             <div className="quest-level"><small>LV {level + 1}</small><strong>{levels[level].name}</strong></div>
             <div className="quest-body">
-              <p className="quest-title">{mode === 'watch' ? `Island demo · ${builtCount}/${places.length}` : complete ? 'You built the Sprout island!' : `Quest · Build the island · ${builtCount}/${places.length}`}</p>
+              <p className="quest-title">{mode === 'watch' ? `Island demo · ${builtCount}/${places.length}` : complete ? 'You built Blokvale Island!' : `Quest · Build the island · ${builtCount}/${places.length}`}</p>
               <p className="quest-hint" role="status" aria-live="polite">{message}</p>
               <div className="quest-xp" aria-label={`${builtCount} of ${places.length} places built`}>
                 {checklist.map((goal) => <i key={goal.id} className={goal.done ? 'on' : ''} style={{ '--c': placeById[goal.id].color } as CSSProperties} />)}
@@ -854,7 +855,7 @@ export default function LandingBuilder() {
 
       <dialog ref={resetDialog} className="lp-reset" aria-labelledby="reset-title" aria-describedby="reset-info" onClose={() => setResetOpen(false)}>
         <h2 id="reset-title">Reset your island?</h2>
-        <p id="reset-info">This will remove all the blocks on Sprout Island. Your explorer, lessons and other projects will stay saved.</p>
+        <p id="reset-info">This will remove all the blocks on Blokvale Island. Your explorer, lessons and other projects will stay saved.</p>
         <div className="card-ctas">
           <button type="button" className="toy-btn lime" onClick={() => resetDialog.current?.close()}>Keep my island</button>
           <button type="button" className="toy-btn" onClick={() => { resetDialog.current?.close(); reset() }}>Reset island</button>
@@ -929,7 +930,7 @@ export default function LandingBuilder() {
 
       {view === 'intro' && (
         <main className="intro">
-          <h1 className="intro-title">Welcome to <span>Sprout.</span></h1>
+          <h1 className="intro-title">Welcome to <span>Blokvale.</span></h1>
           <p className="intro-lead">A playful place to learn coding, build 3D worlds and let your imagination grow.</p>
           <button type="button" className="toy-btn yellow huge" onClick={start}>
             <span className="huge-icon"><Play size={22} fill="currentColor" /></span>
@@ -974,7 +975,7 @@ export default function LandingBuilder() {
         <dialog ref={placesDialog} className="reader" aria-label="All places" onClose={() => setListOpen(false)}>
           <div className="reader-bar">
             <button type="button" className="toy-btn small" onClick={() => placesDialog.current?.close()}><X size={15} /> Back to the island</button>
-            <span className="reader-note">Sprout · learn to code by building a world</span>
+            <span className="reader-note">Blokvale · learn to code by building a world</span>
           </div>
           <PlacesList onCta={(cta) => { placesDialog.current?.close(); runCta(cta) }} />
         </dialog>
@@ -1020,7 +1021,7 @@ function PlacesList({ onCta }: { onCta: (cta: Cta) => void }) {
       <header className="places-hero">
         <p className="intro-sticker">● For everyone who’s curious</p>
         <h1>Learn to code by building a world.</h1>
-        <p>Sprout turns programming into play: snap colourful blocks together and watch them come alive in a 3D world. Here’s everything on the island.</p>
+        <p>Blokvale turns programming into play: snap colourful blocks together and watch them come alive in a 3D world. Here’s everything on the island.</p>
         <button type="button" className="toy-btn lime" onClick={() => onCta({ label: 'New project', action: 'newProject' })}>Start building free <ArrowRight size={16} /></button>
       </header>
       <ol className="places-grid">
@@ -1031,7 +1032,7 @@ function PlacesList({ onCta }: { onCta: (cta: Cta) => void }) {
           </li>
         ))}
       </ol>
-      <footer className="places-footer"><BookOpen size={14} /> © 2026 Sprout · Made with blocks</footer>
+      <footer className="places-footer"><BookOpen size={14} /> © 2026 Blokvale · Made with blocks</footer>
     </div>
   )
 }

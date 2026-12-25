@@ -39,4 +39,4 @@ const server = createServer(async (request, response) => {
 })
 
 const port = Number(process.env.PORT ?? 4173)
-server.listen(port, process.env.HOST ?? '0.0.0.0', () => console.log(`Sprout is listening on port ${server.address().port}`))
+server.listen(port, process.env.HOST ?? '0.0.0.0', () => console.log(`Blokvale is listening on port ${server.address().port}`))

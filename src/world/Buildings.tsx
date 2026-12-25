@@ -1,3 +1,4 @@
+import { defaultGateSign } from '../brand'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -112,7 +113,7 @@ function Puff({ color, onComplete }: { color: string; onComplete?: () => void })
 /* ---------- Welcome Gate ---------- */
 
 function Gate({ options }: { options: PlaceOptions }) {
-  const text = (options.text || 'SPROUT').toUpperCase().slice(0, 14)
+  const text = (options.text || defaultGateSign).toUpperCase().slice(0, 14)
   const sign = useCanvasTexture(1160, 260, text, (ctx, w, h) => {
     ctx.fillStyle = cream; ctx.fillRect(0, 0, w, h)
     ctx.fillStyle = '#c5ef5a'; ctx.strokeStyle = ink; ctx.lineWidth = 12

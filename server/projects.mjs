@@ -237,7 +237,7 @@ export async function handleProjects(request, response) {
       json(response, 405, { error: 'Method not allowed' })
     }
   } catch (error) {
-    console.error('Sprout project storage:', error)
+    console.error('Blokvale project storage:', error)
     if (!response.headersSent) json(response, 500, { error: 'Project storage unavailable' })
     else response.end()
   }
@@ -250,5 +250,5 @@ export default function projectApiPlugin() {
       handleProjects(request, response).then((handled) => { if (!handled) next() }, next)
     })
   }
-  return { name: 'sprout-projects', configureServer: attach, configurePreviewServer: attach }
+  return { name: 'blokvale-projects', configureServer: attach, configurePreviewServer: attach }
 }

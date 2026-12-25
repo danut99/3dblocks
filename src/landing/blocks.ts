@@ -1,3 +1,4 @@
+import { defaultGateSign } from '../brand'
 import * as Blockly from 'blockly/core'
 import * as En from 'blockly/msg/en'
 import type { PlaceId } from '../world/places'
@@ -28,7 +29,7 @@ export const paintChoices = {
 
 type FieldDef = Record<string, unknown>
 const placeFields: Record<PlaceId, { message: string; field: FieldDef }> = {
-  gate: { message: 'build Welcome Gate with sign %1', field: { type: 'field_input', name: 'TEXT', text: 'SPROUT' } },
+  gate: { message: 'build Welcome Gate with sign %1', field: { type: 'field_input', name: 'TEXT', text: defaultGateSign } },
   workshop: { message: 'build Block Workshop painted %1', field: { type: 'field_dropdown', name: 'COLOR', options: paint(...paintChoices.workshop) } },
   lab: { message: 'build Atelier with %1 prototypes', field: { type: 'field_dropdown', name: 'COUNT', options: [['2', '2'], ['1', '1'], ['3', '3']] } },
   arena: { message: 'build Quest Arena with %1 flags', field: { type: 'field_dropdown', name: 'COLOR', options: paint(...paintChoices.arena) } },
@@ -82,7 +83,7 @@ export function registerBlocks() {
   ])
 }
 
-/** Sprout's toy look for any Blockly workspace: each palette entry becomes a `<name>_blocks` style with a dark outline. */
+/** Blokvale's toy look for any Blockly workspace: each palette entry becomes a `<name>_blocks` style with a dark outline. */
 export function makeTheme(name: string, palette: Record<string, string>, ink: Record<string, string>) {
   return Blockly.Theme.defineTheme(name, {
     name,
@@ -108,7 +109,7 @@ export function makeTheme(name: string, palette: Record<string, string>, ink: Re
   })
 }
 
-export const sproutTheme = () => makeTheme('sprout', colors, outlines)
+export const blokvaleTheme = () => makeTheme('blokvale', colors, outlines)
 
 export const toolbox = {
   kind: 'categoryToolbox',
