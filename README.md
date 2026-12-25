@@ -19,6 +19,8 @@ The product has two parts:
 
 ## Quick start
 
+Use Node.js 22 or later.
+
 ```bash
 npm install
 npm run dev       # http://localhost:5173
@@ -32,6 +34,58 @@ for the 3D, **Blockly 13** for the block editors, and **lucide-react** for icons
 Bricolage Grotesque (display), DM Sans (body) and JetBrains Mono (labels).
 
 ---
+
+## Cloud saves, sharing and playtest tracking
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env` for development and in the Cloudflare Pages build environment for production. See `.env.example`. The Vite build includes both values in the browser app.
+
+Apply the files in `supabase/migrations` in filename order, skipping any already applied. Set up [Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) in Supabase Auth and Google Cloud. Allow `http://localhost:5173/atelier` for development and `https://blokvale.pages.dev/atelier` for production in Supabase Auth. Use the Supabase callback URL shown by the Google provider as the Google Cloud redirect URI.
+
+Players can build before signing in. **My Projects** saves an explicit private cloud copy after Google sign-in. Opening a cloud copy brings it into the browser for editing. **Share** creates a playable snapshot for anyone with its link. The share link starts with `/projects/s-`.
+
+Use the Supabase SQL Editor to compare distinct playtest sessions by milestone and see total runs per lesson.
+
+```sql
+select event_name, lesson_id,
+       count(distinct session_id) as sessions,
+       count(*) as events
+from public.blokvale_playtest_events
+group by event_name, lesson_id
+order by event_name, lesson_id;
+```
+
+To see how many of the eight main-island buildings testers constructed, group sessions by the number of distinct buildings built. A building taken down and rebuilt counts once in that session. For a playtest of the full island, filter to events collected after deploying the all-building tracking.
+
+```sql
+with island_sessions as (
+  select session_id,
+         count(distinct event_name) filter (where event_name like '%\_built') as buildings_built
+  from public.blokvale_playtest_events
+  where event_name = 'exploration_started' or event_name like '%\_built'
+  group by session_id
+)
+select buildings_built, count(*) as sessions
+from island_sessions
+group by buildings_built
+order by buildings_built;
+```
+
+For the first Meadow lesson, count each player's runs through their first successful run.
+
+```sql
+with first_solve as (
+  select session_id, min(id) as solve_id
+  from public.blokvale_playtest_events
+  where lesson_id = 'hello' and event_name = 'lesson_solved'
+  group by session_id
+)
+select count(run.id) as runs_to_solve
+from first_solve solve
+left join public.blokvale_playtest_events run
+  on run.session_id = solve.session_id and run.id < solve.solve_id
+  and run.lesson_id = 'hello' and run.event_name = 'lesson_run'
+group by solve.session_id;
+```
 
 ## 1. Blokvale Island — the landing page (`/`)
 

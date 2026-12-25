@@ -2,6 +2,8 @@ import { sandboxLesson } from './levels'
 import type { MapDef, WorldId } from './levels'
 import type { IslandProjectMap } from '../expeditions/islandProject'
 import type { ExpeditionId } from '../expeditions/maps'
+import { cloud } from '../cloud'
+import { snapshot } from '../../server/project-snapshot.mjs'
 
 export type ProjectMap = MapDef & { world: WorldId }
 export type ProjectSnapshot = { version: 1; title: string; map: ProjectMap; workspace: object | null }
@@ -78,6 +80,17 @@ export function duplicateDraft(id: string) {
   return addDraft(structuredClone({ version: 2 as const, title, map: source.map, space: source.space }))
 }
 
+export function restoreCloudDraft(draft: Draft | IslandDraft) {
+  if (!draft || !/^(legacy|[0-9a-f]{32})$/.test(draft.id) || !draft.map ||
+    (draft.version !== 1 && draft.version !== 2)) throw new Error('Invalid cloud draft.')
+  const drafts = getDrafts()
+  const local = drafts.find(({ id }) => id === draft.id)
+  if (local && draft.updatedAt && local.updatedAt === draft.updatedAt) return local
+  if (local) return addDraft(draft)
+  localStorage.setItem(draftKey, JSON.stringify([draft, ...drafts.filter(({ id }) => id !== draft.id)]))
+  return draft
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`/api/projects${path}`, options)
   if (response.status === 404) throw new Error('Project not found.')
@@ -89,16 +102,33 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json()
 }
 
-export function shareProject(project: ProjectSnapshot | IslandSnapshot, listed: boolean) {
+export async function shareProject(project: ProjectSnapshot | IslandSnapshot) {
   const { version, title, map } = project
+  const input = { version, title, map, ...(project.version === 1 ? { workspace: project.workspace } : {}), listed: false }
+  if (cloud) {
+    const data = snapshot(input)
+    if (!data) throw new Error('This project could not be shared. Try simplifying its program.')
+    const { data: { session } } = await cloud.auth.getSession()
+    if (!session) throw new Error('Sign in with Google from My Projects to create a link.')
+    const { data: row, error } = await cloud.from('blokvale_shares').insert({ snapshot: data }).select('id').single()
+    if (error) throw new Error('Could not create the share link. Check that the project fits and try again.')
+    return { id: `s-${row.id}` }
+  }
   return request<{ id: string }>('', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ version, title, map, ...(project.version === 1 ? { workspace: project.workspace } : {}), listed }),
+    body: JSON.stringify(input),
   })
 }
 
-export const getSharedProject = (id: string, signal: AbortSignal) =>
-  request<SharedProject>(`/${encodeURIComponent(id)}`, { signal })
+export async function getSharedProject(id: string, signal: AbortSignal): Promise<SharedProject> {
+  if (!id.startsWith('s-')) return request<SharedProject>(`/${encodeURIComponent(id)}`, { signal })
+  if (!cloud) throw new Error('Project sharing is unavailable.')
+  const { data, error } = await cloud.rpc('blokvale_read_share', { share_id: id.slice(2) }).abortSignal(signal)
+  if (error) throw new Error('Could not open this share link.')
+  const project = snapshot(data)
+  if (!project) throw new Error('Project not found.')
+  return { ...project, id, listed: false }
+}
 
 export const getShowcase = (before: string | null, signal: AbortSignal) =>
   request<{ projects: ShowcaseEntry[]; next: string | null }>(before ? `?before=${encodeURIComponent(before)}` : '', { signal })

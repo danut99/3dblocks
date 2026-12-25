@@ -9,6 +9,7 @@ import {
 import { CompostBin } from '../landing/compost'
 import type { CompostState } from '../landing/compost'
 import { navigate } from '../router'
+import { trackPlaytest } from '../playtest'
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
 import AvatarCreator from '../world/AvatarCreator'
@@ -180,7 +181,11 @@ export default function Playground(props: Props) {
 
   useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
   useEffect(() => { document.title = `Blokvale — ${screenTitle}` }, [screenTitle])
-  useEffect(() => { if (isCourse) localStorage.setItem(lessonKey, lessonId) }, [isCourse, lessonId])
+  useEffect(() => {
+    if (!isCourse) return
+    localStorage.setItem(lessonKey, lessonId)
+    trackPlaytest('lesson_opened', lessonId)
+  }, [isCourse, lessonId])
   useEffect(() => { setPythonOpen(isCourse && course.id === 'python') }, [isCourse, course.id])
 
   // Lasers keep blinking while you plan, so you can see their rhythm.
@@ -340,6 +345,7 @@ export default function Playground(props: Props) {
       return
     }
     const token = ++runToken.current
+    if (isCourse) trackPlaytest('lesson_run', lesson.id)
     setRunning(true)
     for (let m = 0; m < maps.length; m++) {
       const testMap = maps[m]
@@ -367,12 +373,13 @@ export default function Playground(props: Props) {
     setActiveId(null)
     setRunning(false)
     setTesting(null)
+    if (isCourse) trackPlaytest('lesson_solved', lesson.id)
     succeed(blocks)
   }
 
   const play = async (current: Program, testMap: MapDef, token: number): Promise<Outcome> => {
     const ws = workspace.current!
-    const steps = execute(current, createWorld(testMap), goals)
+    const steps = execute(current, createWorld(testMap), goals, lesson.finishProgram)
     let failure = ''
     for (;;) {
       if (runToken.current !== token) return { success: false, message: '' }
@@ -643,7 +650,14 @@ export default function Playground(props: Props) {
             </label>
           ) : <h2>{isSandbox ? projectTitle : lesson.title}</h2>}
           {!readOnly && lesson.intro.map((line) => <p key={line} className="card-body">{line}</p>)}
-          <ul className="pg-goals">{goalItems.map((goal) => <li key={goal}><Check size={13} strokeWidth={3} /> {goal}</li>)}</ul>
+          <ul className="pg-goals">{goalItems.map((goal) => (
+            <li key={goal}>
+              <span className={`pg-goal-marker${result?.success ? ' complete' : ''}`} role="img" aria-label={result?.success ? 'Complete' : 'Incomplete'}>
+                {result?.success && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+              </span>
+              {goal}
+            </li>
+          ))}</ul>
           {isArena && <p className="pg-inspect" aria-live="polite">{inspectedName || 'Select a tile to inspect it.'}</p>}
           {maps.length > 1 && (
             <div className="pg-variants" role="group" aria-label="Test maps">

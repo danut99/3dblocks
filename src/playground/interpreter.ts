@@ -130,16 +130,18 @@ export function goalsMet(world: World, goals: Goals) {
 
 /**
  * Runs a program step by step. Every action changes `world` and yields what happened so the caller can animate it.
- * Stops early on a crash, as soon as the goals are met, or when it runs for too long.
+ * Stops early on a crash or a step limit, and normally also when the goals are met.
  */
-export function* execute(program: Program, world: World, goals: Goals): Generator<Event, Outcome> {
+export function* execute(program: Program, world: World, goals: Goals, finishProgram = false): Generator<Event, Outcome> {
   let steps = 0
   let done = false
   let depth = 0
   let inHandler = false
   let failure = ''
+  let reachedFlag = world.atFlag
 
   const fail = (message: string) => { failure = message; return false }
+  const shouldStop = () => !finishProgram && goalsMet(world, goals)
 
   function* handler(body: Node[]): Generator<Event, boolean> {
     inHandler = true
@@ -154,13 +156,14 @@ export function* execute(program: Program, world: World, goals: Goals): Generato
     yield { type, id, x, y, tick: world.tick }
     const cell = cellAt(world, x, y)
     world.atFlag = cell === 'flag'
+    reachedFlag ||= world.atFlag
     if (cell && collectibles.includes(cell)) {
       world.cells.delete(key(x, y))
       world.collected++
       yield { type: 'collect', id, x, y }
       if (program.onCollect && !inHandler && !(yield* handler(program.onCollect.body))) return false
     }
-    if (goalsMet(world, goals)) { done = true; return true }
+    if (shouldStop()) { done = true; return true }
     // Ice is slippery: keep sliding forward until you reach something that isn't ice.
     if (cell === 'ice') {
       const next = ahead(world)
@@ -281,7 +284,7 @@ export function* execute(program: Program, world: World, goals: Goals): Generato
           world.tick++
           yield { type: 'beam', id: node.id, x, y, lit, path, tick: world.tick }
           if (!lit && hit !== 'litCrystal') return fail('The beam missed. Face an unlit crystal with a clear line.')
-          if (goalsMet(world, goals)) done = true
+          if (shouldStop()) done = true
           break
         }
         case 'turn':
@@ -300,7 +303,7 @@ export function* execute(program: Program, world: World, goals: Goals): Generato
           if (cell === 'spot') { world.cells.set(here, 'flower'); world.planted++ }
           else if (!cell) world.cells.set(here, 'flower')
           yield { type: 'plant', id: node.id, x: world.x, y: world.y }
-          if (goalsMet(world, goals)) done = true
+          if (shouldStop()) done = true
           break
         }
         case 'harvest': {
@@ -316,7 +319,7 @@ export function* execute(program: Program, world: World, goals: Goals): Generato
           if (typeof goals.harvest === 'number' && world.harvested > goals.harvest) {
             return fail(`Too many! The market wanted exactly ${goals.harvest} carrots.`)
           }
-          if (goalsMet(world, goals)) done = true
+          if (shouldStop()) done = true
           break
         }
         case 'say':
@@ -325,7 +328,7 @@ export function* execute(program: Program, world: World, goals: Goals): Generato
         case 'sayCount':
           world.said = String(world.count)
           yield { type: 'say', id: node.id, text: world.said }
-          if (goalsMet(world, goals)) done = true
+          if (shouldStop()) done = true
           break
         case 'set':
           world.count = node.value
@@ -389,7 +392,11 @@ export function* execute(program: Program, world: World, goals: Goals): Generato
     return { success: false, message: `The market wanted exactly ${goals.harvest} carrots — you harvested ${world.harvested}.` }
   }
   if (goals.harvest === 'all' && world.harvested < world.carrots) return { success: false, message: 'Some carrots are still in the ground.' }
-  if (goals.flag && !world.atFlag) return { success: false, message: 'The program finished, but you’re not on the flag yet.' }
+  if (goals.flag && !world.atFlag) {
+    const message = finishProgram && reachedFlag ? 'You walked past the flag. Make your last move land on it.'
+      : 'The program finished, but you’re not on the flag yet.'
+    return { success: false, message }
+  }
   if (goals.sayCount && world.said !== String(world.harvested)) {
     return { success: false, message: `Tell the farmer how many carrots you harvested — it was ${world.harvested}.` }
   }

@@ -9,7 +9,6 @@ export default function ProjectShare({ snapshot, onClose }: { snapshot: () => Pr
   const [error, setError] = useState('')
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState(false)
-  const [published, setPublished] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialogRef.current?.showModal() }, [])
@@ -17,13 +16,11 @@ export default function ProjectShare({ snapshot, onClose }: { snapshot: () => Pr
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (busy) return
-    const listed = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'public'
     setBusy(true)
     setError('')
     try {
-      const { id } = await shareProject(snapshot(), listed)
+      const { id } = await shareProject(snapshot())
       setLink(new URL(`/projects/${id}`, window.location.origin).href)
-      setPublished(listed)
     } catch (reason) {
       setError(reason instanceof TypeError ? 'Sharing could not connect. Try again.' : (reason as Error).message)
     } finally { setBusy(false) }
@@ -39,7 +36,7 @@ export default function ProjectShare({ snapshot, onClose }: { snapshot: () => Pr
       <h2 id="share-title"><Link2 size={20} /> Share project</h2>
       {link ? (
         <>
-          <p role="status">{published ? 'Published in Showcase Park.' : 'Anyone with the link can play this version.'}</p>
+          <p role="status">Anyone with the link can play this version.</p>
           <input ref={inputRef} aria-label="Project link" readOnly value={link} onFocus={(event) => event.target.select()} />
           <div className="card-ctas">
             <button type="button" className="toy-btn lime small" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
@@ -48,10 +45,9 @@ export default function ProjectShare({ snapshot, onClose }: { snapshot: () => Pr
         </>
       ) : (
         <form onSubmit={submit}>
-          <p>Create a playable link, or make this version discoverable in Showcase Park.</p>
+          <p>Anyone with the link can play this copy. Your editable draft stays private.</p>
           <div className="card-ctas">
-            <button className="toy-btn lime small" type="submit" value="link" disabled={busy}>Create link</button>
-            <button className="toy-btn small" type="submit" value="public" disabled={busy}>Publish to Showcase</button>
+            <button className="toy-btn lime small" type="submit" disabled={busy}>Create link</button>
           </div>
           {busy && <p role="status">Saving a playable copy…</p>}
         </form>

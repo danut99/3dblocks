@@ -31,7 +31,8 @@
 .pg-lesson .card-eyebrow { padding-right: 30px; }
 .pg-goals { list-style: none; margin: 10px 0 12px; padding: 0; display: grid; gap: 5px; }
 .pg-goals li { display: flex; align-items: center; gap: 7px; font: 800 13px/1.2 var(--toy); }
-.pg-goals svg { width: 20px; height: 20px; padding: 3px; border: 2px solid var(--ink); border-radius: 6px; background: var(--lime); }
+.pg-goal-marker { display: grid; place-items: center; flex: 0 0 20px; height: 20px; border: 2px solid var(--ink); border-radius: 6px; }
+.pg-goal-marker.complete { background: var(--lime); }
 .pg-hint { display: flex; gap: 8px; margin: 0; padding: 10px 12px; border: 2px dashed var(--ink); border-radius: 12px; background: #fff7d6; font-size: 13px; font-weight: 600; line-height: 1.45; }
 .pg-hint svg { flex-shrink: 0; margin-top: 1px; color: #b07a00; }
 .pg-lesson-toggle { position: absolute; z-index: 35; right: 14px; top: 92px; }
@@ -264,6 +265,10 @@
 .project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 18px; list-style: none; padding: 0; margin: 24px 0; }
 .project-grid:empty { display: none; }
 .project-lead { max-width: 56ch !important; margin: 0 0 6px; font-size: 18px !important; font-weight: 600; line-height: 1.5; }
+.cloud-projects { margin: 12px 0 20px; }
+.cloud-projects .project-actions { align-items: center; }
+.cloud-projects select { max-width: min(220px, 52vw); font: inherit; }
+.cloud-projects ul { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
 .project-card { overflow: hidden; min-width: 0; background: #fffaf0; border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: 3px 4px 0 var(--ink); transition: transform .16s ease, box-shadow .16s ease; }
 .project-grid > .project-card:hover { transform: translateY(-3px); box-shadow: 4px 7px 0 var(--ink); }
 .project-preview { position: relative; display: grid; min-height: 100px; place-items: center; overflow: hidden; border-bottom: 2.5px solid var(--ink); font-size: 46px; }

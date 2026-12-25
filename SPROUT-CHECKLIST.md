@@ -58,8 +58,12 @@ Work down the list in priority order unless a task calls for a different focus. 
 ### 4. Prepare sharing for testers
 
 - [ ] **4a. Explain visibility before sharing.** Keep drafts private by default and explain that anyone with a shared link can open it before the player creates the link.
+  - 25 December 2026 — Added the visibility notice and unlisted share copies. Verified the notice and signed-out playback in desktop Chrome with a mock backend. Verified in local PostgreSQL that guests could read a shared copy by link and could not list shares or read drafts. Hosted verification is pending.
 - [ ] **4b. Control public submissions.** Keep Showcase curated until there is a review process for titles, signs, stories and character dialogue. Verify the server enforces the publishing rules.
+  - 25 December 2026 — Routed new shares to unlisted snapshots and removed the Showcase submit action from the share dialog. The Supabase share table exposes lookup by link only to visitors. Verify on the deployed site after applying the migration.
 - [ ] **4c. Support reporting and removal.** Confirm a visitor can report a project and a moderator can remove it from public access.
+- [ ] **4d. Save projects privately to a Google account.** Let players save a browser project to their account and reopen it on another device.
+  - 25 December 2026 — Verified save and restore in desktop Chrome with a mock backend and owner isolation in local PostgreSQL. Apply the hosted migration, enable Google sign-in and verify with two accounts and browsers.
 
 ## Improve the main experience
 
@@ -92,6 +96,8 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [ ] **7a. Give feedback about what happened.** Run the first lesson with one move. Acknowledge the step and encourage the player to count the remaining squares while the board stays visible.
 - [ ] **7b. Separate lesson constraints from optional scores.** Keep limits where they teach a concept. Celebrate a working solution before offering a fewer-block challenge.
 - [ ] **7c. Help players discover Python.** After the first solve, offer to show how the three movement blocks correspond to three `move()` calls.
+- [x] **7d. Run every move in the first Meadow lesson.** Judge success by where the explorer finishes and explain when they overshoot the flag.
+  - 25 December 2026 — In desktop Chrome at 1366 × 768, opened the lesson from the homepage and verified that four moves walked past the flag and failed, while three moves finished on it and passed.
 
 ### 8. Connect lessons to personal islands
 
@@ -114,8 +120,13 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [ ] **11b.** Reconcile the editor's piece count with **All pieces**, or explain what each count includes.
 - [x] **11c.** Use “Clubhouse” consistently and preserve existing saves.
   - 24 December 2026 — Matched the editor’s English spelling. Verified the name on the sign and tour card in Chrome and the unchanged `pl_school` block in the save.
-- [ ] **11d.** Keep the lesson goal marker empty until the player meets the goal. Verify it updates on success and reset.
+- [x] **11d.** Keep the lesson goal marker empty until the player meets the goal. Verify it updates on success and reset.
+  - 25 December 2026 — Verified in desktop Chrome that the marker stayed empty before and during the run and after one- and four-move failures. Three moves earned the checkmark. Reset and Play again cleared it.
 
 ## First playtest
+
+- [ ] **12a. Track anonymous playtest milestones.** Count sessions and runs across the gate, Workshop and coding lesson flows.
+  - 25 December 2026 — Added anonymous event recording and SQL reports. Local PostgreSQL verified write-only guest access. Verify that real sessions appear in the report after deploying the migration and app.
+  - 26 December 2026 — Added build milestones for all eight main-island places. In desktop Chrome at 1366 × 768, verified all eight Blockly builds sent the expected events to a mock collector and reloading the saved island sent none. Local PostgreSQL verified the follow-up migration with existing events, repeated builds and zero-build visits. Apply the new migration and verify real events after deployment.
 
 Give five new desktop players a fresh session and say “Make something on this island yours.” Stay quiet for the first minute. Record the first click, time to the first visible change and whether each player can explain what caused it. Then ask them to find a coding lesson. The next day, check whether they can find their own work again.

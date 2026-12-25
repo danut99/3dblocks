@@ -2,12 +2,14 @@ import { lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Compass, Copy, Flag, Flame, FolderOpen, Grid2X2, Plus, RotateCcw, Sprout, Trash2, Wind } from 'lucide-react'
 import { navigate } from '../router'
+import { cloud } from '../cloud'
 import { IslandPlay } from '../expeditions/Expedition'
 import { characterLooks, islandTemplate, islandTemplates, isIslandTemplate, playableIsland } from '../expeditions/islandProject'
 import type { IslandTemplateId } from '../expeditions/islandProject'
 import IslandThumb from '../expeditions/IslandThumb'
 import { expeditions } from '../expeditions/maps'
 import Playground from './Playground'
+import CloudProjects from './CloudProjects'
 import IslandJam, { getJamProject } from './IslandJam'
 import { arenaBestKey, arenaChallenges } from './arena'
 import { courses, GRID, key } from './levels'
@@ -112,7 +114,8 @@ export function Atelier({ id }: { id?: string }) {
   )
   return (
     <ProjectPage title="My Projects">
-      <p className="project-lead">Everything you make is saved in this browser. Open a project to keep building, or start a new one.</p>
+      <p className="project-lead">Projects save as you build in this browser.{cloud ? ' Save a cloud copy to open it on another device.' : ''}</p>
+      <CloudProjects drafts={drafts} />
       {error && <p role="alert">{error}</p>}
       <ul className="project-grid">
         <li className="project-card new-card">

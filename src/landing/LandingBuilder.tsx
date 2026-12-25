@@ -20,6 +20,7 @@ import LifeTour, { lifeSteps } from './LifeTour'
 import type { LifeTourState } from './LifeTour'
 import type { CompostState } from './compost'
 import { navigate } from '../router'
+import { trackMainIslandBuilding, trackPlaytest } from '../playtest'
 import { defaultLook } from '../world/Avatar'
 import AvatarCreator from '../world/AvatarCreator'
 import type { Look } from '../world/Avatar'
@@ -353,6 +354,7 @@ export default function LandingBuilder() {
     previous.current = model
     if (!before || before === model) return
     const fresh = places.filter((place) => model.places[place.id] && !before.places[place.id])
+    for (const { id } of fresh) trackMainIslandBuilding(id)
     const destination = fresh.find((place) => place.id === 'lab' || place.id === 'portal')
     if (fresh.length > 2) return
     for (const place of fresh) {
@@ -663,6 +665,7 @@ export default function LandingBuilder() {
   }
 
   const start = () => {
+    trackPlaytest('exploration_started')
     sfx.click()
     player.current.heading = Math.PI
     if (loadJson<Partial<Look> | null>(lookKey, null)) enterIsland()
@@ -968,7 +971,10 @@ export default function LandingBuilder() {
             if (!guide.replay) saveGate(name)
             updateGuide({ ...guide, name })
           }}
-          onFinish={guide.replay ? finishGuide : keepBuilding} />
+          onFinish={guide.replay ? finishGuide : () => {
+            trackPlaytest('gate_named')
+            keepBuilding()
+          }} />
       )}
 
       {listOpen && (

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { islandProjectMap } from './island-projects.mjs'
+import { snapshot } from './project-snapshot.mjs'
 
 const api = '/api/projects'
 const jamApi = `${api}/jam`
@@ -9,15 +9,6 @@ const idPattern = /^[a-z0-9]{8,10}-[a-f0-9-]{36}$/
 const browserPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const maxBytes = 96 * 1024
 const pageSize = 24
-const worlds = new Set(['meadow', 'beach', 'lab', 'night', 'farm', 'snow', 'space'])
-const cells = new Set(['rock', 'tree', 'water', 'apple', 'flag', 'shell', 'spot', 'flower', 'battery', 'crate', 'laser', 'laserB',
-  'firefly', 'mushroom', 'carrot', 'gift', 'snowman', 'ice', 'star', 'asteroid'])
-const blocks = new Set(['pg_start', 'pg_move', 'pg_turn', 'pg_jump', 'pg_wait', 'pg_plant', 'pg_harvest', 'pg_say',
-  'pg_repeat', 'pg_until', 'pg_if', 'pg_ifelse', 'pg_when_bump', 'pg_when_collect', 'pg_set', 'pg_change',
-  'pg_say_count', 'pg_until_count', 'pg_if_count', 'pg_define', 'pg_call'])
-const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype'])
-const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
-const isTile = (value) => Number.isInteger(value) && value >= 0 && value <= 6
 const directory = () => resolve(process.env.SPROUT_PROJECT_DIR || '.sprout-data')
 const file = (id, listed) => join(directory(), `${listed ? 'public-' : 'link-'}${id}.json`)
 
@@ -30,47 +21,6 @@ const jam = {
 const jamFile = () => join(directory(), `jam-${jam.id}.json`)
 const jamCookie = 'sprout_jam_browser'
 let jamWrites = Promise.resolve()
-
-function validWorkspace(workspace) {
-  const top = workspace?.blocks?.blocks
-  if (!Array.isArray(top) || !top.some((block) => block?.type === 'pg_start')) return false
-  const stack = [[workspace, 0]]
-  let items = 0
-  while (stack.length) {
-    const [value, depth] = stack.pop()
-    if (++items > 4000 || depth > 256) return false
-    if (typeof value === 'number' && !Number.isFinite(value)) return false
-    if (typeof value === 'string' && value.length > 2000) return false
-    if (isRecord(value) && Object.hasOwn(value, 'type') && !blocks.has(value.type)) return false
-    if (value !== null && typeof value === 'object') {
-      for (const [key, child] of Object.entries(value)) {
-        if (forbiddenKeys.has(key)) return false
-        stack.push([child, depth + 1])
-      }
-    }
-  }
-  return true
-}
-
-function snapshot(value) {
-  if (!isRecord(value) || typeof value.title !== 'string' || typeof value.listed !== 'boolean') return null
-  const title = value.title.trim()
-  if (!title || title.length > 60) return null
-  if (value.version === 2) {
-    const map = islandProjectMap(value.map)
-    return map && { version: 2, title, listed: value.listed, map }
-  }
-  if (value.version !== 1) return null
-  const map = value.map
-  if (!isRecord(map) || !worlds.has(map.world) || !isRecord(map.cells)) return null
-  const start = map.start
-  if (!isRecord(start) || !isTile(start.x) || !isTile(start.y) || !Number.isInteger(start.heading) || start.heading < 0 || start.heading > 3) return null
-  const entries = Object.entries(map.cells)
-  if (entries.length > 49 || entries.some(([key, cell]) => !/^[0-6],[0-6]$/.test(key) || !cells.has(cell))) return null
-  if (!validWorkspace(value.workspace)) return null
-  return { version: 1, title, listed: value.listed, workspace: { blocks: value.workspace.blocks },
-    map: { world: map.world, start: { x: start.x, y: start.y, heading: start.heading }, cells: Object.fromEntries(entries) } }
-}
 
 function json(response, status, value) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
@@ -221,7 +171,7 @@ export async function handleProjects(request, response) {
     } else if (request.method === 'POST' && url.pathname === api) {
       const body = await readJson(request)
       if (body.status) { json(response, body.status, { error: body.error }); return true }
-      const data = snapshot(body.value)
+      const data = snapshot({ ...body.value, listed: false })
       if (!data) { json(response, 400, { error: 'Invalid project' }); return true }
 
       const id = `${Date.now().toString(36)}-${randomUUID()}`

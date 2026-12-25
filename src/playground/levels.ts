@@ -29,6 +29,8 @@ export type Lesson = {
   concept: string
   intro: string[]
   goals: Goals
+  /** Check success after the last instruction, even if the goals are met earlier. */
+  finishProgram?: boolean
   map: MapDef
   /** Extra maps the same program must also solve — teaches that one program can handle many situations. */
   variants?: MapDef[]
@@ -95,7 +97,7 @@ export const courses: Course[] = [
       {
         id: 'hello', title: 'Hello, explorer', concept: 'Instructions',
         intro: ['Every program starts with “when ▶ Run is pressed”. Snap blocks under it and they run in order.', 'Your explorer needs three steps to reach the flag.'],
-        goals: { flag: true }, blocks: ['move'], par: 3,
+        goals: { flag: true }, finishProgram: true, blocks: ['move'], par: 3,
         hint: 'Snap three “move forward” blocks under the yellow start block, then press Run.',
         map: parseMap(['.T...T.', '.......', '...F...', '.......', 'R.....R', '...^...', '.......']),
       },
