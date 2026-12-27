@@ -17,9 +17,9 @@ const ExpeditionChart = lazy(() => import('./expeditions/Expedition').then(({ Ex
 export default function Root() {
   const path = usePath().replace(/\/+$/, '')
   const atelier = /^\/atelier(?:\/([\w-]+))?$/.exec(path)
-  const friend = /^\/challenges(?:\/([\w-]+)(?:\/solutions\/([\w-]+))?)?$/.exec(path)
+  const friend = /^\/(?:arena\/friends|challenges)(?:\/([\w-]+)(?:\/solutions\/([\w-]+))?)?$/.exec(path)
   const shared = /^\/projects\/([\w-]+)$/.exec(path)
-  const arena = /^\/arena(?:\/([\w-]+))?$/.exec(path)
+  const arena = friend ? null : /^\/arena(?:\/([\w-]+))?$/.exec(path)
   const jamEntry = /^\/arena\/jam\/play\/([\w-]+)$/.exec(path)
   const challenge = arenaChallenges.find(({ id }) => id === arena?.[1])
   const expedition = expeditionIds.find((id) => path === '/expeditions/' + id)
@@ -29,9 +29,9 @@ export default function Root() {
   if (!friend && !meadow && !atelier && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase' && path !== '/spaces') return <LandingBuilder />
   return (
     <Suspense fallback={<div className="lp-loading">Growing the playground…</div>}>
-      {friend && <FriendChallenges key={path} challengeId={friend[1]} solveId={friend[2]} />}
+      {friend?.[1] && <FriendChallenges key={path} challengeId={friend[1]} solveId={friend[2]} />}
       {meadow && <Meadow key={path} lessonId={meadowLesson?.[1]} />}
-      {arena && <Arena jam={arena[1] === 'jam'} challenge={challenge} />}
+      {(arena || (friend && !friend[1])) && <Arena section={arena?.[1] === 'build' ? 'build' : 'puzzles'} challenge={challenge} />}
       {atelier && <Atelier key={path} id={atelier[1]} />}
       {path === '/showcase' && <Showcase />}
       {path === '/spaces' && <SpaceStudio />}

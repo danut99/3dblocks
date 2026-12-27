@@ -776,19 +776,20 @@ function BuildCursor({ active, onCell, start, size, markStart }: {
 
 /* ---------- Camera & overlays ---------- */
 
-function Rig({ orbit, drawerWidth, detailsWidth, boardSize }: {
-  orbit: RefObject<Orbit>; drawerWidth: number; detailsWidth: number; boardSize: number
+function Rig({ orbit, allowRotation, drawerWidth, detailsWidth, boardSize }: {
+  orbit?: RefObject<Orbit>; allowRotation: boolean; drawerWidth: number; detailsWidth: number; boardSize: number
 }) {
   const { camera, gl, size } = useThree()
   const look = useRef(new Vector3())
   const key = useRef('')
   const target = useMemo(() => new Vector3(0, 0, -1.5), [])
   useEffect(() => {
+    if (!orbit) return
     const element = gl.domElement
     let drag: { x: number; y: number } | null = null
-    const menu = (event: Event) => event.preventDefault()
+    const menu = (event: Event) => { if (allowRotation) event.preventDefault() }
     const down = (event: PointerEvent) => {
-      if (event.button !== 2) return
+      if (!allowRotation || event.button !== 2) return
       drag = { x: event.clientX, y: event.clientY }
       element.setPointerCapture(event.pointerId)
       element.style.cursor = 'grabbing'
@@ -828,9 +829,9 @@ function Rig({ orbit, drawerWidth, detailsWidth, boardSize }: {
       element.removeEventListener('wheel', wheel)
       endDrag()
     }
-  }, [gl, orbit])
+  }, [gl, orbit, allowRotation])
   useFrame((_, delta) => {
-    const o = orbit.current ?? { yaw: 0, pitch: 0, zoom: 1 }
+    const o = orbit?.current ?? { yaw: 0.32, pitch: -0.07, zoom: Math.max(0.78, 0.78 * size.height / size.width) }
     const perspective = camera as PerspectiveCamera
     const offset = (drawerWidth - detailsWidth) / 2
     const k = `${size.width}x${size.height}:${offset}`
@@ -870,15 +871,16 @@ function BubbleTracker({ head, bubble }: { head: RefObject<Vector3>; bubble: Ref
   return null
 }
 
-export default function PlaygroundScene({ guides, theme, cells, actor, look, orbit, drawerWidth, detailsWidth, building, start, flagGlow, bursts, beam, bubble, tick, onCell, size, inspect, stormlight }: {
-  theme: Theme; cells: Record<string, Cell>; actor: RefObject<Actor>; look: Look; orbit: RefObject<Orbit>; drawerWidth: number; detailsWidth: number
-  building: boolean; start: Pose; flagGlow: boolean; bursts: { id: number; x: number; y: number; color: string }[]
-  beam: Tile[] | null; bubble: RefObject<HTMLElement | null>; tick: number; onCell: (x: number, y: number) => void
+export default function PlaygroundScene({ guides, theme, cells, actor, look, orbit, allowRotation = true, drawerWidth = 0, detailsWidth = 0, building = false, start, flagGlow = false, bursts = [], beam, bubble, tick = 0, onCell, size, inspect, stormlight }: {
+  theme: Theme; cells: Record<string, Cell>; actor: RefObject<Actor>; look: Look; orbit?: RefObject<Orbit>; drawerWidth?: number; detailsWidth?: number
+  allowRotation?: boolean; building?: boolean; start: Pose; flagGlow?: boolean; bursts?: { id: number; x: number; y: number; color: string }[]
+  beam?: Tile[] | null; bubble?: RefObject<HTMLElement | null>; tick?: number; onCell?: (x: number, y: number) => void
   guides?: ChallengeGuide[]; size: number; inspect?: (x: number, y: number) => void; stormlight?: boolean
 }) {
   const head = useRef(new Vector3())
   const guideMotion = useRef<Motion>({ moving: false, wave: 0 })
   const shadow = Math.max(16, size * 2)
+  const selectCell = inspect ?? onCell
   return (
     <Canvas shadows={{ type: PCFShadowMap }} camera={{ fov: 38, position: [0, 30, 30], near: 0.5, far: 400 }} dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }}>
       <fog attach="fog" args={[theme.fog, 70, 160]} />
@@ -913,9 +915,9 @@ export default function PlaygroundScene({ guides, theme, cells, actor, look, orb
         </group>
       })}
       <Explorer actor={actor} look={look} head={head} theme={theme} size={size} />
-      <BuildCursor active={building || !!inspect} onCell={inspect ?? onCell} start={start} size={size} markStart={building} />
-      <Rig orbit={orbit} drawerWidth={drawerWidth} detailsWidth={detailsWidth} boardSize={size} />
-      <BubbleTracker head={head} bubble={bubble} />
+      {selectCell && <BuildCursor active={building || !!inspect} onCell={selectCell} start={start} size={size} markStart={building} />}
+      <Rig orbit={orbit} allowRotation={allowRotation} drawerWidth={drawerWidth} detailsWidth={detailsWidth} boardSize={size} />
+      {bubble && <BubbleTracker head={head} bubble={bubble} />}
     </Canvas>
   )
 }

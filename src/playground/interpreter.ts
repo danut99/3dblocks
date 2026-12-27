@@ -39,7 +39,7 @@ export type Event =
   | { type: 'count'; id: string; value: number }
   | { type: 'say'; id: string; text: string }
   | { type: 'bonk'; id: string }
-  | { type: 'bump'; id: string; message: string }
+  | { type: 'bump'; id: string; message: string; obstacle?: Cell }
   | { type: 'check'; id: string }
   | { type: 'error'; message: string }
 
@@ -178,7 +178,7 @@ export function* execute(program: Program, world: World, goals: Goals, finishPro
       return yield* handler(program.onBump.body)
     }
     const message = bumpMessage(world, x, y)
-    yield { type: 'bump', id, message }
+    yield { type: 'bump', id, message, obstacle: cellAt(world, x, y) }
     return fail(message)
   }
 

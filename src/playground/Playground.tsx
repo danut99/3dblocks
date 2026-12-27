@@ -32,7 +32,7 @@ import type { Draft, GridSharedProject, ProjectMap } from './projects'
 import ProjectShare from './ProjectShare'
 import Scene from './Scene'
 import type { Actor, Orbit } from './Scene'
-import { arenaThemes, stormlightTheme, themes } from './themes'
+import { arenaPuzzleThemes, stormlightTheme, themes } from './themes'
 import '../landing/landing.css'
 import './playground.css'
 
@@ -42,6 +42,7 @@ const codeKey = (id: string) => `sprout.pg.code.${id}`
 const confettiColors = ['#c5ef5a', '#ff8a5b', '#4f8ff0', '#f2b632', '#a58bff', '#fbf6e9']
 const burstColors: Partial<Record<Cell, string>> = { apple: '#ff4d4d', shell: '#ffb3c7', battery: '#4fd1a5', firefly: '#fff27a', gift: '#e2554f', star: '#ffd84d' }
 const arenaTileLabels: Partial<Record<Cell, string>> = {
+  apple: 'Apple', tree: 'Tree', water: 'Water',
   gap: 'Gap', bridge: 'Deployed bridge', portalA: 'Violet warp pad', portalB: 'Teal warp pad',
   crystal: 'Unlit crystal', litCrystal: 'Lit crystal', flag: 'Finish flag', rock: 'Rock',
   switchA: 'Amber switch · off', switchB: 'Teal switch · off', activeSwitchA: 'Amber switch · on', activeSwitchB: 'Teal switch · on',
@@ -51,7 +52,7 @@ const arenaTileLabels: Partial<Record<Cell, string>> = {
 
 type Tool = Cell | 'start' | 'erase'
 type Result = { success: boolean; title: string; message: string; stars: number; blocks: number; first: boolean; worldDone?: Course; nextCourse?: Course; solution?: Program }
-type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: ArenaChallenge<ChallengeWorld>; onNextChallenge?: () => void; friend?: { details?: ChallengeDetails; replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode; backToBuilder?: () => void } }
+type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: ArenaChallenge<ChallengeWorld>; onNextChallenge?: () => void; friend?: { practice?: boolean; details?: ChallengeDetails; replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode; backToBuilder?: () => void } }
   | { activity: 'atelier'; project: Draft } | { activity: 'shared'; project: GridSharedProject }
 
 const toolsByWorld: Record<WorldId, { id: Tool; label: string; icon: typeof Flag }[]> = {
@@ -69,6 +70,14 @@ const commonTools: { id: Tool; label: string; icon: typeof Flag }[] = [
 
 function loadJson<T>(storage: string, fallback: T): T {
   try { return (JSON.parse(localStorage.getItem(storage) ?? 'null') as T) ?? fallback } catch { return fallback }
+}
+
+export function loadArenaLook(): Look {
+  return {
+    ...defaultLook,
+    ...loadJson<Partial<Look>>('sprout.look', {}),
+    ...loadJson<Partial<Look>>(challengeLookKey, {}),
+  }
 }
 
 const sandboxGoals = (map: MapDef): Goals => {
@@ -115,8 +124,8 @@ export default function Playground(props: Props) {
   const lessonId = isCourse ? props.lessonId : lessons[0].id
   const stars = isCourse ? props.lessonProgress : {}
   const [look, setLook] = useState<Look>(() => {
-    const explorer = isCourse || isArena ? loadJson<Partial<Look> | null>('sprout.look', null) : null
-    if (isArena) return { ...defaultLook, ...explorer, ...loadJson<Partial<Look>>(challengeLookKey, {}) }
+    if (isArena) return loadArenaLook()
+    const explorer = isCourse ? loadJson<Partial<Look> | null>('sprout.look', null) : null
     if (explorer) return { ...defaultLook, ...explorer }
     return { ...defaultLook, color: '#ff8a5b', hat: 'cap', ...loadJson<Partial<Look>>(coderLookKey, {}) }
   })
@@ -168,8 +177,10 @@ export default function Playground(props: Props) {
   const course = courseLesson.course
   const firstLesson = isCourse && lesson.id === 'hello'
   const skybridge = !!friend && lesson.id === 'skybridge-rescue'
-  const arenaTheme = isArena && props.challenge.world !== 'meadow' ? (skybridge ? stormlightTheme : arenaThemes[props.challenge.world]) : null
+  const brokenBridge = !!friend && lesson.id === 'friend-bridge'
+  const arenaTheme = isArena ? (skybridge ? stormlightTheme : arenaPuzzleThemes[props.challenge.world]) : null
   const theme = arenaTheme ?? themes[isArena ? 'meadow' : isSandbox ? sandbox.world : course.world]
+  const allowRotation = !isArena || (props.challenge.world !== 'sky-foundry' && props.challenge.world !== 'prism-caverns')
   const accent = arenaTheme?.accent ?? (isSandbox ? '#f0703f' : course.color)
   const maps = useMemo(() => (isSandbox ? [sandbox] : [lesson.map, ...(lesson.variants ?? [])]), [isSandbox, sandbox, lesson])
   const map = maps[Math.min(variant, maps.length - 1)]
@@ -507,7 +518,9 @@ export default function Playground(props: Props) {
         case 'bump':
           actor.current = { ...a, action: 'bump', stamp: a.stamp + 1, duration: duration * 1.2 }
           sfx.bump()
-          failure = event.message
+          failure = brokenBridge && event.obstacle === 'gap'
+            ? 'The explorer stopped at the gap. What needs to happen before stepping onto that tile?'
+            : event.message
           await wait(600)
           break
         case 'error':
@@ -587,7 +600,7 @@ export default function Playground(props: Props) {
       style={{ '--drawer': `${drawerWidth}px`, '--course': accent } as CSSProperties}>
       <div className="lp-stage" style={{ background: theme.sky }}>
         {fontsReady && (
-          <Scene guides={friend?.details?.guides} theme={theme} cells={cells} actor={actor} look={look} orbit={orbit} drawerWidth={drawerWidth} detailsWidth={detailsWidth} building={building}
+          <Scene guides={friend?.details?.guides} theme={theme} cells={cells} actor={actor} look={look} orbit={orbit} allowRotation={allowRotation} drawerWidth={drawerWidth} detailsWidth={detailsWidth} building={building}
             start={map.start} stormlight={skybridge} flagGlow={result?.success ?? false} bursts={bursts} beam={beam} bubble={bubbleRef} tick={tick} onCell={editCell}
             size={(maps[testing ?? variant] ?? map).size ?? GRID} inspect={isArena ? (x, y) => { setInspected({ x, y }); setLessonOpen(true) } : undefined} />
         )}
@@ -608,7 +621,7 @@ export default function Playground(props: Props) {
           {isCourse && <button type="button" className="toy-btn yellow" onClick={() => { sfx.click(); stop(); navigate('/meadow') }}><ArrowLeft size={16} /> Back to Meadow</button>}
           {isArena && <button type="button" className="toy-btn yellow" onClick={() => {
             if (friend?.backToBuilder) friend.backToBuilder()
-            else navigate(friend ? '/challenges' : '/arena')
+            else navigate(friend && !friend.practice ? '/arena/friends' : '/arena')
           }}><ArrowLeft size={16} /> {friend?.backToBuilder ? 'Back to builder' : 'Challenges'}</button>}
           {canEdit && <button type="button" className="toy-btn yellow" onClick={() => navigate('/atelier')}><FolderOpen size={16} /> My Projects</button>}
           {props.activity === 'shared' && <button type="button" className="toy-btn yellow" onClick={() => navigate('/showcase')}><ArrowLeft size={16} /> Showcase</button>}
@@ -727,6 +740,16 @@ export default function Playground(props: Props) {
             </li>
           ))}</ul>
           {isArena && <p className="pg-inspect" aria-live="polite">{inspectedName || 'Select a tile to inspect it.'}</p>}
+          {brokenBridge && !readOnly && <button type="button" className="toy-btn small" disabled={running || !fontsReady}
+            onClick={() => {
+              const ws = workspace.current
+              if (!ws) return
+              stop()
+              resetWorld()
+              setResult(null)
+              setHint(false)
+              Blockly.serialization.workspaces.load(bridgeWorkspace(friend.commands), ws)
+            }}>Restore starter blocks</button>}
           {maps.length > 1 && (
             <div className="pg-variants" role="group" aria-label="Test maps">
               <span>Test maps</span>
@@ -834,7 +857,7 @@ export default function Playground(props: Props) {
                 {isArena && props.onNextChallenge && (
                   <button type="button" className="toy-btn lime small" onClick={props.onNextChallenge}>Next challenge <ArrowRight size={14} /></button>
                 )}
-                {isArena && !props.onNextChallenge && !friend?.backToBuilder && <button type="button" className="toy-btn lime small" onClick={() => navigate(friend ? '/challenges' : '/arena')}>More challenges <ArrowRight size={14} /></button>}
+                {isArena && !props.onNextChallenge && !friend?.backToBuilder && <button type="button" className="toy-btn lime small" onClick={() => navigate(friend && !friend.practice ? '/arena/friends' : '/arena')}>More challenges <ArrowRight size={14} /></button>}
               </>
             ) : (
               <>

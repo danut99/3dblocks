@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import * as Blockly from 'blockly/core'
-import { ArrowLeft, BookOpen, Building2, ChevronLeft, Crosshair, Flag, Flower2, Footprints, Shuffle, Maximize2, Minimize2, Mountain, PanelLeftOpen, Play, Plus, Puzzle, Recycle, Redo2, Scan,
+import { ClipboardCheck, ArrowLeft, Users, Building2, ChevronLeft, Crosshair, Flag, Flower2, Footprints, Shuffle, Maximize2, Minimize2, Mountain, PanelLeftOpen, Play, Plus, Puzzle, Recycle, Redo2, Scan,
   RotateCcw, RotateCw, Search, SlidersHorizontal, Sprout, Tent, Trash2, TreeDeciduous, TreePine, Trophy, Undo2, WandSparkles, Waves, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { assess, buildScoreKey, currentBrief, isStarter, missionFor, missionRoadProgress } from '../playground/buildBriefs'
+import { LinkBox } from '../playground/BuildChallenges'
+import { shareProject } from '../playground/projects'
 import ProjectShare from '../playground/ProjectShare'
 import { navigate } from '../router'
 import { updateIslandDraft } from '../playground/projects'
@@ -44,7 +47,7 @@ function loadLayout() {
   return { open: true, width: 440 }
 }
 
-const railIcons = { land: Mountain, water: Waves, paths: Footprints, trees: TreePine, plants: Flower2, outdoor: Tent, buildings: Building2, sports: Trophy, story: BookOpen, rules: Workflow }
+const railIcons = { land: Mountain, water: Waves, paths: Footprints, trees: TreePine, plants: Flower2, outdoor: Tent, buildings: Building2, sports: Trophy, characters: Users, rules: Workflow }
 const pathMarks: Record<PathStyle, string> = { avenue: '🛤️', dirt: '🟫', gravel: '🩶', pavers: '🧱', deck: '🪵', stepping: '🦶', asphalt: '🚘' }
 const bridgeMarks: Record<BridgeStyle, string> = { boardwalk: '🛶', arch: '🌉', rope: '🪢', stone: '🪨' }
 const shapeChoices: { id: IslandShape; label: string }[] = [
@@ -847,17 +850,65 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
   const editor = useRef(draft.editor)
   const capture = useRef<(() => IslandProjectMap) | null>(null)
   const [play, setPlay] = useState(false)
+  const [autoPreview, setAutoPreview] = useState(false)
+  const [previewRun, setPreviewRun] = useState(0)
   const [share, setShare] = useState(false)
   const [message, setMessage] = useState('')
+  const brief = draft.brief && currentBrief(draft.brief)
+  const review = useRef<HTMLDialogElement>(null)
+  const mission = brief && missionFor(brief)
+  const trackRoad = !!mission
+  const [roadProgress, setRoadProgress] = useState<ReturnType<typeof missionRoadProgress>>()
+  useEffect(() => {
+    if (!mission || play) return
+    const timer = window.setTimeout(() => setRoadProgress(missionRoadProgress(mission, map)), 180)
+    return () => window.clearTimeout(timer)
+  }, [map, play, mission])
+  const [result, setResult] = useState<ReturnType<typeof assess>>()
+  const [link, setLink] = useState('')
+  const [sending, setSending] = useState(false)
+  const [feedback, setFeedback] = useState('')
   const [saveError, setSaveError] = useState(false)
   const projectTitle = title.trim() || 'Untitled island'
-  const preview = useMemo(() => playableIsland(projectTitle, map), [projectTitle, map])
+  const preview = useMemo(() => playableIsland(projectTitle, result?.previewMap ?? map), [projectTitle, map, result?.previewMap])
   const theme = expeditions[map.theme]
 
   useEffect(() => { if (!play) document.title = 'Blokvale — ' + projectTitle }, [projectTitle, play])
   function save(change: Parameters<typeof updateIslandDraft>[1]) {
     try { updateIslandDraft(draft.id, change); setSaveError(false) }
     catch { setSaveError(true) }
+  }
+
+  async function submitBuild() {
+    if (!brief || sending) return
+    const current = capture.current?.() ?? map
+    const report = assess(brief, current)
+    setResult(report)
+    setFeedback('')
+    setLink('')
+    if (report.problem || (report.checks && !report.passed)) return
+    if (report.passed) {
+      try {
+        const key = buildScoreKey(draft.id, brief)
+        const best = Number(localStorage.getItem(key)) || 0
+        localStorage.setItem(key, mission ? String(Math.max(best, report.stars)) : 'true')
+      }
+      catch { setFeedback('Completed, but this browser could not save your award.') }
+      if (mission) {
+        review.current?.close()
+        setMap(current)
+        setAutoPreview(true)
+        setPlay(true)
+      }
+      return
+    }
+    setSending(true)
+    try {
+      const shared = await shareProject({ version: 2, title: projectTitle, map: current })
+      setLink(location.origin + '/projects/' + shared.id)
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Sharing failed. Try again.')
+    } finally { setSending(false) }
   }
 
   function start(action: 'play' | 'share') {
@@ -874,12 +925,24 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
     else { setMap(current); setPlay(true) }
   }
 
-  if (play) return <IslandPlay map={preview} project={{ look: characterLooks[map.player].look, controls:
-    <button className="toy-btn small" type="button" onClick={() => setPlay(false)}><ArrowLeft size={16} /> Back to editor</button> }} />
+  function backToEditor() {
+    setPlay(false)
+    setAutoPreview(false)
+  }
+
+  if (play) return <IslandPlay key={previewRun} map={preview} project={{
+    look: characterLooks[map.player].look, autoPreview, previewActor: mission?.actor, onPreviewClose: backToEditor,
+    controls: <button className="toy-btn small" type="button" onClick={backToEditor}><ArrowLeft size={16} /> Back to editor</button>,
+    previewComplete: <div className="card-ctas">
+      <a className="toy-btn small lime" href="/arena/build">Choose another challenge</a>
+      <button type="button" className="toy-btn small" onClick={backToEditor}>Back to build</button>
+      <button type="button" className="toy-btn small" onClick={() => setPreviewRun(run => run + 1)}>Replay preview</button>
+    </div>,
+  }} />
 
   const status = saveError ? 'This browser could not save your edits.' : message
   return (
-    <main className="lp-app island-editor">
+    <main className={brief ? "lp-app island-editor build-editor" : "lp-app island-editor"}>
       <div className="lp-stage" />
       <BlockWorkspace title={projectTitle} map={map} editor={editor.current} fieldside={draft.space === 'club'} capture={capture} onChange={(next, state) => {
         editor.current = state
@@ -902,14 +965,49 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
           <div className="quest-body">
             <input className="island-title" aria-label="Project name" value={title} maxLength={60}
               onChange={(event) => { setTitle(event.target.value); save({ title: event.target.value.trim() || 'Untitled island' }) }} />
-            <p className="quest-hint" role="status">{status || 'Saved automatically · click anything on the map to edit it'}</p>
+            {mission && roadProgress && <div className="build-road-progress">
+              <strong>Road length {roadProgress.length} / {mission.minimumLength}</strong>
+              <meter aria-label="Walkable road length" min={0} max={mission.minimumLength} value={Math.min(roadProgress.length, mission.minimumLength)} />
+              <p>{!roadProgress.hasCottage || !roadProgress.hasMarket ? 'Place the ' + mission.startLabel + ' and ' + mission.destinationLabel + ' first.' :
+                !roadProgress.length ? 'Connect both buildings with a path from Paths.' :
+                roadProgress.length >= mission.minimumLength ? 'Road is long enough.' :
+                'Add ' + (mission.minimumLength - roadProgress.length) + ' more. Move the ' + mission.destinationLabel + ' farther away or give the road a bend.'}</p>
+            </div>}
+            {(!trackRoad || status) && <p className="quest-hint" role="status">{status || brief?.checklist.join(' ') || 'Saved automatically · click anything on the map to edit it'}</p>}
           </div>
         </div>
         <div className="hud-right">
-          <button type="button" className="toy-btn lime" onClick={() => start('play')}><Play size={16} /> {draft.space ? 'Visit space' : 'Play test'}</button>
-          <button type="button" className="toy-btn" onClick={() => start('share')}>Share</button>
+          {brief && <button className="toy-btn yellow" aria-label="Brief & submit" title="Brief & submit" onClick={() => {
+            if (!sending) setResult(undefined)
+            review.current?.showModal()
+          }}><ClipboardCheck size={16} /> Brief & submit</button>}
+          <button type="button" className="toy-btn lime" onClick={() => start('play')}><Play size={16} /> {mission ? 'Preview with controls' : draft.space ? 'Visit space' : 'Play test'}</button>
+          {!brief && <button type="button" className="toy-btn" onClick={() => start('share')}>Share</button>}
         </div>
       </header>
+      {brief && <dialog className="arena-sign-in-dialog build-review" ref={review} aria-labelledby="brief-name">
+        <h2 id="brief-name">{brief.title}</h2>
+        <p>{brief.description}</p>
+        <ul>{brief.checklist.map((item, index) => {
+          const check = result?.checks?.[index]
+          return <li key={index}>{check ? (check.done ? 'Done · ' : 'Needed · ') + check.text : item}</li>
+        })}</ul>
+        <div role="status">
+          {result && <strong>{result.problem || (result.stars ? '\u2605'.repeat(result.stars) + '\u2606'.repeat(3 - result.stars) + ' Route ready!' : result.passed ? 'Challenge complete! Choose Play test to explore your story.' :
+            result.hint || (result.checks ? 'Add the items marked Needed anywhere on land. Then submit again.' :
+            link ? 'Island ready! Send this link to the creator for review.' : ''))}</strong>}
+          {mission && !mission.returnHome && <p>Extra stars: put {mission.decorationLabel} on both sides, then {
+            mission.requiredDecorations ? 'add ' + mission.count + ' in total.' : 'try three on each side.'}</p>}
+          {feedback && <p>{feedback}</p>}
+        </div>
+        {link && <LinkBox url={link} />}
+        <div className="card-ctas">
+          <button className="toy-btn small" onClick={() => review.current?.close()}>Keep building</button>
+          {result?.passed || link ? <a className="toy-btn small lime" href="/arena/build">More briefs</a> :
+            <button disabled={sending} className="toy-btn small lime" onClick={submitBuild}>{sending ? 'Sharing...' : 'Submit build'}</button>}
+        </div>
+        {!result && <p>{!isStarter(brief) ? 'Submitting creates an unlisted project link for creator review.' : mission ? 'Submit to check the route and start the automatic preview.' : 'Submit for instant feedback. Your island stays private.'}</p>}
+      </dialog>}
       {share && <ProjectShare onClose={() => setShare(false)} snapshot={() => ({ version: 2, title: projectTitle, map })} />}
     </main>
   )

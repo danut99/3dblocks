@@ -96,6 +96,11 @@ export const arenaThemes: Record<ArenaWorld, Theme<ArenaWorld> & { accent: strin
   },
 }
 
+export const arenaPuzzleThemes = {
+  ...arenaThemes,
+  meadow: { ...themes.meadow, id: 'meadow' as const, accent: '#a8d975', tagline: 'Return to the lessons’ grassy island for a tougher trail.' },
+}
+
 export const stormlightTheme: Theme<ArenaWorld> & { accent: string } = {
   ...arenaThemes['sky-foundry'],
   name: 'Stormlight Docks',

@@ -462,7 +462,7 @@ export default function LandingBuilder() {
     }
     sfx.click()
     if (cta.action === 'blocks') { showPlaceBlock(cta.place); return }
-    navigate({ arena: '/arena', islandJam: '/arena/jam', atelier: '/atelier', newProject: '/atelier/new', showcase: '/showcase' }[cta.action])
+    navigate({ arena: '/arena', atelier: '/atelier', newProject: '/atelier/new', showcase: '/showcase' }[cta.action])
   }
 
   const watch = () => {
@@ -834,7 +834,6 @@ export default function LandingBuilder() {
               <button type="button" className="toy-btn" popoverTarget="intro-menu" aria-label="Menu"><Menu size={18} /> Menu</button>
               <div id="intro-menu" className="intro-menu" popover="auto">
                 <button type="button" onClick={watch}><Play size={17} /> Watch it build</button>
-                <button type="button" onClick={() => navigate('/challenges')}><Puzzle size={17} /> Friend challenges</button>
                 <button type="button" onClick={() => navigate('/spaces')}><MapIcon size={17} /> Space Studio</button>
                 {localStorage.getItem(lookKey) && <button type="button" onClick={() => beginGuide(true)}><RotateCcw size={17} /> Replay tutorial</button>}
                 {playerModel.places.gate && !complete && <button type="button" onClick={keepBuilding}><Compass size={17} /> Resume island tour</button>}
@@ -951,7 +950,7 @@ export default function LandingBuilder() {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
               event.preventDefault()
               navigate('/arena')
-            }}><Puzzle size={19} /> Play Arena challenges</a>
+            }}><Puzzle size={19} /> Play Arena</a>
           </nav>
         </main>
       )}

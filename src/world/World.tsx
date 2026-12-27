@@ -580,7 +580,7 @@ export default function World({
           onPointerOut={() => { document.body.style.cursor = '' }}>
           <PlaceSite place={place} options={model.places[place.id]?.options} blockId={model.places[place.id]?.blockId}
             highlighted={focus === place.id || near === place.id}
-            onIslandJam={place.id === 'arena' && inputEnabled && !tourSite ? () => { document.body.style.cursor = ''; navigate('/arena/jam') } : undefined}
+            onArena={place.id === 'arena' && inputEnabled && !tourSite ? () => { document.body.style.cursor = ''; navigate('/arena') } : undefined}
             onBuildComplete={watchPlace === place.id ? () => onWatchBuildComplete(place.id) : undefined} />
         </group>
       ))}

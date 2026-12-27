@@ -673,7 +673,7 @@ function AtelierCompound() {
   )
 }
 
-function ArenaCompound({ options, onIslandJam }: { options: PlaceOptions; onIslandJam?: () => void }) {
+function ArenaCompound({ options, onArena }: { options: PlaceOptions; onArena?: () => void }) {
   const flag = paints[options.color] ?? paints.sun
   return (
     <group>
@@ -684,9 +684,9 @@ function ArenaCompound({ options, onIslandJam }: { options: PlaceOptions; onIsla
       <group position={[0, 0, -5.4]}>
         {[0, 1, 2].map((i) => <Box key={i} at={[0, 0.25 + i * 0.4, -i * 0.5]} size={[5, 0.4, 0.6]} color={i % 2 ? flag : cream} />)}
       </group>
-      <group position={[2.8, 0, 3.6]} rotation-y={-0.18} onClick={onIslandJam && ((event) => { event.stopPropagation(); onIslandJam() })}>
+      <group position={[2.8, 0, 3.6]} rotation-y={-0.18} onClick={onArena && ((event) => { event.stopPropagation(); onArena() })}>
         {[-0.74, 0.74].map((x) => <Box key={x} at={[x, 0.65, 0]} size={[0.1, 1.3, 0.14]} color={wood} />)}
-        <SignText text="ISLAND JAM" at={[0, 1.34, 0.07]} width={2.2} color="#c5ef5a" />
+        <SignText text="PLAY ARENA" at={[0, 1.34, 0.07]} width={2.2} color="#c5ef5a" />
       </group>
     </group>
   )
@@ -792,15 +792,15 @@ function PortalCompound({ options }: { options: PlaceOptions }) {
   )
 }
 
-const compounds: Partial<Record<Place['id'], (props: { options: PlaceOptions; onIslandJam?: () => void; showPlanters?: boolean }) => ReactNode>> = {
+const compounds: Partial<Record<Place['id'], (props: { options: PlaceOptions; onArena?: () => void; showPlanters?: boolean }) => ReactNode>> = {
   gate: GateCompound, workshop: WorkshopCompound, lab: () => <AtelierCompound />, arena: ArenaCompound,
   school: () => <ClubhouseCompound />, cafe: CafeCompound, park: ParkCompound, portal: PortalCompound,
 }
 
 const buildings = { gate: Gate, workshop: Workshop, lab: Atelier, arena: Arena, school: Clubhouse, cafe: Cafe, park: Park, portal: Portal }
 
-export function PlaceSite({ place, options, blockId, highlighted, onBuildComplete, onIslandJam }: {
-  place: Place; options?: PlaceOptions; blockId?: string; highlighted: boolean; onBuildComplete?: () => void; onIslandJam?: () => void
+export function PlaceSite({ place, options, blockId, highlighted, onBuildComplete, onArena }: {
+  place: Place; options?: PlaceOptions; blockId?: string; highlighted: boolean; onBuildComplete?: () => void; onArena?: () => void
 }) {
   const Building = buildings[place.id]
   const Compound = compounds[place.id]
@@ -811,7 +811,7 @@ export function PlaceSite({ place, options, blockId, highlighted, onBuildComplet
       {options ? (
         <group key={blockId}>
           <Grow><Building options={options} /></Grow>
-          {Compound && <Grow delay={0.25}><Compound options={options} onIslandJam={onIslandJam} /></Grow>}
+          {Compound && <Grow delay={0.25}><Compound options={options} onArena={onArena} /></Grow>}
           <Puff color={place.color} onComplete={onBuildComplete} />
         </group>
       ) : <ConstructionSite place={place} />}

@@ -28,10 +28,10 @@ export type IslandProjectMap = {
 }
 
 export const characterLooks: Record<Character, { name: string; look: Look }> = {
-  guide: { name: 'Ferry keeper', look: { ...defaultLook, color: '#efa774', hat: 'beanie' } },
-  gardener: { name: 'Gardener', look: { ...defaultLook, color: '#ad85dc', hat: 'sprout' } },
-  mechanic: { name: 'Mechanic', look: { ...defaultLook, color: '#71a2ed', hat: 'headphones', face: 'cool' } },
-  traveler: { name: 'Explorer', look: { ...defaultLook, hat: 'cap', face: 'wink' } },
+  guide: { name: 'Rowan', look: { ...defaultLook, color: '#efa774', hat: 'beanie' } },
+  gardener: { name: 'Fern', look: { ...defaultLook, color: '#ad85dc', hat: 'sprout' } },
+  mechanic: { name: 'Milo', look: { ...defaultLook, color: '#71a2ed', hat: 'headphones', face: 'cool' } },
+  traveler: { name: 'Juniper', look: { ...defaultLook, hat: 'cap', face: 'wink' } },
 }
 
 export const objectLabels: Record<Site['kind'], string> = {

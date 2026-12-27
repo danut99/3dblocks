@@ -1118,8 +1118,8 @@ function Landmark({ site, lit, angle, accent, cloud, preview }: { site: Site; li
   )
   return (
     <group position={[site.x, 0, site.z]} scale={[1, heightScale, 1]}>
-      {site.kind === 'keeper' && <Avatar look={site.character ? characterLooks[site.character].look : { ...defaultLook,
-        color: cloud ? '#ad85dc' : '#efa774', hat: cloud ? 'sprout' : 'beanie' }} motion={keeperMotion} />}
+      {site.kind === 'keeper' && <group rotation-y={-(site.turn ?? 0) * Math.PI / 180}><Avatar look={site.character ? characterLooks[site.character].look : { ...defaultLook,
+        color: cloud ? '#ad85dc' : '#efa774', hat: cloud ? 'sprout' : 'beanie' }} motion={keeperMotion} /></group>}
       {site.kind === 'supply' && <><Box at={[0, 0.32, 0]} size={[1.18, 0.65, 0.84]} color="#ac7352" /><Box at={[0, 0.7, lit ? -0.32 : 0]} size={[1.25, 0.16, 0.91]} color="#dfa569" /><Box at={[0, 0.46, 0.45]} size={[0.18, 0.16, 0.08]} color="#f7cf71" /></>}
       {site.kind === 'lantern' && <>
         <Box at={[0, 0.12, 0]} size={[0.84, 0.24, 0.84]} color="#7d9181" />

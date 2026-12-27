@@ -43,3 +43,8 @@
 .friend-guide-editor button { justify-self: start; }
 .friend-dialogue p, .friend-intro { overflow-wrap: anywhere; white-space: pre-wrap; }
 .pg-result.friend-dialogue { max-height: 50dvh; overflow: auto; }
+
+.friend-challenges h2 { margin: 6px 0; font: 900 28px/1.1 var(--toy); letter-spacing: -.03em; }
+.friend-challenges details { margin-bottom: 24px; }
+.friend-challenges summary { cursor: pointer; font: 800 17px/1.3 var(--toy); }
+.friend-challenges details[open] summary { margin-bottom: 12px; }

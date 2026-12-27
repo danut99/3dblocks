@@ -26,7 +26,7 @@ const groupedKinds = new Set<string>(['tree', 'pine', 'palm', 'willow', 'cherry'
   'fence', 'wall', 'hedge', 'posts', 'lamppost', 'groundlamp', 'torch'])
 const groupTypeOptions = (kind: GroupKind) => [...groupTypes[kind].types.map(([label, id]) => [label, id]), ...(groupTypes[kind].mixed ? [['mixed', 'mixed']] : [])]
 /** Buildings and outdoor decor can be turned to face any way. */
-export const turnable = (kind: string) => buildingKinds.has(kind) || decorKinds.has(kind)
+export const turnable = (kind: string) => kind === 'keeper' || buildingKinds.has(kind) || decorKinds.has(kind)
 export const pathStyles: [string, PathStyle][] = [['lamp-lit avenue', 'avenue'], ['dirt path', 'dirt'], ['gravel', 'gravel'], ['stone pavers', 'pavers'], ['wooden deck', 'deck'], ['stepping stones', 'stepping'], ['asphalt', 'asphalt']]
 export const bridgeStyles: [string, BridgeStyle][] = [['boardwalk', 'boardwalk'], ['arched wood', 'arch'], ['rope bridge', 'rope'], ['stone', 'stone']]
 /** Bridges and rivers join two points; the rest sit at one. */
@@ -81,7 +81,8 @@ export function registerIslandBlocks() {
       message1: 'from x %1 z %2', args1: positionFields, message2: 'to x %1 z %2', args2: [numberField('TX', 0), numberField('TZ', 8)],
       message3: 'width %1', args3: [numberField('WIDTH', 1.8, 0.8, 4)], message4: 'style %1', args4: [dropdown('STYLE', pathStyles)] },
     ...characters.map((id) => ({ ...item(characterType(id), 'characters', 'object', characterLooks[id].name + ' %1',
-      [textField('NAME', characterLooks[id].name)]), message1: 'at x %1 z %2', args1: positionFields })),
+      [textField('NAME', characterLooks[id].name)]), message1: 'at x %1 z %2', args1: positionFields,
+      message2: 'turn %1 \u00b0', args2: [numberField('TURN', 0, 0, 360)] })),
     // One compact block per group: what, how many and how they are laid out; the name comes from what it holds.
     ...groupKinds.map((kind) => ({ ...item(objectType(kind), 'objects', 'object', '%1 × %2 %3', [dropdown('TYPE', groupTypeOptions(kind)),
       { type: 'field_number', name: 'COUNT', value: 1, min: groupCountRange[0], max: groupCountRange[1], precision: 1 }, dropdown('LAYOUT', groupLayouts)]),
@@ -135,21 +136,22 @@ export const islandBlockLibrary: { id: string; name: string; short: string; colo
     groupBlock('row', 'fence', 'Fences, walls & hedges', '🚧', 'Boundaries'), ...objects('Boundaries', [['gardengate', '🚪']]),
     bridge('arch', 'Arched bridge', '🌉'), bridge('rope', 'Rope bridge', '🪢'), bridge('stone', 'Stone bridge', '🪨'), bridge('boardwalk', 'Boardwalk', '🛶'),
     ...objects('Relax', [['hammock', '😴'], ['swing', '🎠'], ['parasol', '⛱️'], ['lounger', '🏖️'], ['table', '🍽️'], ['stool', '🪑'], ['bench', '🛋️'], ['beanbag', '🫘'], ['fountain', '⛲']]),
-    groupBlock('row', 'lamppost', 'Lamps & torches', '💡', 'Light'), ...objects('Light', [['campfire', '🔥'], ['floodlight', '🔦']]),
+    groupBlock('row', 'lamppost', 'Lamps & torches', '💡', 'Light'), ...objects('Light', [['lantern', '🏮'], ['campfire', '🔥'], ['floodlight', '🔦']]),
     ...objects('On water', [['pontoon', '🛟'], ['rowboat', '🚣'], ['canoe', '🛶'], ['sailboat', '⛵']]),
+    ...objects('Props', [['supply', '🧰'], ['secret', '💎'], ['sign', '🪧'], ['switch', '🎚️']]),
     ...objects('Town', [['parking', '🅿️']])] },
   { id: 'buildings', name: 'Buildings', short: 'Buildings', colour: '#b8791f', blocks: [
     ...objects('Business', [['space-reception', '🛎️'], ['space-styling', '✂️'], ['space-treatment', '🌿'], ['space-counter', '☕'],
       ['space-display', '🛍️'], ['space-lounge', '🛋️'], ['booking', '📅']]),
     ...objects('Home', [['house', '🏡'], ['gazebo', '⛩️'], ['shed', '🛖'], ['boathouse', '⚓']]),
     ...objects('Resort', [['clubmodern', '🏢'], ['pergola', '⛱️']]),
+    ...objects('Landmarks', [['beacon', '🗼'], ['vane', '🌀'], ['observatory', '🔭'], ['greenhouse', '🪴']]),
     ...objects('Village', [['gate', '🚩'], ['workshop', '🔧'], ['atelier', '🎨'], ['arena', '🏆'], ['clubhouse', '🏫'], ['cafe', '☕'],
       ['park', '⛲'], ['shop', '🛒'], ['lighthouse', '🗼'], ['windmill', '🌬️'], ['portal', '🌀']])] },
   { id: 'sports', name: 'Sports', short: 'Sports', colour: '#e0603a', blocks: objects(undefined, [['football', '⚽'], ['tennis', '🎾'], ['basketball', '🏀'], ['padel', '🏓'], ['playground', '🛝']]) },
-  { id: 'story', name: 'Story', short: 'Story', colour: '#7553ab', blocks: [
-    ...characters.map((id): Entry => ({ type: characterType(id), label: characterLooks[id].name, icon: '🧑', section: 'OBJECTS', group: 'Characters' })),
-    ...objects('Things to use', [['supply', '🧰'], ['lantern', '🏮'], ['beacon', '🗼'], ['vane', '🌀'], ['observatory', '🔭'], ['greenhouse', '🪴'],
-      ['secret', '💎'], ['sign', '🪧'], ['switch', '🎚️']])] },
+  { id: 'characters', name: 'Characters', short: 'Characters', colour: '#7553ab', blocks: [
+    ...characters.map((id): Entry => ({ type: characterType(id), label: characterLooks[id].name, icon: '🧑', section: 'OBJECTS' })),
+  ] },
   { id: 'rules', name: 'Rules', short: 'Rules', colour: '#3f6da5', blocks: [
     { type: unlockBlock, label: 'Unlock after interacting', icon: '🔓', section: 'RULES' },
     { type: finishBlock, label: 'Finish after interacting', icon: '🏁', section: 'RULES' },
@@ -159,11 +161,14 @@ export const islandBlockLibrary: { id: string; name: string; short: string; colo
 ] satisfies { id: string; name: string; short: string; colour: string; blocks: Entry[] }[]).map((tab) => ({
   ...tab, blocks: tab.blocks.map((entry) => ({ ...entry, key: entry.type + (entry.fields?.STYLE ? '-' + entry.fields.STYLE : entry.fields?.TYPE ? '-' + entry.fields.TYPE : '') })),
 }))
-// Every object kind is in exactly one tab; anything new and unlisted still shows up under Story.
+// Keep unlisted buildings and outdoor objects available in their respective categories.
 {
   const listed = new Set(islandBlockLibrary.flatMap(({ blocks }) => blocks.map(({ type }) => type)))
-  const story = islandBlockLibrary.find(({ id }) => id === 'story')!
-  for (const kind of objectKinds) if (!listed.has(objectType(kind)) && !groupedKinds.has(kind)) story.blocks.push({ ...objectBlock(kind, '✨', 'More'), key: objectType(kind) })
+  for (const kind of objectKinds) {
+    if (listed.has(objectType(kind)) || groupedKinds.has(kind)) continue
+    const category = buildingKinds.has(kind) ? 'buildings' : 'outdoor'
+    islandBlockLibrary.find(({ id }) => id === category)!.blocks.push({ ...objectBlock(kind, '✨', 'More'), key: objectType(kind) })
+  }
 }
 export const islandToolbox = {
   kind: 'categoryToolbox',

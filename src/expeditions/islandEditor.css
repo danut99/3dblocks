@@ -38,7 +38,7 @@
 .island-blockly .lp-cat-trees .lp-cat-tile, .island-tab-trees { --c: #2f7d4a; }
 .island-blockly .lp-cat-plants .lp-cat-tile, .island-tab-plants { --c: #4f9e2c; }
 .island-blockly .lp-cat-outdoor .lp-cat-tile, .island-tab-outdoor { --c: #d07a3c; }
-.island-blockly .lp-cat-story .lp-cat-tile, .island-tab-story { --c: #8a6cf0; }
+.island-blockly .lp-cat-characters .lp-cat-tile, .island-tab-characters { --c: #8a6cf0; }
 .island-blockly .lp-cat-buildings .lp-cat-tile, .island-tab-buildings { --c: #f2b632; }
 .island-blockly .lp-cat-sports .lp-cat-tile, .island-tab-sports { --c: #e0603a; }
 .island-blockly .lp-cat-rules .lp-cat-tile, .island-tab-rules { --c: #3f7fe0; }
@@ -167,3 +167,18 @@
 .island-swatch.auto { background: conic-gradient(#4f8f5f 0 25%, #f29bb8 0 50%, #ffe066 0 75%, #8d9692 0); }
 .island-swatch.any { background: conic-gradient(#e5484d, #f6a04d, #ffe066, #8cc152, #6fa8f5, #b48be0, #e5484d); }
 .island-swatch.any input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
+
+.build-review { overflow-wrap: anywhere; max-height: 90dvh; }
+.build-review ul { text-align: left; margin: 16px 0; padding: 14px 14px 14px 34px; background: var(--paper); border-radius: 12px; line-height: 1.65; }
+.build-review .card-ctas + p { margin-top: 16px; font-size: 13px; }
+
+.build-editor .island-quest { width: min(520px, calc(100vw - 730px)); }
+.build-review .card-ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px; }
+.build-review input { min-width: 0; max-width: 100%; }
+@media (max-width: 1000px) {
+  .build-editor .island-quest { width: 260px; }
+}
+
+.build-road-progress { display: grid; gap: 4px; font-size: 13px; }
+.build-road-progress p { margin: 0; }
+.build-road-progress meter { width: 100%; height: 10px; }

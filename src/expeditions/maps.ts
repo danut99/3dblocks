@@ -29,6 +29,7 @@ export type Site = Point & {
   marker?: boolean
   /** Visitor arrival offset in the landmark's own frame. */
   arrival?: Point
+  followRoad?: boolean
   /** Height multiplier for scenery. The ground footprint stays the same. */
   heightScale?: number
   text: string
@@ -620,7 +621,7 @@ export function blockedBySite(site: Site, point: Point, pad = 0.36): boolean {
 }
 
 /** Where a crossing puts a walker: how far along it (0–1), or null when off it. */
-function alongBridge({ from, to }: Crossing, { x, z }: Point) {
+export function alongBridge({ from, to }: Crossing, { x, z }: Point) {
   const dx = to.x - from.x
   const dz = to.z - from.z
   const along = ((x - from.x) * dx + (z - from.z) * dz) / (dx * dx + dz * dz)
@@ -679,6 +680,14 @@ export function makeGround(map: Expedition, found: readonly string[]) {
 }
 
 // Sample the same ground used by manual movement so click-to-walk respects closed crossings.
+/** Allow a short step from the explorer to the pavement at the start. */
+export function roadGround(roads: River[], start: Point, ground: (point: Point) => boolean, crossings: Crossing[] = []) {
+  const lanes = roads.map(road => ({ line: riverPoints(road, 28, 0.6), half: road.width / 2 + 0.65 }))
+  return (point: Point) => ground(point) && (distance(point, start) <= 2 ||
+    inRiver(lanes, point) ||
+    crossings.some(bridge => alongBridge(bridge, point) !== null))
+}
+
 export function walkRoute(from: Point, to: Point, ground: (p: Point) => boolean): Point[] | null {
   if (!ground(to)) return null
   const clear = (a: Point, b: Point) => {

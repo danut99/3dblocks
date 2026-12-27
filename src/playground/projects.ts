@@ -1,5 +1,6 @@
 import { sandboxLesson } from './levels'
 import type { MapDef, WorldId } from './levels'
+import type { BuildBrief } from './buildBriefs'
 import type { IslandProjectMap } from '../expeditions/islandProject'
 import type { ExpeditionId } from '../expeditions/maps'
 import { cloud } from '../cloud'
@@ -9,7 +10,7 @@ export type ProjectMap = MapDef & { world: WorldId }
 export type ProjectSnapshot = { version: 1; title: string; map: ProjectMap; workspace: object | null }
 export type Draft = ProjectSnapshot & { id: string; updatedAt?: number }
 export type IslandSnapshot = { version: 2; title: string; map: IslandProjectMap }
-export type IslandDraft = IslandSnapshot & { id: string; editor?: object; updatedAt?: number; space?: string; importedSpace?: boolean }
+export type IslandDraft = IslandSnapshot & { id: string; brief?: BuildBrief; editor?: object; updatedAt?: number; space?: string; importedSpace?: boolean }
 export type GridSharedProject = ProjectSnapshot & { id: string; listed: boolean }
 export type IslandSharedProject = IslandSnapshot & { id: string; listed: boolean }
 export type SharedProject = GridSharedProject | IslandSharedProject
@@ -51,7 +52,7 @@ export function createDraft(source?: ProjectSnapshot) {
   })
 }
 
-export const createIslandDraft = (title: string, map: IslandProjectMap, options?: Pick<IslandDraft, 'space' | 'importedSpace'>) =>
+export const createIslandDraft = (title: string, map: IslandProjectMap, options?: Pick<IslandDraft, 'space' | 'importedSpace' | 'brief'>) =>
   addDraft({ version: 2 as const, title, map, ...options })
 
 export function updateDraft(id: string, changes: Partial<Pick<Draft, 'title' | 'map' | 'workspace'>>) {

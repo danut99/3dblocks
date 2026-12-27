@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { cloud, signInWithGoogle } from '../cloud'
+import { cloud } from '../cloud'
+import { navigate } from '../router'
 import { characterLooks } from '../expeditions/islandProject'
 import {
   bridgeProgramCommands, bridgePuzzles, canPlaceChallengeGuide, challengeCharacters, challengeGuideLimit, challengeInstructionLength,
@@ -23,7 +24,7 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
   return <div className="lp-app"><main className="reader project-page">
-    <nav className="reader-bar"><a className="toy-btn small" href="/">Back to the island</a></nav>
+    <nav className="reader-bar"><a className="toy-btn small" href="/arena/friends">Back to Puzzles</a></nav>
     <div className="project-content friend-challenges"><h1>{title}</h1>{children}</div>
   </main></div>
 }
@@ -40,7 +41,7 @@ function useChallengeSession() {
 function ChallengeLink({ id }: { id: string }) {
   const [copied, setCopied] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const path = '/challenges/' + id
+  const path = '/arena/friends/' + id
   const url = new URL(path, location.origin).href
   return <>
     <label>Share link <input ref={input} value={url} readOnly onFocus={(event) => event.target.select()} /></label>
@@ -54,7 +55,7 @@ function ChallengeLink({ id }: { id: string }) {
   </>
 }
 
-function Dashboard() {
+export function FriendDashboard() {
   const session = useChallengeSession()
   const [rows, setRows] = useState<{ owner: string; items: Challenge[] }>()
   const [title, setTitle] = useState('Skybridge Rescue')
@@ -91,17 +92,10 @@ function Dashboard() {
     } catch { setError('Could not create the challenge. Try again.') }
     finally { pending.current = false; setBusy(false) }
   }
-  return <Page title="Friend Challenges">
-    <p>Build a puzzle for a friend and send them the link. When they solve it, you can replay their program here.</p>
-    <div className="project-actions">
-      {owner && <a className="toy-btn small lime" href="/challenges/create">Create a challenge</a>}
-      <a className="toy-btn small" href="/challenges/practice">Try Skybridge Rescue</a>
-      {cloud && session !== undefined && !owner && <button className="toy-btn small lime" type="button"
-        onClick={() => void signInWithGoogle('/challenges').catch(() => setError('Google sign-in is unavailable. Try again.'))}>Sign in with Google</button>}
-    </div>
+  return <div className="friend-challenges">
     {owner && <>
-      <details>
-        <summary>Share the Skybridge Rescue puzzle</summary>
+      <details className="friend-card">
+        <summary>Create your own copy of Skybridge Rescue</summary>
         <form className="friend-create" onSubmit={(event) => void create(event)}>
           <label>Challenge title <input value={title} required maxLength={60} onChange={(event) => setTitle(event.target.value)} /></label>
           <button className="toy-btn small" type="submit" disabled={busy || !title.trim()}>Create share link</button>
@@ -110,7 +104,7 @@ function Dashboard() {
       <h2>Your challenges</h2>
       <button className="toy-btn small" onClick={() => { setError(''); setRefresh(current => current + 1) }}>Refresh results</button>
       <div className="friend-list">{rows?.owner === owner && rows.items.map(item => {
-        const path = '/challenges/' + item.id
+        const path = '/arena/friends/' + item.id
         return <article className="friend-card" key={item.id}>
           <h3>{item.title}</h3>
           <ChallengeLink id={item.id} />
@@ -122,7 +116,7 @@ function Dashboard() {
       })}</div>
     </>}
     {error && <p role="alert">{error}</p>}
-  </Page>
+  </div>
 }
 
 const headings = ['^', '>', 'v', '<'] as const
@@ -263,11 +257,9 @@ function ChallengeBuilder({ owner }: { owner: string }) {
   if (published) return <Page title="Challenge ready">
     <p>Anyone with this link can play {title.trim()} and send you their solve.</p>
     <article className="friend-card"><ChallengeLink id={id} /></article>
-    <div className="project-actions"><a className="toy-btn small" href="/challenges">Back to Friend Challenges</a></div>
   </Page>
 
   return <Page title="Create a challenge">
-    <div className="project-actions"><a className="toy-btn small" href="/challenges">Back to Friend Challenges</a></div>
     <div className="friend-builder">
       <section className="friend-board-panel" aria-label="Build your board">
         <label className="friend-heading">Map <select value={world} disabled={busy} onChange={event => {
@@ -343,8 +335,7 @@ function CreateChallenge() {
   const session = useChallengeSession()
   if (session && !session.user.is_anonymous) return <ChallengeBuilder key={session.user.id} owner={session.user.id} />
   return <Page title="Create a challenge">
-    <p>{cloud && session === undefined ? 'Checking your account…' : 'Sign in from Friend Challenges to create a challenge.'}</p>
-    <a className="toy-btn small" href="/challenges">Back to Friend Challenges</a>
+    <p>{cloud && session === undefined ? 'Checking your account…' : 'Sign in from Play Arena to create a challenge.'}</p>
   </Page>
 }
 
@@ -379,7 +370,8 @@ function SendSolve({ id, program, submission }: { id: string; program: Program; 
 }
 
 function ChallengePlayer({ challengeId, solveId }: { challengeId: string; solveId?: string }) {
-  const practice = challengeId === 'practice' && !solveId
+  const practice = !solveId && (challengeId === 'practice' || challengeId === 'broken-bridge')
+  const puzzle = bridgePuzzles[challengeId === 'broken-bridge' ? 1 : 2]
   const [game, setGame] = useState<{ layout: Layout; commands: BridgeCommand[] }>()
   const [error, setError] = useState('')
   const [submission] = useState(() => crypto.randomUUID())
@@ -414,18 +406,18 @@ function ChallengePlayer({ challengeId, solveId }: { challengeId: string; solveI
   }, [challengeId, practice, solveId])
   if (!practice && !game) return <Page title="Friend Challenge">
     <p role={error ? 'alert' : 'status'}>{error || 'Opening challenge...'}</p>
-    <a href="/challenges">Friend Challenges</a>
   </Page>
   const layout = game?.layout
   const details = layout?.layout_version === 4 ? layout.details : undefined
-  const lesson = !layout ? bridgePuzzles[2].lesson
+  const lesson = !layout ? puzzle.lesson
     : 'board' in layout ? customBridgeLesson(layout.board, layout.title, layout.layout_version === 4 ? layout.map_world : undefined, details)
     : { ...bridgePuzzles[layout.layout_version].lesson, title: layout.title }
-  return <Playground activity="arena" challenge={lesson} friend={{
-    replay: !!solveId, commands: game?.commands ?? bridgePuzzles[2].starter,
-    details,
-    finish: practice || solveId ? undefined : program => <SendSolve id={challengeId} program={program} submission={submission} />,
-  }} />
+  return <Playground activity="arena" challenge={lesson}
+    onNextChallenge={practice && challengeId === 'broken-bridge' ? () => navigate('/arena/friends/practice') : undefined}
+    friend={{
+      practice, replay: !!solveId, commands: game?.commands ?? puzzle.starter, details,
+      finish: practice || solveId ? undefined : program => <SendSolve id={challengeId} program={program} submission={submission} />,
+    }} />
 }
 
 function readLayout(data: unknown): Layout | undefined {
@@ -439,7 +431,7 @@ function readLayout(data: unknown): Layout | undefined {
   }
 }
 
-export default function FriendChallenges({ challengeId, solveId }: { challengeId?: string; solveId?: string }) {
+export default function FriendChallenges({ challengeId, solveId }: { challengeId: string; solveId?: string }) {
   if (challengeId === 'create' && !solveId) return <CreateChallenge />
-  return challengeId ? <ChallengePlayer challengeId={challengeId} solveId={solveId} /> : <Dashboard />
+  return <ChallengePlayer challengeId={challengeId} solveId={solveId} />
 }

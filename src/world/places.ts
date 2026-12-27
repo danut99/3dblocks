@@ -3,7 +3,7 @@ import { allPathSamples, S } from './terrain'
 export type PlaceId = 'gate' | 'workshop' | 'lab' | 'arena' | 'school' | 'cafe' | 'park' | 'portal'
 export type PlaceGroup = 'learn' | 'community'
 export type Cta = { label: string } & (
-  | { action: 'meadow' | 'arena' | 'islandJam' | 'atelier' | 'newProject' | 'showcase' }
+  | { action: 'meadow' | 'arena' | 'atelier' | 'newProject' | 'showcase' }
   | { action: 'blocks'; place: PlaceId }
 )
 
@@ -74,10 +74,10 @@ const rawPlaces: Place[] = [
     eyebrow: 'Coding challenges',
     body: [
       'Explore worlds built for the Arena. Bridge gaps between floating decks, warp between paired pads, or aim beams at crystals. Pick a puzzle and come back anytime to beat your best block count.',
-      'At the Island Jam, build an island in Atelier from a shared brief and vote for your favorite entry when voting opens.',
+      'Create a coding puzzle and share it with a friend, or try a building challenge in Atelier.',
     ],
     chips: ['Replayable', 'Personal best'],
-    ctas: [{ label: 'Browse challenges', action: 'arena' }, { label: 'Island Jam', action: 'islandJam' }],
+    ctas: [{ label: 'Play Arena', action: 'arena' }],
   },
   {
     // Keep the original plot ID so saved island workspaces still build this place.

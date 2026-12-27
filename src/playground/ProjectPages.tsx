@@ -1,6 +1,6 @@
-import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Compass, Copy, Flag, Flame, FolderOpen, Grid2X2, Plus, RotateCcw, Sprout, Trash2, Wind } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Compass, Lock, Trophy, Users, Copy, Flame, FolderOpen, Grid2X2, Plus, RotateCcw, Sprout, Trash2, Wind } from 'lucide-react'
 import { navigate } from '../router'
 import { cloud, signInWithGoogle } from '../cloud'
 import { IslandPlay } from '../expeditions/Expedition'
@@ -8,28 +8,39 @@ import { characterLooks, islandTemplate, islandTemplates, isIslandTemplate, play
 import type { IslandTemplateId } from '../expeditions/islandProject'
 import IslandThumb from '../expeditions/IslandThumb'
 import { expeditions } from '../expeditions/maps'
-import Playground from './Playground'
+import Playground, { loadArenaLook } from './Playground'
+import Scene from './Scene'
+import type { Actor } from './Scene'
+import { FriendDashboard } from './FriendChallenges'
+import { bridgePuzzles } from './bridgeChallenge'
+import friendCover from './assets/play-with-friends-panorama.webp'
 import CloudProjects from './CloudProjects'
-import IslandJam, { getJamProject } from './IslandJam'
-import { arenaBestKey, arenaChallenges, guestArenaChallengeId } from './arena'
+import { getJamProject } from './IslandJam'
+import { arenaBestKey, arenaChallenges, canPlayArenaChallenge } from './arena'
 import type { ArenaChallenge } from './arena'
-import { courses, GRID, key } from './levels'
-import type { Cell, MapDef } from './levels'
+import { courses, GRID } from './levels'
+import skyPreview from './assets/arena-sky.webp'
+import mirrorPreview from './assets/arena-mirror.webp'
+import crystalPreview from './assets/arena-crystal.webp'
+import meadowPreview from './assets/arena-meadow.webp'
 import { createDraft, createIslandDraft, deleteDraft, duplicateDraft, getDrafts, getSharedProject, getShowcase } from './projects'
 import type { IslandSharedProject, SharedProject, ShowcaseEntry } from './projects'
-import { arenaThemes, themes } from './themes'
+import { arenaPuzzleThemes, themes } from './themes'
 import '../expeditions/islandEditor.css'
 
 const IslandEditor = lazy(() => import('../expeditions/IslandEditor'))
 
-function ProjectPage({ title, children }: { title: string; children: ReactNode }) {
+function ProjectPage({ title, children, scene }: {
+  title: string; children: ReactNode; scene?: { background: string; preview: ReactNode }
+}) {
   useEffect(() => { document.title = `Blokvale — ${title}` }, [title])
   return (
     <div className="lp-app">
-      <main className="reader project-page">
+      <main className={`reader project-page${scene ? ' puzzle-entry-page' : ''}`} style={scene && { background: scene.background }}>
         <nav className="reader-bar"><a className="toy-btn small" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}><ArrowLeft size={15} /> Back to the island</a><Sprout size={24} /></nav>
-        <div className="project-content">
-          <h1>{title}</h1>
+        {scene && <div className="puzzle-entry-scene" aria-hidden="true"><div>{scene.preview}</div></div>}
+        <div className={scene ? 'project-content puzzle-entry' : 'project-content'}>
+          {!scene && <h1>{title}</h1>}
           {children}
         </div>
       </main>
@@ -217,27 +228,23 @@ export function Showcase() {
   )
 }
 
-const mapMarks: Partial<Record<Cell, string>> = { portalA: '○', portalB: '⬡', crystal: '◆', flag: '⚑',
-  switchA: '■', switchB: '⬢', gateA: '━', gateB: '━', mirrorSlash: '╱', mirrorBack: '╲' }
-
-function ArenaMap({ map }: { map: MapDef }) {
-  const size = map.size ?? GRID
-  return (
-    <div className="arena-map" aria-hidden="true" style={{ '--board-size': size } as CSSProperties}>
-      {Array.from({ length: size * size }, (_, index) => {
-        const x = index % size
-        const y = Math.floor(index / size)
-        const start = x === map.start.x && y === map.start.y
-        const cell = map.cells[key(x, y)]
-        return <span key={index} data-tile={start ? 'start' : cell ?? 'floor'}>{start ? ['↑', '→', '↓', '←'][map.start.heading] : cell && mapMarks[cell]}</span>
-      })}
-    </div>
-  )
+const arenaPreviews = {
+  'sky-foundry': skyPreview,
+  'mirror-observatory': mirrorPreview,
+  'prism-caverns': crystalPreview,
+  meadow: meadowPreview,
 }
 
 const arenaReturnKey = 'blokvale.arena.return'
 
-export function Arena({ jam, challenge }: { jam: boolean; challenge?: ArenaChallenge }) {
+const BuildChallenges = lazy(() => import('./BuildChallenges'))
+
+const arenaSections = {
+  puzzles: { title: 'Puzzles', path: '/arena', icon: Grid2X2 },
+  build: { title: 'Build Challenges', path: '/arena/build', icon: Compass },
+}
+
+export function Arena({ section, challenge }: { section: keyof typeof arenaSections; challenge?: ArenaChallenge }) {
   const [registered, setRegistered] = useState<boolean | undefined>(cloud ? undefined : false)
   useEffect(() => {
     const subscription = cloud?.auth.onAuthStateChange((_event, session) => {
@@ -246,56 +253,126 @@ export function Arena({ jam, challenge }: { jam: boolean; challenge?: ArenaChall
     return () => subscription?.unsubscribe()
   }, [])
   useEffect(() => {
-    if (!registered || jam || challenge) return
+    if (!registered || section !== 'puzzles' || challenge) return
     const id = sessionStorage.getItem(arenaReturnKey)
     sessionStorage.removeItem(arenaReturnKey)
     if (arenaChallenges.some(entry => entry.id === id)) navigate(`/arena/${id}`, true)
-  }, [registered, jam, challenge])
+  }, [registered, section, challenge])
 
   if (challenge) {
-    if (registered || challenge.id === guestArenaChallengeId) {
+    if (canPlayArenaChallenge(challenge.id, registered)) {
       return <ArenaChallengePlay key={challenge.id} challenge={challenge} registered={registered} />
     }
-    return <ProjectPage title={challenge.title}>
-      {registered === undefined ? <p role="status">Checking your account…</p> : <>
-        <p>Sign in to play this puzzle and unlock the rest of Quest Arena.</p>
-        <ArenaSignIn key={challenge.id} challengeId={challenge.id} />
-      </>}
-      <div className="project-actions">
-        <a className="toy-btn small" href="/arena" onClick={event => { event.preventDefault(); navigate('/arena') }}>Back to Quest Arena</a>
-        <a className="toy-btn small" href={`/arena/${guestArenaChallengeId}`}>Play Cargo Crossing</a>
-      </div>
-    </ProjectPage>
+    return <ArenaChallengeEntry key={challenge.id} challenge={challenge} checkingAccount={registered === undefined} />
   }
 
-  return (
-    <ProjectPage title="Quest Arena">
-      <nav className="project-actions arena-nav" aria-label="Quest Arena">
-        <a className={`toy-btn small${jam ? '' : ' lime'}`} href="/arena" aria-current={jam ? undefined : 'page'}
-          onClick={(event) => { event.preventDefault(); navigate('/arena') }}><Grid2X2 size={16} /> Puzzles</a>
-        <a className={`toy-btn small${jam ? ' lime' : ''}`} href="/arena/jam" aria-current={jam ? 'page' : undefined}
-          onClick={(event) => { event.preventDefault(); navigate('/arena/jam') }}><Flag size={16} /> Island Jam</a>
-      </nav>
-      {jam ? <IslandJam /> : <ArenaPuzzles registered={registered === true} />}
-    </ProjectPage>
-  )
+  return <ArenaHome section={section} registered={registered} />
+}
+
+class ArenaSceneBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() { return { failed: true } }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
+
+function ArenaChallengeEntry({ challenge, checkingAccount }: { challenge: ArenaChallenge; checkingAccount: boolean }) {
+  const theme = arenaPuzzleThemes[challenge.world]
+  const { start, cells, size = GRID } = challenge.map
+  const actor = useRef<Actor>({ ...start, action: 'idle', stamp: 0, duration: 0.01, cheer: false, scan: 0 })
+  const [look] = useState(loadArenaLook)
+
+  return <ProjectPage title={challenge.title} scene={{
+    background: theme.sky,
+    preview: <ArenaSceneBoundary fallback={<img src={arenaPreviews[challenge.world]} alt="" />}>
+      <Scene theme={theme} cells={cells} actor={actor} look={look} start={start} size={size} />
+    </ArenaSceneBoundary>,
+  }}>
+      <span className="card-eyebrow"><Lock size={15} /> {theme.name} · {challenge.concept}</span>
+      <h1>{challenge.title}</h1>
+      {checkingAccount ? <p role="status">Checking your account…</p> : <>
+        <p>Sign in to play this puzzle and unlock the rest of Play Arena.</p>
+        <ArenaSignIn challengeId={challenge.id} />
+      </>}
+      <div className="project-actions">
+        <a className="toy-btn small" href="/arena" onClick={event => { event.preventDefault(); navigate('/arena') }}>Back to Play Arena</a>
+        <a className="toy-btn small" href={`/arena/${arenaChallenges[0].id}`}>Play {arenaChallenges[0].title}</a>
+      </div>
+  </ProjectPage>
+}
+
+function ArenaHome({ section, registered }: { section: keyof typeof arenaSections; registered?: boolean }) {
+  const bests = new Map(arenaChallenges.map(entry => [entry.id, Number(localStorage.getItem(arenaBestKey(entry.id)))]))
+  const completed = arenaChallenges.filter(entry => (bests.get(entry.id) ?? 0) > 0)
+  const next = arenaChallenges.find(entry => canPlayArenaChallenge(entry.id, registered) && !completed.includes(entry))
+  const starter = next ?? arenaChallenges[0]
+  const puzzles = section === 'puzzles'
+  const name = arenaSections[section].title
+  useEffect(() => {
+    if (puzzles && (location.hash === '#share' || location.pathname.startsWith('/arena/friends') || location.pathname.startsWith('/challenges'))) {
+      document.getElementById('share')?.scrollIntoView()
+    }
+  }, [puzzles])
+  useEffect(() => { document.title = 'Blokvale — Play Arena · ' + name }, [name])
+
+  return <div className="lp-app">
+    <main className="reader pg-courses" aria-labelledby="arena-title">
+      <div className="reader-bar">
+        <a className="toy-btn small" href="/" onClick={event => { event.preventDefault(); navigate('/') }}><ArrowLeft size={15} /> Back to the island</a>
+        <span className="reader-note pg-course-rank"><Trophy size={15} /> {completed.length} solved</span>
+      </div>
+      <div className="arena-home">
+        <header className="pg-course-cover">
+          <div className="arena-cover-art" aria-hidden="true" />
+          <div className="pg-course-cover-copy">
+            <p className="pg-course-meta">{puzzles ? `${Object.keys(arenaPuzzleThemes).length} worlds · ${arenaChallenges.length} puzzles + 2 warm-ups` : name}</p>
+            <h1 id="arena-title">Play Arena</h1>
+            <p className="pg-course-description">{puzzles
+              ? 'Build bridges, jump through portals and light crystals with code.'
+              : 'Choose a brief, build an island and submit it for feedback.'}</p>
+            <div className="pg-course-cover-actions">
+              {puzzles && <>
+                <a className="toy-btn lime" href={`/arena/${starter.id}`}>{next && completed.length ? 'Continue' : completed.length ? 'Replay' : 'Play'} {starter.title} <ArrowRight size={16} /></a>
+                <a className="toy-btn small" href="#share"><Users size={16} /> Play with friends</a>
+                <label className="pg-course-progress"><span>{completed.length} / {arenaChallenges.length} world puzzles complete</span>
+                  <progress value={completed.length} max={arenaChallenges.length} />
+                </label>
+              </>}
+            </div>
+          </div>
+        </header>
+        <nav className="arena-nav" aria-label="Play Arena">
+          {Object.entries(arenaSections).map(([id, { title, path, icon: Icon }]) => (
+            <a key={id} href={path} aria-current={section === id ? 'page' : undefined}
+              className={'toy-btn small' + (section === id ? ' lime' : '')}
+              onClick={event => { event.preventDefault(); navigate(path) }}><Icon size={16} /> {title}</a>
+          ))}
+        </nav>
+        {puzzles ? <ArenaPuzzles registered={registered} bests={bests} /> : <BuildChallenges />}
+      </div>
+    </main>
+  </div>
 }
 
 function ArenaChallengePlay({ challenge, registered }: { challenge: ArenaChallenge; registered?: boolean }) {
   const index = arenaChallenges.findIndex(entry => entry.id === challenge.id)
   const next = index >= 0 ? arenaChallenges[index + 1] : undefined
+  const canPlayNext = !!next && canPlayArenaChallenge(next.id, registered)
   const [wantsNext, setWantsNext] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
     if (!wantsNext || !next) return
-    if (registered) navigate(`/arena/${next.id}`)
+    if (canPlayNext) navigate(`/arena/${next.id}`)
     else if (!dialog.current?.open) dialog.current?.showModal()
-  }, [wantsNext, next, registered])
+  }, [wantsNext, next, canPlayNext])
 
   return <>
     <Playground activity="arena" challenge={challenge} onNextChallenge={next ? () => {
-      if (registered) navigate(`/arena/${next.id}`)
+      if (canPlayNext) navigate(`/arena/${next.id}`)
       else setWantsNext(true)
     } : undefined} />
     {wantsNext && next && <dialog ref={dialog} className="arena-sign-in-dialog" aria-labelledby="arena-next-title"
@@ -328,51 +405,82 @@ function ArenaSignIn({ challengeId }: { challengeId?: string }) {
   </>
 }
 
-function ArenaPuzzles({ registered }: { registered: boolean }) {
-  return (
-    <>
-      <p>Explore three worlds with their own tools and puzzles. When you’re ready, tackle an advanced map that combines several mechanics.</p>
-      {!registered && <p>Try Cargo Crossing as a guest. Sign in to play the other eight puzzles.</p>}
-      <div className="project-actions">
-        {!registered && <ArenaSignIn />}
-        <a className="toy-btn small" href="/atelier/new"
-          onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={16} /> Build an island</a>
-      </div>
-      {Object.values(arenaThemes).map((theme) => (
-        <section className="arena-world" key={theme.id} aria-labelledby={`arena-${theme.id}`}>
-          <div className="arena-world-heading" style={{ background: theme.accent }}>
-            <h2 id={`arena-${theme.id}`}>{theme.name}</h2>
-            <p>{theme.tagline}</p>
-          </div>
-          <ul className="project-grid arena-grid">
-            {arenaChallenges.filter(({ world }) => world === theme.id).map((challenge) => {
-              const href = `/arena/${challenge.id}`
-              const locked = !registered && challenge.id !== guestArenaChallengeId
-              const best = Number(localStorage.getItem(arenaBestKey(challenge.id)))
-              const details = [challenge.map.size && `${challenge.map.size}×${challenge.map.size} board`,
-                challenge.variants && `${challenge.variants.length + 1} maps`, challenge.limit && `${challenge.limit} blocks max`,
+function ArenaPuzzles({ registered, bests }: { registered?: boolean; bests: Map<string, number> }) {
+  return <>
+    {registered === false && <div className="arena-guest">
+      <span>Play both warm-ups and the first two world puzzles as a guest. Sign in to unlock all {arenaChallenges.length} world puzzles.</span>
+      <ArenaSignIn />
+    </div>}
+    <section className="arena-warmups" aria-labelledby="warmup-title">
+      <h2 id="warmup-title">Warm-up puzzles</h2>
+      <ul className="pg-lessons">
+        {([1, 2] as const).map(version => {
+          const { lesson } = bridgePuzzles[version]
+          const path = version === 1 ? 'broken-bridge' : 'practice'
+          return <li key={lesson.id}>
+            <a className="pg-lesson-pill" aria-label={`Play ${lesson.title}`} href={`/arena/friends/${path}`}>
+              <b>{version}</b>
+              <span>{lesson.title}<small>{lesson.concept} · Max {lesson.limit} blocks</small></span>
+              <ArrowRight size={16} />
+            </a>
+          </li>
+        })}
+      </ul>
+    </section>
+    <div className="arena-worlds">
+      {[...new Set(arenaChallenges.map(entry => entry.world))].map(world => {
+        const theme = arenaPuzzleThemes[world]
+        const puzzles = arenaChallenges.filter(entry => entry.world === world)
+        return <section className="arena-world" key={world} aria-labelledby={`arena-world-${world}`} style={{ '--c': theme.accent } as CSSProperties}>
+          <header className="arena-world-head">
+            <div>
+              <p className="card-eyebrow">{puzzles.length} {puzzles.length === 1 ? 'puzzle' : 'puzzles'}</p>
+              <h2 id={`arena-world-${world}`}>{theme.name}</h2>
+              <p className="card-body">{theme.tagline}</p>
+            </div>
+            <img className="arena-preview" src={arenaPreviews[world]} alt="" width={840} height={300} />
+          </header>
+          <ul className="pg-lessons">
+            {puzzles.map((challenge, position) => {
+              const locked = !canPlayArenaChallenge(challenge.id, registered)
+              const best = bests.get(challenge.id) ?? 0
+              const details = [challenge.advanced ? 'Advanced' : challenge.concept, challenge.limit && `Max ${challenge.limit} blocks`,
                 best > 0 && `Best: ${best} blocks`].filter(Boolean).join(' · ')
-              return (
-                <li className="project-card arena-card" key={challenge.id}>
-                  <div className="project-preview arena-preview" style={{ background: theme.sky, color: theme.accent }}><ArenaMap map={challenge.map} /></div>
-                  <div className="project-card-body">
-                    <p className="card-eyebrow">{challenge.advanced ? 'Advanced · ' : ''}{challenge.concept}</p>
-                    <h3>{challenge.title}</h3>
-                    <p>{challenge.intro[0]}</p>
-                    {details && <p className="arena-limit">{details}</p>}
-                    <a className="toy-btn small" href={href} onClick={(event) => { event.preventDefault(); navigate(href) }}
-                      style={{ background: theme.accent }} aria-label={`${locked ? 'Sign in to play' : 'Play'} ${challenge.title}`}>
-                      {locked ? 'Sign in to play' : 'Play challenge'} <ArrowRight size={14} />
-                    </a>
-                  </div>
-                </li>
-              )
+              return <li key={challenge.id}>
+                <a className={`pg-lesson-pill${best > 0 ? ' done' : ''}`} href={`/arena/${challenge.id}`}
+                  aria-label={`${locked ? 'Sign in to play' : 'Play'} ${challenge.title}`}>
+                  <b>{best > 0 ? <Check size={16} /> : position + 1}</b>
+                  <span>{challenge.title}<small>{details}</small></span>
+                  {locked ? <Lock size={15} /> : <ArrowRight size={16} />}
+                </a>
+              </li>
             })}
           </ul>
         </section>
-      ))}
-    </>
-  )
+      })}
+    </div>
+    <section className="arena-share" id="share" aria-labelledby="share-title">
+      {registered ? <>
+        <div className="arena-share-head">
+          <div>
+            <h2 id="share-title">Play with friends</h2>
+            <p>Create a puzzle, share the link and replay a friend’s solution.</p>
+          </div>
+          <a className="toy-btn lime small" href="/arena/friends/create"><Plus size={16} /> Create a challenge</a>
+        </div>
+        <FriendDashboard />
+      </> : <div className="arena-friend-banner">
+        <div>
+          <h2 id="share-title">Play with friends</h2>
+          <p>Got a puzzle link from a friend? Open it to play and send back your solution. You can play without an account.</p>
+          <p>Sign in to build your own puzzle, share it with friends and replay their solutions.</p>
+          {registered === false ? <ArenaSignIn /> : <p role="status">Checking your account…</p>}
+        </div>
+        <img src={friendCover} alt="" width={1800} height={600} loading="lazy" />
+      </div>}
+    </section>
+    <a className="toy-btn small" href="/atelier/new"><Compass size={16} /> Build an island</a>
+  </>
 }
 
 export function SharedProjectPage({ id, jam = false }: { id: string; jam?: boolean }) {
@@ -388,9 +496,9 @@ export function SharedProjectPage({ id, jam = false }: { id: string; jam?: boole
   }, [id, jam])
   if (project?.version === 2) return <SharedIsland project={project} jam={jam} />
   if (project?.version === 1) return <Playground activity="shared" project={project} />
-  return <ProjectPage title={jam ? 'Island Jam' : 'Shared project'}>
+  return <ProjectPage title={jam ? 'Shared island' : 'Shared project'}>
     <p role={error ? 'alert' : 'status'}>{error || 'Opening project…'}</p>
-    {jam && error && <a className="toy-btn small" href="/arena/jam">Back to Island Jam</a>}
+    {jam && error && <a className="toy-btn small" href="/arena">Back to Play Arena</a>}
   </ProjectPage>
 }
 
@@ -403,8 +511,8 @@ function SharedIsland({ project, jam }: { project: IslandSharedProject; jam: boo
     catch { setError('This browser could not save the remix.') }
   }
   return <IslandPlay key={reset} map={map} project={{ look: characterLooks[project.map.player].look, controls: <>
-    <a className={`toy-btn small${jam ? '' : ' icon'}`} href={jam ? '/arena/jam' : '/showcase'} aria-label={jam ? 'Back to Island Jam' : 'Showcase Park'}
-      onClick={(event) => { event.preventDefault(); navigate(jam ? '/arena/jam' : '/showcase') }}><ArrowLeft size={16} />{jam && 'Island Jam'}</a>
+    <a className={`toy-btn small${jam ? '' : ' icon'}`} href={jam ? '/arena' : '/showcase'} aria-label={jam ? 'Back to Play Arena' : 'Showcase Park'}
+      onClick={(event) => { event.preventDefault(); navigate(jam ? '/arena' : '/showcase') }}><ArrowLeft size={16} />{jam && 'Play Arena'}</a>
     <button className="toy-btn small" type="button" onClick={remix}><Plus size={16} /> Remix island</button>
     <button className="toy-btn small icon" type="button" aria-label="Restart" onClick={() => setReset((count) => count + 1)}><RotateCcw size={16} /></button>
     {error && <p className="expedition-status" role="alert">{error}</p>}

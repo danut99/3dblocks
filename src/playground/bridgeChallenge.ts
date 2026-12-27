@@ -107,9 +107,9 @@ export function customBridgeLesson(board: string[], title: string, world?: Chall
 
 const original: ArenaChallenge = {
   id: 'friend-bridge', world: 'sky-foundry', title: 'Broken Bridge', concept: 'Order matters',
-  intro: ['Add the missing bridge block before the moves to cross the gap.'],
+  intro: ['The flag is two steps away, but the bridge is out. Can you get across by adding just one block?', 'Press Run to see what happens. Drag a block into the program and try again.'],
   goals: { flag: true }, finishProgram: true, blocks: ['move', 'bridge'], par: 3, limit: 3,
-  hint: 'Deploy the bridge before the first move.',
+  hint: 'Deploy bridge fills the gap directly ahead. It leaves the explorer standing in place.',
   map: parseMap(['~~~~~~~', '~~~~~~~', '~~.~~~~', '~~>~F~~', '~~.~~~~', '~~~~~~~', '~~~~~~~']),
 }
 

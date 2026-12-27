@@ -10,6 +10,7 @@ import ExpeditionScene, { walkKeys, zoomPlayView } from './ExpeditionScene'
 import type { Walker } from './ExpeditionScene'
 import { buildingKinds, complete, distance, usedOnOpen, expeditionIds, expeditionPath, expeditions, interactive, interactionPoint, loadDiscoveries, makeGround, onIslandMap, reachOf, siteFootprint, walkRoute } from './maps'
 import type { Expedition as ExpeditionMap, ExpeditionId, Site } from './maps'
+import { roadGround } from './maps'
 import { walkToSite } from './islandProject'
 import { isBusinessRoom } from './businessRooms'
 import './expedition.css'
@@ -141,9 +142,10 @@ function ReceptionOptions({ host, rooms, startedAt, onVisit }: {
 
 export function IslandPlay({ map, project }: {
   map: ExpeditionMap
-  project?: { look: Look; controls: ReactNode }
+  project?: { look: Look; controls: ReactNode; autoPreview?: boolean; previewActor?: string; previewComplete?: ReactNode; onPreviewClose?: () => void }
 }) {
   const { id } = map
+  const autoPreview = project?.autoPreview
   const [look] = useState(() => project?.look ?? loadLook())
   const [startedAt] = useState(() => performance.now())
   const [found, setFound] = useState(() => project ? [] : loadDiscoveries(map))
@@ -166,6 +168,7 @@ export function IslandPlay({ map, project }: {
   const paused = journal || !!reading
   const finished = map.goals.length > 0 && map.goals.every(({ sites }) => complete(sites, found))
   const nextGoal = map.goals.find(({ sites }) => !complete(sites, found))
+  const previewDestination = autoPreview ? nextGoal?.sites.find(site => !found.includes(site)) : undefined
   const secret = map.sites.find((site) => site.kind === 'secret')
   const secretFound = map.sites.filter((site) => site.kind === 'secret').every((site) => found.includes(site.id))
   const nextMap = expeditions[map.next]
@@ -176,6 +179,25 @@ export function IslandPlay({ map, project }: {
     try { localStorage.setItem('sprout.expedition.' + map.id, JSON.stringify(found)); setSaveError(false) }
     catch { setSaveError(true) }
   }, [map.id, found, project])
+
+  useEffect(() => {
+    if (!previewDestination || reading) return
+    const site = map.sites.find(item => item.id === previewDestination)
+    if (!site) return
+    const timer = window.setTimeout(() => {
+      const start = walker.current
+      const surface = roadGround(map.roads ?? [], start, ground, map.crossings)
+      const path = walkToSite(start, site, surface)
+      if (!path) {
+        setStatus('The preview route is blocked. Go back to the editor to adjust it.')
+        return
+      }
+      setOverview(false)
+      pending.current = site
+      waypoints.current = path
+    }, found.length ? 120 : 450)
+    return () => window.clearTimeout(timer)
+  }, [map, previewDestination, reading, ground, found.length])
 
   function examine(site: Site) {
     pending.current = null
@@ -191,7 +213,8 @@ export function IslandPlay({ map, project }: {
     setStatus('')
     pending.current = null
     if (site && interactive(site) && distance(walker.current, interactionPoint(site)) < reachOf(site)) return examine(site)
-    const path = site ? walkToSite(walker.current, site, ground) : walkRoute(walker.current, target, ground)
+    const surface = site?.followRoad ? roadGround(map.roads ?? [], walker.current, ground, map.crossings) : ground
+    const path = site ? walkToSite(walker.current, site, surface) : walkRoute(walker.current, target, ground)
     if (!path) {
       waypoints.current = []
       setStatus(ground(target) ? 'There’s no open crossing to that spot yet.' : '')
@@ -249,6 +272,7 @@ export function IslandPlay({ map, project }: {
     const held = keys.current
     function down(event: KeyboardEvent) {
       if (paused || event.ctrlKey || event.metaKey || event.altKey) return
+      if (autoPreview && event.code !== 'KeyE') return
       if (walkKeys[event.code]) {
         event.preventDefault()
         setOverview(false)
@@ -282,7 +306,7 @@ export function IslandPlay({ map, project }: {
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', clear)
     }
-  }, [near, paused, map.jump])
+  }, [near, paused, map.jump, autoPreview])
 
   function openJournal() {
     keys.current.clear()
@@ -313,6 +337,12 @@ export function IslandPlay({ map, project }: {
     if (reading && usedOnOpen(reading) && complete(reading.requires, found) && !found.includes(reading.id)) interact(reading)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reading])
+
+  useEffect(() => {
+    if (!autoPreview || !reading || finished) return
+    const timer = window.setTimeout(() => setReading(null), 2200)
+    return () => window.clearTimeout(timer)
+  }, [autoPreview, reading, finished])
 
   const recorded = reading && found.includes(reading.id)
   const locked = reading && !complete(reading.requires, found)
@@ -356,12 +386,12 @@ export function IslandPlay({ map, project }: {
         {status && <p className="expedition-status" role="status">{status}</p>}
         {near && !paused && !overview && <button className="toy-btn expedition-primary" type="button" onClick={() => examine(near)}>
           <kbd>E</kbd> {near.kind === 'secret' && !found.includes(near.id) ? 'Investigate the glimmer'
-            : near.kind === 'keeper' && near.services?.length ? `Talk to ${near.name}` : near.name}
+            : near.kind === 'keeper' ? `Talk to ${near.name}` : near.name}
         </button>}
         {seat && !paused && !overview && <button className="toy-btn" type="button" onClick={() => { actions.current.sit = true }}>
           <kbd>F</kbd> {seat.seated ? 'Stand up' : 'Sit on ' + seat.site.name}
         </button>}
-        <p className="expedition-controls"><Footprints size={15} /> <span>{overview ? 'Select a landmark to visit · right-drag to turn · scroll to zoom · M or Esc to walk'
+        <p className="expedition-controls"><Footprints size={15} /> <span>{autoPreview ? 'Route preview: watch ' + (project?.previewActor ?? 'the explorer') + ' follow the road you built.' : overview ? 'Select a landmark to visit · right-drag to turn · scroll to zoom · M or Esc to walk'
           : 'WASD, arrows, or tap the ground to walk' + (map.jump !== false ? ' · Space to jump' : '') + ' · right-drag to turn · scroll to zoom · M for the map'}</span></p>
       </div>
       {journal && (
@@ -383,7 +413,10 @@ export function IslandPlay({ map, project }: {
         </StoryDialog>
       )}
       {reading && (
-        <StoryDialog key={reading.id} title={reading.name} onClose={() => setReading(null)}>
+        <StoryDialog key={reading.id} title={reading.name} onClose={() => {
+          if (autoPreview && finished) project?.onPreviewClose?.()
+          else setReading(null)
+        }}>
           <p>{recorded && !usedOnOpen(reading) && reading.kind !== 'booking' ? reading.result : reading.text}</p>
           {locked && <p className="expedition-secret"><Lock size={16} /> {reading.locked || 'First use ' + map.sites
             .filter(({ id }) => reading.requires?.includes(id) && !found.includes(id)).map(({ name }) => name).join(' and ') + '.'}</p>}
@@ -400,9 +433,13 @@ export function IslandPlay({ map, project }: {
               )) : <button className="toy-btn expedition-primary" type="button" onClick={() => interact(reading)}>{reading.action || 'Interact'}</button>}
             </div>
           )}
+          {autoPreview && !finished && <div className="expedition-actions">
+            <button type="button" className="toy-btn small" onClick={() => setReading(null)}>Continue the trip</button>
+          </div>}
           {recorded && finished && map.goals.some((goal) => goal.sites.includes(reading.id)) && (
             <div className="expedition-ending">
               <strong>{map.finale} · Story complete</strong>
+              {autoPreview && project?.previewComplete}
               {!project && <Link href={expeditionPath(nextMap.id)} className="toy-btn expedition-primary">Visit {nextMap.name} <ArrowRight size={16} /></Link>}
             </div>
           )}
