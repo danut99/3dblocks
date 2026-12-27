@@ -78,21 +78,21 @@ export const arenaThemes: Record<ArenaWorld, Theme<ArenaWorld> & { accent: strin
     accent: '#ffc16a', sky: 'linear-gradient(180deg, #42334d 0%, #a34a55 52%, #ffb86f 100%)', fog: '#e18a65',
     hemi: ['#ffdaaa', '#8a5872', 1.5], sun: ['#ffc797', 2.8],
     ground: '#75463d', rim: '#ec904e', cliff: ['#372936', '#593745'], tiles: ['#bf7758', '#9d5645'],
-    plate: '#482f38', water: '#945469', gear: 'goggles', clouds: true,
+    plate: '#482f38', water: '#945469', gear: 'none', clouds: true,
   },
   'mirror-observatory': {
     id: 'mirror-observatory', name: 'Mirror Observatory', tagline: 'Warp between matching violet and teal pads.',
     accent: '#c4afff', sky: 'radial-gradient(ellipse at 60% 20%, #414273 0%, #242748 48%, #111329 100%)', fog: '#32365d',
     hemi: ['#d4d7ff', '#555288', 1.3], sun: ['#ded9ff', 2.2],
     ground: '#4c4a79', rim: '#8f80e2', cliff: ['#2b2d53', '#3f3965'], tiles: ['#787fb0', '#6a679a'],
-    plate: '#312c55', water: '#344967', gear: 'helmet', clouds: false,
+    plate: '#312c55', water: '#344967', gear: 'none', clouds: false,
   },
   'prism-caverns': {
     id: 'prism-caverns', name: 'Prism Caverns', tagline: 'Find clear sightlines and light the crystals.',
     accent: '#78edbc', sky: 'radial-gradient(ellipse at 57% 86%, #285c58 0%, #1c3b4b 44%, #101925 100%)', fog: '#263b4e',
     hemi: ['#b2ffdb', '#474468', 1.2], sun: ['#c5f7df', 2],
     ground: '#384957', rim: '#427c79', cliff: ['#1e2b44', '#233d46'], tiles: ['#557b79', '#486366'],
-    plate: '#233443', water: '#315f63', gear: 'lantern', clouds: false,
+    plate: '#233443', water: '#315f63', gear: 'none', clouds: false,
   },
 }
 
@@ -104,7 +104,6 @@ export const stormlightTheme: Theme<ArenaWorld> & { accent: string } = {
   fog: '#45647e',
   hemi: ['#bbeaff', '#425577', 1.65], sun: ['#c5ecff', 2.45],
   rim: '#42979c', cliff: ['#192539', '#304660'], tiles: ['#598a9c', '#426879'],
-  gear: 'none',
 }
 
 export const isArenaWorld = (id: Theme['id']): id is ArenaWorld => Object.hasOwn(arenaThemes, id)

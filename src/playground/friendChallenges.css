@@ -9,3 +9,22 @@
 .friend-card .card-ctas { margin-top: 12px; }
 .friend-card h3, .friend-card li { overflow-wrap: anywhere; }
 .friend-card li { margin: 8px 0; }
+.friend-builder { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 330px); gap: 24px; align-items: start; }
+.friend-board-panel p { margin-top: 0; }
+.friend-palette { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.friend-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-weight: 750; }
+.friend-heading select { font: inherit; background: white; border: 2px solid var(--ink); border-radius: 8px; padding: 5px; }
+.friend-board { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; background: #e4dcc6; padding: 6px; border: 2px solid var(--ink); border-radius: 12px; }
+.friend-tile { aspect-ratio: 1; background: #f7edd1; color: var(--ink); padding: 0; border: 1px solid #857950; border-radius: 6px; font: 800 clamp(16px, 3vw, 24px)/1 var(--toy); cursor: pointer; }
+.friend-tile.gap { background: #18476a; color: white; }
+.friend-tile.rock { background: #a9acbc; }
+.friend-tile.start { background: #ffd76f; }
+.friend-tile.flag { background: #c5ef5a; }
+.friend-tile:hover:enabled { box-shadow: inset 0 0 0 2px currentColor; }
+.friend-tile:focus-visible { outline: 3px solid #a84225; outline-offset: -3px; }
+.friend-builder-controls .friend-create { display: grid; justify-items: start; }
+.friend-builder-controls label { width: 100%; }
+.friend-builder-controls p { margin: 0; }
+@media (max-width: 700px) {
+  .friend-builder { grid-template-columns: minmax(0, 420px); }
+}

@@ -36,7 +36,7 @@ import '../landing/landing.css'
 import './playground.css'
 
 const coderLookKey = 'sprout.pg.look'
-const friendLookKey = 'blokvale.challenges.look'
+const challengeLookKey = 'blokvale.challenges.look'
 const codeKey = (id: string) => `sprout.pg.code.${id}`
 const confettiColors = ['#c5ef5a', '#ff8a5b', '#4f8ff0', '#f2b632', '#a58bff', '#fbf6e9']
 const burstColors: Partial<Record<Cell, string>> = { apple: '#ff4d4d', shell: '#ffb3c7', battery: '#4fd1a5', firefly: '#fff27a', gift: '#e2554f', star: '#ffd84d' }
@@ -50,7 +50,7 @@ const arenaTileLabels: Partial<Record<Cell, string>> = {
 
 type Tool = Cell | 'start' | 'erase'
 type Result = { success: boolean; title: string; message: string; stars: number; blocks: number; first: boolean; worldDone?: Course; nextCourse?: Course; solution?: Program }
-type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: typeof arenaChallenges[number]; friend?: { replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode } }
+type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: typeof arenaChallenges[number]; friend?: { replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode; backToBuilder?: () => void } }
   | { activity: 'atelier'; project: Draft } | { activity: 'shared'; project: GridSharedProject }
 
 const toolsByWorld: Record<WorldId, { id: Tool; label: string; icon: typeof Flag }[]> = {
@@ -114,8 +114,8 @@ export default function Playground(props: Props) {
   const lessonId = isCourse ? props.lessonId : lessons[0].id
   const stars = isCourse ? props.lessonProgress : {}
   const [look, setLook] = useState<Look>(() => {
-    const explorer = isCourse || friend ? loadJson<Partial<Look> | null>('sprout.look', null) : null
-    if (friend) return { ...defaultLook, ...explorer, ...loadJson<Partial<Look>>(friendLookKey, {}) }
+    const explorer = isCourse || isArena ? loadJson<Partial<Look> | null>('sprout.look', null) : null
+    if (isArena) return { ...defaultLook, ...explorer, ...loadJson<Partial<Look>>(challengeLookKey, {}) }
     if (explorer) return { ...defaultLook, ...explorer }
     return { ...defaultLook, color: '#ff8a5b', hat: 'cap', ...loadJson<Partial<Look>>(coderLookKey, {}) }
   })
@@ -543,7 +543,7 @@ export default function Playground(props: Props) {
   }
 
   const finishCreating = () => {
-    localStorage.setItem(friend ? friendLookKey : coderLookKey, JSON.stringify(look))
+    localStorage.setItem(isArena ? challengeLookKey : coderLookKey, JSON.stringify(look))
     savePlaytestCharacterName(look.name)
     setCreating(false)
   }
@@ -577,7 +577,10 @@ export default function Playground(props: Props) {
             <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>Blokvale<b>.</b>
           </a>
           {isCourse && <button type="button" className="toy-btn yellow" onClick={() => { sfx.click(); stop(); navigate('/meadow') }}><ArrowLeft size={16} /> Back to Meadow</button>}
-          {isArena && <button type="button" className="toy-btn yellow" onClick={() => navigate(friend ? '/challenges' : '/arena')}><ArrowLeft size={16} /> Challenges</button>}
+          {isArena && <button type="button" className="toy-btn yellow" onClick={() => {
+            if (friend?.backToBuilder) friend.backToBuilder()
+            else navigate(friend ? '/challenges' : '/arena')
+          }}><ArrowLeft size={16} /> {friend?.backToBuilder ? 'Back to builder' : 'Challenges'}</button>}
           {canEdit && <button type="button" className="toy-btn yellow" onClick={() => navigate('/atelier')}><FolderOpen size={16} /> My Projects</button>}
           {props.activity === 'shared' && <button type="button" className="toy-btn yellow" onClick={() => navigate('/showcase')}><ArrowLeft size={16} /> Showcase</button>}
         </div>
@@ -605,7 +608,7 @@ export default function Playground(props: Props) {
           )}
           {canEdit && <button type="button" className="toy-btn lime" onClick={() => setShareOpen(true)} disabled={running}><Link2 size={16} /> Share</button>}
           {props.activity === 'shared' && <button type="button" className="toy-btn lime" onClick={remix}><Plus size={16} /> Remix</button>}
-          {!isCourse && <button type="button" className="toy-btn icon" onClick={() => setCreating(true)} aria-label={friend ? 'Edit your explorer' : 'Edit your coder'} title={friend ? 'Edit your explorer' : 'Edit your coder'}><UserRound size={17} /></button>}
+          {!isCourse && <button type="button" className="toy-btn icon" onClick={() => setCreating(true)} aria-label={isArena ? 'Edit your explorer' : 'Edit your coder'} title={isArena ? 'Edit your explorer' : 'Edit your coder'}><UserRound size={17} /></button>}
           <button type="button" className="toy-btn icon" onClick={() => { setMuted(!muted); setMutedState(!muted) }} aria-label={muted ? 'Sound on' : 'Sound off'}>
             {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
           </button>
@@ -664,7 +667,26 @@ export default function Playground(props: Props) {
           ) : <h2>{isSandbox ? projectTitle : lesson.title}</h2>}
           {friend?.replay && <p className="card-body">Press Run to replay the solution.</p>}
           {!readOnly && lesson.intro.map((line) => <p key={line} className="card-body">{line}</p>)}
-          {firstLesson && <p className="card-body">Using a keyboard? Focus <strong>move forward</strong>, press <kbd>Enter</kbd> to pick it up, <kbd>↑</kbd> to move it to the start block, then <kbd>Enter</kbd> to snap it.</p>}
+          {firstLesson && <>
+            <p className="card-body">Using a keyboard? On the toolbox block, press <kbd>Enter</kbd>, <kbd>↑</kbd>, then <kbd>Enter</kbd> to snap it in. You can also press <kbd>Enter</kbd> on <strong>Add move forward</strong> each time you want another block.</p>
+            <button type="button" className="toy-btn small" disabled={!fontsReady} onClick={() => {
+              const ws = workspace.current
+              const start = ws?.getBlocksByType('pg_start', false)[0]
+              let connection = start?.getInput('DO')?.connection
+              while (connection?.targetBlock()) connection = connection.targetBlock()?.nextConnection
+              if (!ws || !connection) return
+              const group = Blockly.Events.getGroup()
+              Blockly.Events.setGroup(true)
+              try {
+                const block = ws.newBlock('pg_move')
+                block.initSvg()
+                block.render()
+                connection.connect(block.previousConnection!)
+              } finally {
+                Blockly.Events.setGroup(group)
+              }
+            }}>Add move forward</button>
+          </>}
           <ul className="pg-goals">{goalItems.map((goal) => (
             <li key={goal}>
               <span className={`pg-goal-marker${result?.success ? ' complete' : ''}`} role="img" aria-label={result?.success ? 'Complete' : 'Incomplete'}>
@@ -778,7 +800,7 @@ export default function Playground(props: Props) {
                   <button type="button" className="toy-btn lime small" onClick={() => openLesson(nextLesson.id)}>Next: {nextLesson.title} <ArrowRight size={14} /></button>
                 )}
                 {canEdit && <button type="button" className="toy-btn lime small" onClick={() => { resetWorld(); setResult(null); setMode('build') }}><Hammer size={14} /> Build more</button>}
-                {isArena && <button type="button" className="toy-btn lime small" onClick={() => navigate(friend ? '/challenges' : '/arena')}>More challenges <ArrowRight size={14} /></button>}
+                {isArena && !friend?.backToBuilder && <button type="button" className="toy-btn lime small" onClick={() => navigate(friend ? '/challenges' : '/arena')}>More challenges <ArrowRight size={14} /></button>}
               </>
             ) : (
               <>
@@ -791,7 +813,7 @@ export default function Playground(props: Props) {
       ))}
 
       {creating && (
-        <AvatarCreator look={look} onChange={setLook} onDone={finishCreating} eyebrow="Welcome to the Playground" title={friend ? 'Edit your explorer' : 'Make your coder'} />
+        <AvatarCreator look={look} onChange={setLook} onDone={finishCreating} eyebrow="Welcome to the Playground" title={isArena ? 'Edit your explorer' : 'Make your coder'} />
       )}
 
       {isCourse && props.lessonProgressError && <p className="project-save-error" role="status">{props.lessonProgressError}</p>}

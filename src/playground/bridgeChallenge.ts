@@ -1,8 +1,38 @@
-import { parseMap } from './levels'
+import { GRID, parseMap } from './levels'
 import type { ArenaChallenge } from './arena'
 import { startState } from './codeBlocks'
+import type { Program } from './interpreter'
 
 export type BridgeCommand = 'bridge' | 'move' | 'turn-left' | 'turn-right'
+const bridgeCommands: readonly string[] = ['bridge', 'move', 'turn-left', 'turn-right']
+export const customBridgeLimit = 32
+
+export function isBridgeProgram(value: unknown): value is BridgeCommand[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= customBridgeLimit
+    && value.every(command => bridgeCommands.includes(command))
+}
+
+export function bridgeProgramCommands(program: Program) {
+  const commands = program.main.map(block => block.op === 'turn' ? 'turn-' + block.dir : block.op)
+  return isBridgeProgram(commands) ? commands : null
+}
+
+export function isBridgeBoard(value: unknown): value is string[] {
+  if (!Array.isArray(value) || value.length !== GRID) return false
+  if (!value.every(row => typeof row === 'string' && row.length === GRID && !/[^.~RF^>v<]/.test(row))) return false
+  const tiles = value.join('')
+  return (tiles.match(/[\^>v<]/g)?.length === 1) && (tiles.match(/F/g)?.length === 1)
+}
+
+export function customBridgeLesson(board: string[], title: string): ArenaChallenge {
+  return {
+    id: 'custom-friend-bridge', world: 'sky-foundry', title, concept: 'Reach the flag',
+    intro: ['Connect coding blocks to guide the explorer to the flag.'],
+    goals: { flag: true }, finishProgram: true, blocks: ['move', 'turn', 'bridge'],
+    map: parseMap(board), par: customBridgeLimit, limit: customBridgeLimit,
+    hint: 'Check which way the explorer is facing. Face a gap before deploying a bridge.',
+  }
+}
 
 const original: ArenaChallenge = {
   id: 'friend-bridge', world: 'sky-foundry', title: 'Broken Bridge', concept: 'Order matters',

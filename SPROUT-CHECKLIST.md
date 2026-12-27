@@ -66,6 +66,9 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **3d. Make Arena challenges easy to find.** Link to the built-in Quest Arena puzzles from the homepage alongside lessons and projects.
   - 27 December 2026 — Added Play Arena challenges beneath the main explore button. In desktop Chrome, checked the three shortcuts at 1366, 1024, 640 and 390 px, opened the nine-puzzle Arena with the keyboard and launched Cargo Crossing.
 
+- [x] **3e. Use the island explorer in Quest Arena.** Keep the explorer’s selected face and outfit visible in every challenge world.
+  - 27 December 2026 — Used the saved island explorer or the default sprout, removed forced Arena gear and shared the challenge outfit with Friend Challenges. In desktop Chrome at 1366 × 768, checked Cargo Crossing before and after saving an outfit, then verified the outfit after reload, in the other two Arena worlds and in Skybridge practice. The island and Atelier look saves retained their original values.
+
 ### 4. Prepare sharing for testers
 
 - [ ] **4a. Explain visibility before sharing.** Keep drafts private by default and explain that anyone with a shared link can open it before the player creates the link.
@@ -88,6 +91,8 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [ ] **4g. Let guests play the first two Meadow lessons.** Require a registered account for lesson 3 onward and keep the guest stars when signing in from Meadow.
   - 27 December 2026 — In desktop Chrome at 1366 × 768, completed both guest lessons, saw the sign-in prompt, and checked that a direct link to lesson 3 was blocked. Mock Google sign-in returned to Meadow, saved both lessons, and unlocked lesson 3 in sequence. Add the Meadow redirect URL to hosted Supabase and verify live Google sign-in after deploy.
 
+- [ ] **4h. Create and share a custom Friend Challenge.** Place board blocks, solve the board with coding blocks before sharing, and replay the program a friend submits.
+  - 27 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, built a custom board, ran a failed and successful playtest, checked that editing required another playtest, copied the link, submitted a different valid program signed out, and replayed it as the creator. Local PostgreSQL verified validation, retries, access permissions and an existing Skybridge Rescue solve. Apply the custom challenge migration and verify against hosted Supabase after deploying.
 
 ## Improve the main experience
 
@@ -127,6 +132,9 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [ ] **7c. Help players discover Python.** After the first solve, offer to show how the three movement blocks correspond to three `move()` calls.
 - [x] **7d. Run every move in the first Meadow lesson.** Judge success by where the explorer finishes and explain when they overshoot the flag.
   - 25 December 2026 — In desktop Chrome at 1366 × 768, opened the lesson from the homepage and verified that four moves walked past the flag and failed, while three moves finished on it and passed.
+
+- [x] **7e. Add another move block with the keyboard.** Give players in the first Meadow lesson a repeatable way to add moves.
+  - 27 December 2026 — Added an Add move forward button that keeps focus between presses. In desktop Chrome at 1366 × 768, pressed Enter twice, verified the counter rose from zero to two and checked both move() calls in the Python preview.
 
 ### 8. Connect lessons to personal islands
 
