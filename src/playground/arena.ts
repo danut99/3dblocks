@@ -2,13 +2,14 @@
 import type { Lesson } from './levels'
 
 export type ArenaWorld = 'sky-foundry' | 'mirror-observatory' | 'prism-caverns'
-export type ArenaChallenge = Lesson & { world: ArenaWorld; advanced?: boolean }
+export type ArenaChallenge<World = ArenaWorld> = Lesson & { world: World; advanced?: boolean }
 
 export const arenaBestKey = (id: string) => `sprout.arena.${id}.best`
+export const guestArenaChallengeId = 'cargo-crossing'
 
 export const arenaChallenges: ArenaChallenge[] = [
   {
-    id: 'cargo-crossing', world: 'sky-foundry', title: 'Cargo Crossing', concept: 'Bridge building',
+    id: guestArenaChallengeId, world: 'sky-foundry', title: 'Cargo Crossing', concept: 'Bridge building',
     intro: ['Deploy a bridge over the gap directly ahead. Cross both gaps to reach the flag.'],
     goals: { flag: true }, blocks: ['move', 'bridge', 'repeat'], par: 4, limit: 7,
     hint: 'Deploy a bridge, then move twice. Repeat those instructions at the second gap.',

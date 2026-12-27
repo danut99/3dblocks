@@ -17,8 +17,8 @@ import { loadFonts } from '../world/labels'
 import { isMuted, setMuted, sfx } from '../world/sfx'
 import { arenaBestKey } from './arena'
 import { bridgeWorkspace } from './bridgeChallenge'
-import type { BridgeCommand } from './bridgeChallenge'
-import type { arenaChallenges } from './arena'
+import type { BridgeCommand, ChallengeWorld } from './bridgeChallenge'
+import type { ArenaChallenge } from './arena'
 import { codeTheme, looseBlocks, offerConditions, registerCodeBlocks, startState, toProgram, toPython, toolboxFor } from './codeBlocks'
 import LessonSignIn from './LessonSignIn'
 import { courseRank, isLessonUnlocked, lessonKey, requiresLessonAccount } from './courseProgress'
@@ -50,7 +50,7 @@ const arenaTileLabels: Partial<Record<Cell, string>> = {
 
 type Tool = Cell | 'start' | 'erase'
 type Result = { success: boolean; title: string; message: string; stars: number; blocks: number; first: boolean; worldDone?: Course; nextCourse?: Course; solution?: Program }
-type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: typeof arenaChallenges[number]; friend?: { replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode; backToBuilder?: () => void } }
+type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: ArenaChallenge<ChallengeWorld>; friend?: { replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode; backToBuilder?: () => void } }
   | { activity: 'atelier'; project: Draft } | { activity: 'shared'; project: GridSharedProject }
 
 const toolsByWorld: Record<WorldId, { id: Tool; label: string; icon: typeof Flag }[]> = {
@@ -160,8 +160,8 @@ export default function Playground(props: Props) {
   const course = courseLesson.course
   const firstLesson = isCourse && lesson.id === 'hello'
   const skybridge = !!friend && lesson.id === 'skybridge-rescue'
-  const arenaTheme = isArena ? (skybridge ? stormlightTheme : arenaThemes[props.challenge.world]) : null
-  const theme = arenaTheme ?? themes[isSandbox ? sandbox.world : course.world]
+  const arenaTheme = isArena && props.challenge.world !== 'meadow' ? (skybridge ? stormlightTheme : arenaThemes[props.challenge.world]) : null
+  const theme = arenaTheme ?? themes[isArena ? 'meadow' : isSandbox ? sandbox.world : course.world]
   const accent = arenaTheme?.accent ?? (isSandbox ? '#f0703f' : course.color)
   const maps = useMemo(() => (isSandbox ? [sandbox] : [lesson.map, ...(lesson.variants ?? [])]), [isSandbox, sandbox, lesson])
   const map = maps[Math.min(variant, maps.length - 1)]
@@ -654,7 +654,7 @@ export default function Playground(props: Props) {
       {lessonOpen ? (
         <aside ref={details} className="pg-lesson" aria-label={isSandbox ? 'Project details' : isArena ? 'Challenge details' : 'Lesson'}>
           <button type="button" className="card-close" aria-label="Hide details" onClick={() => setLessonOpen(false)}><X size={16} /></button>
-          <p className="card-eyebrow">{isSandbox ? (readOnly ? 'Shared project' : 'Atelier') : `${arenaTheme?.name ?? `${course.emoji} ${course.learn}`} · ${lesson.concept}`}</p>
+          <p className="card-eyebrow">{isSandbox ? (readOnly ? 'Shared project' : 'Atelier') : `${isArena ? theme.name : `${course.emoji} ${course.learn}`} · ${lesson.concept}`}</p>
           {canEdit ? (
             <label className="project-name">Project name
               <input value={title} maxLength={60} onChange={(event) => setTitle(event.target.value)}

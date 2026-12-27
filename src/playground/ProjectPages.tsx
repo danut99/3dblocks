@@ -2,7 +2,7 @@ import { lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Compass, Copy, Flag, Flame, FolderOpen, Grid2X2, Plus, RotateCcw, Sprout, Trash2, Wind } from 'lucide-react'
 import { navigate } from '../router'
-import { cloud } from '../cloud'
+import { cloud, signInWithGoogle } from '../cloud'
 import { IslandPlay } from '../expeditions/Expedition'
 import { characterLooks, islandTemplate, islandTemplates, isIslandTemplate, playableIsland } from '../expeditions/islandProject'
 import type { IslandTemplateId } from '../expeditions/islandProject'
@@ -11,7 +11,8 @@ import { expeditions } from '../expeditions/maps'
 import Playground from './Playground'
 import CloudProjects from './CloudProjects'
 import IslandJam, { getJamProject } from './IslandJam'
-import { arenaBestKey, arenaChallenges } from './arena'
+import { arenaBestKey, arenaChallenges, guestArenaChallengeId } from './arena'
+import type { ArenaChallenge } from './arena'
 import { courses, GRID, key } from './levels'
 import type { Cell, MapDef } from './levels'
 import { createDraft, createIslandDraft, deleteDraft, duplicateDraft, getDrafts, getSharedProject, getShowcase } from './projects'
@@ -234,7 +235,39 @@ function ArenaMap({ map }: { map: MapDef }) {
   )
 }
 
-export function Arena({ jam }: { jam: boolean }) {
+const arenaReturnKey = 'blokvale.arena.return'
+
+export function Arena({ jam, challenge }: { jam: boolean; challenge?: ArenaChallenge }) {
+  const [registered, setRegistered] = useState<boolean | undefined>(cloud ? undefined : false)
+  useEffect(() => {
+    const subscription = cloud?.auth.onAuthStateChange((_event, session) => {
+      setRegistered(!!session && !session.user.is_anonymous)
+    }).data.subscription
+    return () => subscription?.unsubscribe()
+  }, [])
+  useEffect(() => {
+    if (!registered || jam || challenge) return
+    const id = sessionStorage.getItem(arenaReturnKey)
+    sessionStorage.removeItem(arenaReturnKey)
+    if (arenaChallenges.some(entry => entry.id === id)) navigate(`/arena/${id}`, true)
+  }, [registered, jam, challenge])
+
+  if (challenge) {
+    if (registered || challenge.id === guestArenaChallengeId) {
+      return <Playground key={challenge.id} activity="arena" challenge={challenge} />
+    }
+    return <ProjectPage title={challenge.title}>
+      {registered === undefined ? <p role="status">Checking your account…</p> : <>
+        <p>Sign in to play this puzzle and unlock the rest of Quest Arena.</p>
+        <ArenaSignIn key={challenge.id} challengeId={challenge.id} />
+      </>}
+      <div className="project-actions">
+        <a className="toy-btn small" href="/arena" onClick={event => { event.preventDefault(); navigate('/arena') }}>Back to Quest Arena</a>
+        <a className="toy-btn small" href={`/arena/${guestArenaChallengeId}`}>Play Cargo Crossing</a>
+      </div>
+    </ProjectPage>
+  }
+
   return (
     <ProjectPage title="Quest Arena">
       <nav className="project-actions arena-nav" aria-label="Quest Arena">
@@ -243,16 +276,36 @@ export function Arena({ jam }: { jam: boolean }) {
         <a className={`toy-btn small${jam ? ' lime' : ''}`} href="/arena/jam" aria-current={jam ? 'page' : undefined}
           onClick={(event) => { event.preventDefault(); navigate('/arena/jam') }}><Flag size={16} /> Island Jam</a>
       </nav>
-      {jam ? <IslandJam /> : <ArenaPuzzles />}
+      {jam ? <IslandJam /> : <ArenaPuzzles registered={registered === true} />}
     </ProjectPage>
   )
 }
 
-function ArenaPuzzles() {
+function ArenaSignIn({ challengeId }: { challengeId?: string }) {
+  const [status, setStatus] = useState<'idle' | 'pending' | 'error'>('idle')
+  if (!cloud) return <p>Google sign-in is unavailable.</p>
+  return <>
+    <button className="toy-btn small lime" type="button" disabled={status === 'pending'} onClick={async () => {
+      setStatus('pending')
+      if (challengeId) sessionStorage.setItem(arenaReturnKey, challengeId)
+      else sessionStorage.removeItem(arenaReturnKey)
+      try { await signInWithGoogle('/arena') }
+      catch {
+        sessionStorage.removeItem(arenaReturnKey)
+        setStatus('error')
+      }
+    }}>{status === 'pending' ? 'Opening Google…' : 'Sign in with Google'}</button>
+    {status === 'error' && <p role="alert">Google sign-in is unavailable. Try again.</p>}
+  </>
+}
+
+function ArenaPuzzles({ registered }: { registered: boolean }) {
   return (
     <>
       <p>Explore three worlds with their own tools and puzzles. When you’re ready, tackle an advanced map that combines several mechanics.</p>
+      {!registered && <p>Try Cargo Crossing as a guest. Sign in to play the other eight puzzles.</p>}
       <div className="project-actions">
+        {!registered && <ArenaSignIn />}
         <a className="toy-btn small" href="/atelier/new"
           onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={16} /> Build an island</a>
       </div>
@@ -265,6 +318,7 @@ function ArenaPuzzles() {
           <ul className="project-grid arena-grid">
             {arenaChallenges.filter(({ world }) => world === theme.id).map((challenge) => {
               const href = `/arena/${challenge.id}`
+              const locked = !registered && challenge.id !== guestArenaChallengeId
               const best = Number(localStorage.getItem(arenaBestKey(challenge.id)))
               const details = [challenge.map.size && `${challenge.map.size}×${challenge.map.size} board`,
                 challenge.variants && `${challenge.variants.length + 1} maps`, challenge.limit && `${challenge.limit} blocks max`,
@@ -278,7 +332,9 @@ function ArenaPuzzles() {
                     <p>{challenge.intro[0]}</p>
                     {details && <p className="arena-limit">{details}</p>}
                     <a className="toy-btn small" href={href} onClick={(event) => { event.preventDefault(); navigate(href) }}
-                      style={{ background: theme.accent }} aria-label={`Play ${challenge.title}`}>Play challenge <ArrowRight size={14} /></a>
+                      style={{ background: theme.accent }} aria-label={`${locked ? 'Sign in to play' : 'Play'} ${challenge.title}`}>
+                      {locked ? 'Sign in to play' : 'Play challenge'} <ArrowRight size={14} />
+                    </a>
                   </div>
                 </li>
               )

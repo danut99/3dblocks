@@ -69,6 +69,9 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **3e. Use the island explorer in Quest Arena.** Keep the explorer’s selected face and outfit visible in every challenge world.
   - 27 December 2026 — Used the saved island explorer or the default sprout, removed forced Arena gear and shared the challenge outfit with Friend Challenges. In desktop Chrome at 1366 × 768, checked Cargo Crossing before and after saving an outfit, then verified the outfit after reload, in the other two Arena worlds and in Skybridge practice. The island and Atelier look saves retained their original values.
 
+- [ ] **3f. Keep one Quest Arena puzzle available to guests.** Let guests play Cargo Crossing and require a registered account for the other eight puzzles, including direct links.
+  - 27 December 2026 — In desktop Chrome at 1366 × 768, opened Cargo Crossing as a guest, checked the sign-in prompt on all eight other puzzles and tested a direct link with an anonymous session. Mock Google sign-in returned to the selected puzzle and unlocked all nine. Verified that Friend Challenges practice still opens for guests. Add the Arena redirect to hosted Supabase and verify live sign-in.
+
 ### 4. Prepare sharing for testers
 
 - [ ] **4a. Explain visibility before sharing.** Keep drafts private by default and explain that anyone with a shared link can open it before the player creates the link.
@@ -93,6 +96,7 @@ Work down the list in priority order unless a task calls for a different focus. 
 
 - [ ] **4h. Create and share a custom Friend Challenge.** Place board blocks, solve the board with coding blocks before sharing, and replay the program a friend submits.
   - 27 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, built a custom board, ran a failed and successful playtest, checked that editing required another playtest, copied the link, submitted a different valid program signed out, and replayed it as the creator. Local PostgreSQL verified validation, retries, access permissions and an existing Skybridge Rescue solve. Apply the custom challenge migration and verify against hosted Supabase after deploying.
+  - 27 December 2026 — Added four editable map templates and the Jump, Warp, Fire beam, Rotate mirror, Repeat, If and If / Else blocks. In desktop Chrome at 1366 × 768 with a mock backend, switched maps, playtested and shared a challenge, submitted a signed-out solve, and replayed the original loop and branches. Local PostgreSQL and the interpreter verified all four starter routes, loop and condition validation, private replays and earlier custom links. Apply the Friend Challenge maps migration and verify against hosted Supabase.
 
 ## Improve the main experience
 

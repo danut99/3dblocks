@@ -21,7 +21,7 @@ export async function getPlaytestUser() {
   return navigator.locks ? navigator.locks.request('blokvale.playtest.sign-in', signIn) : signIn()
 }
 
-export async function signInWithGoogle(redirect: '/' | '/atelier' | '/challenges' | '/meadow' = '/') {
+export async function signInWithGoogle(redirect: '/' | '/atelier' | '/challenges' | '/meadow' | '/arena' = '/') {
   if (!cloud) return
   const { error } = await cloud.auth.signInWithOAuth({
     provider: 'google', options: { redirectTo: `${location.origin}${redirect}` },

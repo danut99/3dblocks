@@ -4,7 +4,6 @@ import { expeditionIds } from './expeditions/maps'
 import { arenaChallenges } from './playground/arena'
 import { usePath } from './router'
 
-const Playground = lazy(() => import('./playground/Playground'))
 const FriendChallenges = lazy(() => import('./playground/FriendChallenges'))
 const Meadow = lazy(() => import('./playground/Meadow'))
 const Atelier = lazy(() => import('./playground/ProjectPages').then(({ Atelier }) => ({ default: Atelier })))
@@ -32,7 +31,7 @@ export default function Root() {
     <Suspense fallback={<div className="lp-loading">Growing the playground…</div>}>
       {friend && <FriendChallenges key={path} challengeId={friend[1]} solveId={friend[2]} />}
       {meadow && <Meadow key={path} lessonId={meadowLesson?.[1]} />}
-      {challenge ? <Playground key={path} activity="arena" challenge={challenge} /> : arena && <Arena jam={arena[1] === 'jam'} />}
+      {arena && <Arena jam={arena[1] === 'jam'} challenge={challenge} />}
       {atelier && <Atelier key={path} id={atelier[1]} />}
       {path === '/showcase' && <Showcase />}
       {path === '/spaces' && <SpaceStudio />}

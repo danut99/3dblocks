@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { cloud, signInWithGoogle } from '../cloud'
-import { bridgeProgramCommands, bridgePuzzles, customBridgeLesson, isBridgeBoard, isBridgeProgram } from './bridgeChallenge'
-import type { BridgeCommand } from './bridgeChallenge'
+import { bridgeProgramCommands, bridgePuzzles, challengeMaps, customBridgeLesson, isBridgeBoard, isBridgeProgram, isChallengeWorld } from './bridgeChallenge'
+import type { BridgeCommand, ChallengeWorld } from './bridgeChallenge'
 import type { Program } from './interpreter'
 import Playground from './Playground'
+import { arenaThemes, themes } from './themes'
 import './friendChallenges.css'
 
-type Layout = { title: string; layout_version: 1 | 2 } | { title: string; layout_version: 3; board: string[] }
+type Layout = { title: string; layout_version: 1 | 2 }
+  | { title: string; layout_version: 3; board: string[] }
+  | { title: string; layout_version: 4; board: string[]; map_world: ChallengeWorld }
 type Solve = { id: string; solver_name: string; solved_at: string }
 type Challenge = { id: string; title: string; blokvale_challenge_solves: Solve[] }
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
@@ -122,6 +125,11 @@ const tiles = {
   '.': { name: 'Path', icon: '·', style: 'path' },
   '~': { name: 'Gap', icon: '≈', style: 'gap' },
   R: { name: 'Rock', icon: '◆', style: 'rock' },
+  o: { name: 'Violet warp pad', icon: '◎', style: 'warp-violet' },
+  u: { name: 'Teal warp pad', icon: '◎', style: 'warp-teal' },
+  X: { name: 'Crystal', icon: '◇', style: 'crystal' },
+  m: { name: 'Mirror /', icon: '/', style: 'mirror' },
+  n: { name: 'Mirror \\', icon: '\\', style: 'mirror' },
   F: { name: 'Flag', icon: '⚑', style: 'flag' },
   '^': { name: 'Start facing north', icon: '↑', style: 'start' },
   '>': { name: 'Start facing east', icon: '→', style: 'start' },
@@ -132,13 +140,16 @@ type Tile = keyof typeof tiles
 const tools: { tile: Tile; label: string }[] = [
   { tile: '.', label: 'Path' }, { tile: '~', label: 'Gap' }, { tile: 'R', label: 'Rock' },
   { tile: '^', label: 'Start' }, { tile: 'F', label: 'Flag' },
+  { tile: 'o', label: 'Violet pad' }, { tile: 'u', label: 'Teal pad' }, { tile: 'X', label: 'Crystal' },
+  { tile: 'm', label: 'Mirror /' }, { tile: 'n', label: 'Mirror \\' },
 ]
-const startingBoard = ['.......', '.......', '.......', '.>...F.', '.......', '.......', '.......']
+const mapThemes = { meadow: themes.meadow, ...arenaThemes }
 const emptyProgram: BridgeCommand[] = []
 
 function ChallengeBuilder({ owner }: { owner: string }) {
   const [title, setTitle] = useState('')
-  const [board, setBoard] = useState(startingBoard)
+  const [world, setWorld] = useState<ChallengeWorld>('meadow')
+  const [boards, setBoards] = useState<Partial<Record<ChallengeWorld, string[]>>>({})
   const [tool, setTool] = useState<Tile>('~')
   const [heading, setHeading] = useState<(typeof headings)[number]>('>')
   const [proof, setProof] = useState<BridgeCommand[] | null>(null)
@@ -148,19 +159,26 @@ function ChallengeBuilder({ owner }: { owner: string }) {
   const [error, setError] = useState('')
   const [id, setId] = useState(() => crypto.randomUUID())
   const pending = useRef(false)
-  const valid = isBridgeBoard(board)
+  const board = boards[world] ?? challengeMaps[world].board
+  const mapTheme = mapThemes[world]
+  const valid = isBridgeBoard(board, true)
+
+  const resetPlaytest = () => {
+    setProof(null)
+    setId(crypto.randomUUID())
+    setError('')
+  }
 
   const place = (x: number, y: number) => {
     const tile = tool === '^' ? heading : tool
     if (board[y][x] === tile) return
-    setBoard(board.map((row, rowIndex) => [...row].map((cell, column) => {
+    const updated = board.map((row, rowIndex) => [...row].map((cell, column) => {
       if (rowIndex === y && column === x) return tile
       if ((tool === '^' && /[\^>v<]/.test(cell)) || (tool === 'F' && cell === 'F')) return '.'
       return cell
-    }).join('')))
-    setProof(null)
-    setId(crypto.randomUUID())
-    setError('')
+    }).join(''))
+    setBoards({ ...boards, [world]: updated })
+    resetPlaytest()
   }
 
   const publish = async () => {
@@ -170,7 +188,7 @@ function ChallengeBuilder({ owner }: { owner: string }) {
     setError('')
     try {
       const { error } = await cloud.rpc('blokvale_create_custom_challenge', {
-        expected_owner: owner, challenge_id: id, challenge_title: title.trim(), challenge_board: board, proof,
+        expected_owner: owner, challenge_id: id, challenge_title: title.trim(), challenge_board: board, proof, challenge_world: world,
       })
       if (error) throw error
       setPublished(true)
@@ -178,7 +196,7 @@ function ChallengeBuilder({ owner }: { owner: string }) {
     finally { pending.current = false; setBusy(false) }
   }
 
-  if (testing) return <Playground activity="arena" challenge={customBridgeLesson(board, title.trim() || 'Untitled challenge')} friend={{
+  if (testing) return <Playground activity="arena" challenge={customBridgeLesson(board, title.trim() || 'Untitled challenge', world)} friend={{
     replay: false, commands: proof ?? emptyProgram, backToBuilder: () => setTesting(false),
     finish: program => <button type="button" className="toy-btn small lime" onClick={() => {
       const commands = bridgeProgramCommands(program)
@@ -198,7 +216,13 @@ function ChallengeBuilder({ owner }: { owner: string }) {
     <div className="project-actions"><a className="toy-btn small" href="/challenges">Back to Friend Challenges</a></div>
     <div className="friend-builder">
       <section className="friend-board-panel" aria-label="Build your board">
-        <p>Pick a block, then place it on the board.</p>
+        <label className="friend-heading">Map <select value={world} disabled={busy} onChange={event => {
+          const next = event.target.value
+          if (!isChallengeWorld(next)) return
+          setWorld(next)
+          resetPlaytest()
+        }}>{Object.entries(mapThemes).map(([id, theme]) => <option key={id} value={id}>{theme.name}</option>)}</select></label>
+        <p>{challengeMaps[world].hint} Pick a tile to edit the route.</p>
         <div className="friend-palette" role="group" aria-label="Board blocks">{tools.map(piece =>
           <button type="button" key={piece.tile} className={'toy-btn small' + (tool === piece.tile ? ' lime' : '')}
             aria-pressed={tool === piece.tile} disabled={busy} onClick={() => setTool(piece.tile)}>{piece.label}</button>
@@ -208,7 +232,7 @@ function ChallengeBuilder({ owner }: { owner: string }) {
             const next = headings.find(direction => direction === event.target.value)
             if (next) setHeading(next)
           }}>{headings.map(direction => <option key={direction} value={direction}>{tiles[direction].name}</option>)}</select></label>}
-        <div className="friend-board">{board.map((row, y) => [...row].map((value, x) => {
+        <div className="friend-board" style={{ '--board-ground': mapTheme.tiles[0], '--board-rim': mapTheme.rim } as CSSProperties}>{board.map((row, y) => [...row].map((value, x) => {
           const tile = tiles[value as Tile]
           return <button type="button" key={y * row.length + x} className={'friend-tile ' + tile.style} disabled={busy}
             aria-label={`Row ${y + 1}, column ${x + 1}: ${tile.name}`} onClick={() => place(x, y)}>{tile.icon}</button>
@@ -220,8 +244,8 @@ function ChallengeBuilder({ owner }: { owner: string }) {
             setTitle(event.target.value)
             setId(crypto.randomUUID())
           }} /></label>
-          <p role="status">{!valid ? 'Place a start and a flag to playtest.' : proof
-            ? 'Playtest passed. Your challenge is ready to share.' : 'Playtest with coding blocks and reach the flag to unlock sharing.'}</p>
+          <p role="status">{!valid ? 'Use one start, one flag and exactly two pads of each warp color you place.' : proof
+            ? 'Playtest passed. Your challenge is ready to share.' : 'Playtest your route to unlock sharing. Light every crystal you placed and finish on the flag.'}</p>
           <button type="button" className="toy-btn small" disabled={!valid || busy} onClick={() => setTesting(true)}>{proof ? 'Playtest again' : 'Playtest'}</button>
           <p>Anyone with the link can play and send you their solve.</p>
           <button type="submit" className="toy-btn small lime" disabled={!proof || !title.trim() || busy}>{busy ? 'Creating link…' : 'Create share link'}</button>
@@ -286,11 +310,11 @@ function ChallengePlayer({ challengeId, solveId }: { challengeId: string; solveI
     const controller = new AbortController()
     void (async () => {
       if (solveId) {
-        const { data } = await client.from('blokvale_challenge_solves').select('solver_name,commands,blokvale_challenges(title,layout_version,board)')
+        const { data } = await client.from('blokvale_challenge_solves').select('solver_name,commands,blokvale_challenges(title,layout_version,board,map_world)')
           .eq('challenge_id', challengeId).eq('id', solveId).abortSignal(controller.signal).maybeSingle()
         if (controller.signal.aborted) return
         const layout = readLayout(data?.blokvale_challenges)
-        const commands = layout?.layout_version === 3 ? data?.commands : layout && bridgePuzzles[layout.layout_version].solved
+        const commands = layout && ('board' in layout ? data?.commands : bridgePuzzles[layout.layout_version].solved)
         if (layout && data && isBridgeProgram(commands)) {
           setGame({ layout: { ...layout, title: data.solver_name + ' solved ' + layout.title }, commands })
         }
@@ -299,7 +323,7 @@ function ChallengePlayer({ challengeId, solveId }: { challengeId: string; solveI
         const { data } = await client.rpc('blokvale_get_bridge_challenge', { challenge_id: challengeId }).abortSignal(controller.signal)
         if (controller.signal.aborted) return
         const layout = readLayout(data)
-        if (layout) setGame({ layout, commands: layout.layout_version === 3 ? emptyProgram : bridgePuzzles[layout.layout_version].starter })
+        if (layout) setGame({ layout, commands: 'board' in layout ? emptyProgram : bridgePuzzles[layout.layout_version].starter })
         else setError('This challenge link is unavailable.')
       }
     })()
@@ -311,7 +335,7 @@ function ChallengePlayer({ challengeId, solveId }: { challengeId: string; solveI
   </Page>
   const layout = game?.layout
   const lesson = !layout ? bridgePuzzles[2].lesson
-    : layout.layout_version === 3 ? customBridgeLesson(layout.board, layout.title)
+    : 'board' in layout ? customBridgeLesson(layout.board, layout.title, layout.layout_version === 4 ? layout.map_world : undefined)
     : { ...bridgePuzzles[layout.layout_version].lesson, title: layout.title }
   return <Playground activity="arena" challenge={lesson} friend={{
     replay: !!solveId, commands: game?.commands ?? bridgePuzzles[2].starter,
@@ -324,6 +348,9 @@ function readLayout(data: unknown): Layout | undefined {
   const { title, layout_version } = data
   if (layout_version === 1 || layout_version === 2) return { title, layout_version }
   if (layout_version === 3 && 'board' in data && isBridgeBoard(data.board)) return { title, layout_version, board: data.board }
+  if (layout_version === 4 && 'board' in data && isBridgeBoard(data.board, true) && 'map_world' in data && isChallengeWorld(data.map_world)) {
+    return { title, layout_version, board: data.board, map_world: data.map_world }
+  }
 }
 
 export default function FriendChallenges({ challengeId, solveId }: { challengeId?: string; solveId?: string }) {
