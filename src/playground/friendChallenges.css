@@ -1,6 +1,6 @@
 .friend-create { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .friend-create label, .friend-card label { display: grid; gap: 5px; font-weight: 750; }
-.friend-create input, .friend-card input {
+.friend-create textarea, .friend-create select, .friend-create input, .friend-card input {
   width: 100%; padding: 8px; border: 2px solid var(--ink); border-radius: 9px;
   color: var(--ink); background: white; font: 700 15px/1.2 var(--toy);
 }
@@ -32,3 +32,14 @@
 @media (max-width: 700px) {
   .friend-builder { grid-template-columns: minmax(0, 420px); }
 }
+
+.friend-builder-controls textarea { resize: vertical; }
+.friend-builder-controls small { font-size: 13px; font-weight: 550; line-height: 1.3; }
+.friend-tile { position: relative; }
+.friend-tile.selected { outline: 3px solid var(--ink); }
+.friend-tile-note { position: absolute; top: 2px; right: 2px; background: #ffcd55; border: 1px solid var(--ink); border-radius: 50%; width: 40%; aspect-ratio: 1; display: grid; place-items: center; font-size: 13px; }
+.friend-guide-editor { display: grid; width: 100%; min-width: 0; gap: 8px; padding: 10px; border: 2px solid var(--ink); border-radius: 12px; background: #fff3cb; }
+.friend-guide-editor legend { font-weight: 800; }
+.friend-guide-editor button { justify-self: start; }
+.friend-dialogue p, .friend-intro { overflow-wrap: anywhere; white-space: pre-wrap; }
+.pg-result.friend-dialogue { max-height: 50dvh; overflow: auto; }

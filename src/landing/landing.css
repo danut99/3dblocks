@@ -1,11 +1,14 @@
 /* =========================================================
    Blokvale — toy-style world UI
    ========================================================= */
-.lp-app {
+.lp-app, .arena-sign-in-dialog {
   --ink: #1b211d; --cream: #fbf6e9; --paper: #f1e9d2; --yellow: #f2b632; --blue: #3f7fe0; --lime: #c5ef5a;
   --coral: #ff8a5b; --lilac: #a58bff; --toy: 'Bricolage Grotesque Variable', 'Arial Black', sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace; --drawer: 0px;
-  position: fixed; inset: 0; overflow: clip; color: var(--ink); font-family: 'DM Sans Variable', system-ui, sans-serif;
+  font-family: 'DM Sans Variable', system-ui, sans-serif;
+}
+.lp-app {
+  position: fixed; inset: 0; overflow: clip; color: var(--ink);
 }
 .lp-stage { position: absolute; inset: 0; background: linear-gradient(180deg, #8fc4f2 0%, #bfe0f5 40%, #e9f3e8 70%, #f7e3c9 100%); transition: background .8s; }
 .lp-stage[data-time='sunset'] { background: linear-gradient(180deg, #7d8fe0 0%, #f2a6b5 42%, #f8c28d 70%, #f7d6a8 100%); }

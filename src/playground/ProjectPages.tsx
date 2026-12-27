@@ -254,7 +254,7 @@ export function Arena({ jam, challenge }: { jam: boolean; challenge?: ArenaChall
 
   if (challenge) {
     if (registered || challenge.id === guestArenaChallengeId) {
-      return <Playground key={challenge.id} activity="arena" challenge={challenge} />
+      return <ArenaChallengePlay key={challenge.id} challenge={challenge} registered={registered} />
     }
     return <ProjectPage title={challenge.title}>
       {registered === undefined ? <p role="status">Checking your account…</p> : <>
@@ -279,6 +279,35 @@ export function Arena({ jam, challenge }: { jam: boolean; challenge?: ArenaChall
       {jam ? <IslandJam /> : <ArenaPuzzles registered={registered === true} />}
     </ProjectPage>
   )
+}
+
+function ArenaChallengePlay({ challenge, registered }: { challenge: ArenaChallenge; registered?: boolean }) {
+  const index = arenaChallenges.findIndex(entry => entry.id === challenge.id)
+  const next = index >= 0 ? arenaChallenges[index + 1] : undefined
+  const [wantsNext, setWantsNext] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    if (!wantsNext || !next) return
+    if (registered) navigate(`/arena/${next.id}`)
+    else if (!dialog.current?.open) dialog.current?.showModal()
+  }, [wantsNext, next, registered])
+
+  return <>
+    <Playground activity="arena" challenge={challenge} onNextChallenge={next ? () => {
+      if (registered) navigate(`/arena/${next.id}`)
+      else setWantsNext(true)
+    } : undefined} />
+    {wantsNext && next && <dialog ref={dialog} className="arena-sign-in-dialog" aria-labelledby="arena-next-title"
+      aria-describedby="arena-next-info" onClose={() => setWantsNext(false)}>
+      <h2 id="arena-next-title">{next.title}</h2>
+      <p id="arena-next-info">Sign in to play the next challenge.</p>
+      <div className="card-ctas">
+        <button type="button" className="toy-btn small" autoFocus onClick={() => dialog.current?.close()}>Back to result</button>
+        {registered === undefined ? <p role="status">Checking your account…</p> : <ArenaSignIn challengeId={next.id} />}
+      </div>
+    </dialog>}
+  </>
 }
 
 function ArenaSignIn({ challengeId }: { challengeId?: string }) {

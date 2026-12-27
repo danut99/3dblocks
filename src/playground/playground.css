@@ -352,6 +352,9 @@ a.project-preview { text-decoration: none; }
 .cloud-projects .project-actions { align-items: center; }
 .cloud-projects select { max-width: min(220px, 52vw); font: inherit; }
 .cloud-projects ul { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
-.project-share { position: fixed; width: min(94vw, 410px); padding: 23px; border: 3px solid var(--ink); border-radius: 20px; color: var(--ink); background: #fffaf0; box-shadow: 5px 5px 0 var(--ink); }
-.project-share::backdrop { background: #1b211d80; }
-.project-share h2 { display: flex; align-items: center; gap: 8px; margin: 0 30px 12px 0; font: 900 27px/1 var(--toy); }
+.project-share, .arena-sign-in-dialog { position: fixed; width: min(94vw, 410px); padding: 23px; border: 3px solid var(--ink); border-radius: 20px; color: var(--ink); background: #fffaf0; box-shadow: 5px 5px 0 var(--ink); }
+.project-share::backdrop, .arena-sign-in-dialog::backdrop { background: #1b211d80; }
+.arena-sign-in-dialog { inset: 0; margin: auto; text-align: center; box-shadow: 0 8px 0 var(--ink); }
+.arena-sign-in-dialog .card-ctas { justify-content: center; gap: 12px; margin: 18px 0 5px; }
+.project-share h2, .arena-sign-in-dialog h2 { display: flex; align-items: center; gap: 8px; margin: 0 30px 12px 0; font: 900 27px/1 var(--toy); }
+.arena-sign-in-dialog h2 { justify-content: center; margin-right: 0; }

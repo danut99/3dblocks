@@ -5,6 +5,8 @@ import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MathUtils, O
 import type { Group, InstancedMesh, Mesh, PerspectiveCamera } from 'three'
 import { ObjectModel, Rock, Tree } from '../models'
 import Avatar from '../world/Avatar'
+import { characterLooks } from '../expeditions/islandProject'
+import type { ChallengeGuide } from './bridgeChallenge'
 import type { Look, Motion } from '../world/Avatar'
 import { GRID, key, laserOn } from './levels'
 import type { Cell, Heading, Pose, WorldId } from './levels'
@@ -868,13 +870,14 @@ function BubbleTracker({ head, bubble }: { head: RefObject<Vector3>; bubble: Ref
   return null
 }
 
-export default function PlaygroundScene({ theme, cells, actor, look, orbit, drawerWidth, detailsWidth, building, start, flagGlow, bursts, beam, bubble, tick, onCell, size, inspect, stormlight }: {
+export default function PlaygroundScene({ guides, theme, cells, actor, look, orbit, drawerWidth, detailsWidth, building, start, flagGlow, bursts, beam, bubble, tick, onCell, size, inspect, stormlight }: {
   theme: Theme; cells: Record<string, Cell>; actor: RefObject<Actor>; look: Look; orbit: RefObject<Orbit>; drawerWidth: number; detailsWidth: number
   building: boolean; start: Pose; flagGlow: boolean; bursts: { id: number; x: number; y: number; color: string }[]
   beam: Tile[] | null; bubble: RefObject<HTMLElement | null>; tick: number; onCell: (x: number, y: number) => void
-  size: number; inspect?: (x: number, y: number) => void; stormlight?: boolean
+  guides?: ChallengeGuide[]; size: number; inspect?: (x: number, y: number) => void; stormlight?: boolean
 }) {
   const head = useRef(new Vector3())
+  const guideMotion = useRef<Motion>({ moving: false, wave: 0 })
   const shadow = Math.max(16, size * 2)
   return (
     <Canvas shadows={{ type: PCFShadowMap }} camera={{ fov: 38, position: [0, 30, 30], near: 0.5, far: 400 }} dpr={[1, 1.75]} gl={{ antialias: true, alpha: true }}>
@@ -899,6 +902,16 @@ export default function PlaygroundScene({ theme, cells, actor, look, orbit, draw
       </group>}
       {beam?.slice(1).map((to, index) => <CrystalBeam key={index} from={beam[index]} to={to} size={size} />)}
       {bursts.map((b) => <Burst key={b.id} at={tileToWorld(b.x, b.y, size)} color={b.color} />)}
+      {guides?.map(guide => {
+        const at = tileToWorld(guide.x, guide.y, size)
+        return <group key={key(guide.x, guide.y)} position={[at.x + 0.6, 0.2, at.z - 0.46]} scale={0.58}>
+          <Avatar look={characterLooks[guide.character].look} motion={guideMotion} />
+          <mesh position-y={2.6}>
+            <octahedronGeometry args={[0.26]} />
+            <meshBasicMaterial color="#ffaf23" />
+          </mesh>
+        </group>
+      })}
       <Explorer actor={actor} look={look} head={head} theme={theme} size={size} />
       <BuildCursor active={building || !!inspect} onCell={inspect ?? onCell} start={start} size={size} markStart={building} />
       <Rig orbit={orbit} drawerWidth={drawerWidth} detailsWidth={detailsWidth} boardSize={size} />

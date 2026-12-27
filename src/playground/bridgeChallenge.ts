@@ -2,6 +2,7 @@ import { GRID, parseMap } from './levels'
 import type { ArenaChallenge, ArenaWorld } from './arena'
 import { startState } from './codeBlocks'
 import type { Node, Program } from './interpreter'
+import type { Character } from '../expeditions/maps'
 
 const bridgeCommands = ['bridge', 'move', 'turn-left', 'turn-right', 'jump', 'warp', 'beam', 'rotateMirror'] as const
 const challengeConditions = ['path_ahead', 'blocked_ahead', 'gap_ahead', 'rock_ahead', 'mirror_ahead', 'path_left', 'path_right'] as const
@@ -20,6 +21,32 @@ export function isChallengeWorld(value: unknown): value is ChallengeWorld {
   return typeof value === 'string' && Object.hasOwn(challengeMaps, value)
 }
 export const customBridgeLimit = 32
+export const challengeGuideLimit = 6
+export const challengeInstructionLength = 400
+export const challengeMessageLength = 240
+export type ChallengeGuide = { x: number; y: number; character: Character; message: string }
+export type ChallengeDetails = { instructions: string; block_limit: number; guides: ChallengeGuide[] }
+export const challengeCharacters = ['guide', 'gardener', 'mechanic', 'traveler'] as const
+export const canPlaceChallengeGuide = (tile: string) => tile === '.' || tile === 'F' || tile === 'o' || tile === 'u'
+
+export function readChallengeDetails(data: Record<string, unknown>, board: string[]): ChallengeDetails | undefined {
+  const { instructions = '', block_limit = customBridgeLimit, guides = [] } = data
+  if (typeof instructions !== 'string' || [...instructions].length > challengeInstructionLength
+      || typeof block_limit !== 'number' || !Number.isInteger(block_limit) || block_limit < 1 || block_limit > customBridgeLimit
+      || !Array.isArray(guides) || guides.length > challengeGuideLimit) return
+  const visited = new Set<number>()
+  for (const guide of guides) {
+    if (!guide || typeof guide !== 'object') return
+    const { x, y, character, message } = guide
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= GRID || y < 0 || y >= GRID
+        || !canPlaceChallengeGuide(board[y][x]) || !challengeCharacters.some(value => value === character)
+        || typeof message !== 'string' || !message.trim() || [...message].length > challengeMessageLength) return
+    const position = y * GRID + x
+    if (visited.has(position)) return
+    visited.add(position)
+  }
+  return { instructions, block_limit, guides }
+}
 
 export function isBridgeProgram(value: unknown): value is BridgeCommand[] {
   if (!Array.isArray(value) || !value.length || value.length > customBridgeLimit * 3) return false
@@ -61,15 +88,17 @@ export function isBridgeBoard(value: unknown, expanded = false): value is string
     && [tiles.match(/o/g)?.length ?? 0, tiles.match(/u/g)?.length ?? 0].every(count => count === 0 || count === 2)
 }
 
-export function customBridgeLesson(board: string[], title: string, world?: ChallengeWorld): ArenaChallenge<ChallengeWorld> {
+export function customBridgeLesson(board: string[], title: string, world?: ChallengeWorld, details?: ChallengeDetails): ArenaChallenge<ChallengeWorld> {
   const crystals = board.some(row => row.includes('X'))
+  const objective = crystals ? 'Light every crystal with a beam, then finish on the flag.' : 'Connect coding blocks to guide the explorer to the flag.'
+  const limit = details?.block_limit ?? customBridgeLimit
   return {
     id: 'custom-friend-bridge', world: world ?? 'sky-foundry', title, concept: crystals ? 'Light crystals and reach the flag' : 'Reach the flag',
-    intro: [crystals ? 'Light every crystal with a beam, then finish on the flag.' : 'Connect coding blocks to guide the explorer to the flag.'],
+    intro: details?.instructions ? [details.instructions, objective] : [objective],
     goals: { flag: true, crystals }, finishProgram: true,
     blocks: world ? ['move', 'turn', 'bridge', 'jump', 'warp', 'beam', 'rotateMirror', 'repeat', 'if', 'ifelse'] : ['move', 'turn', 'bridge'],
     conditions: world ? [...challengeConditions] : undefined,
-    map: parseMap(board), par: customBridgeLimit, limit: customBridgeLimit,
+    map: parseMap(board), par: limit, limit,
     hint: world
       ? 'Jump lands two tiles ahead. Warp needs a matching pad. A beam lights crystals and bounces off mirrors.'
       : 'Check which way the explorer is facing. Face a gap before deploying a bridge.',

@@ -16,8 +16,9 @@ import AvatarCreator from '../world/AvatarCreator'
 import { loadFonts } from '../world/labels'
 import { isMuted, setMuted, sfx } from '../world/sfx'
 import { arenaBestKey } from './arena'
+import { characterLooks } from '../expeditions/islandProject'
 import { bridgeWorkspace } from './bridgeChallenge'
-import type { BridgeCommand, ChallengeWorld } from './bridgeChallenge'
+import type { BridgeCommand, ChallengeDetails, ChallengeGuide, ChallengeWorld } from './bridgeChallenge'
 import type { ArenaChallenge } from './arena'
 import { codeTheme, looseBlocks, offerConditions, registerCodeBlocks, startState, toProgram, toPython, toolboxFor } from './codeBlocks'
 import LessonSignIn from './LessonSignIn'
@@ -50,7 +51,7 @@ const arenaTileLabels: Partial<Record<Cell, string>> = {
 
 type Tool = Cell | 'start' | 'erase'
 type Result = { success: boolean; title: string; message: string; stars: number; blocks: number; first: boolean; worldDone?: Course; nextCourse?: Course; solution?: Program }
-type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: ArenaChallenge<ChallengeWorld>; friend?: { replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode; backToBuilder?: () => void } }
+type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: ArenaChallenge<ChallengeWorld>; onNextChallenge?: () => void; friend?: { details?: ChallengeDetails; replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode; backToBuilder?: () => void } }
   | { activity: 'atelier'; project: Draft } | { activity: 'shared'; project: GridSharedProject }
 
 const toolsByWorld: Record<WorldId, { id: Tool; label: string; icon: typeof Flag }[]> = {
@@ -143,6 +144,13 @@ export default function Playground(props: Props) {
   const [count, setCount] = useState<number | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [bursts, setBursts] = useState<{ id: number; x: number; y: number; color: string }[]>([])
+  const [speaker, setSpeaker] = useState<ChallengeGuide | null>(null)
+  const resumeGuide = useRef<(() => void) | null>(null)
+  const closeGuide = useCallback(() => {
+    resumeGuide.current?.()
+    resumeGuide.current = null
+    setSpeaker(null)
+  }, [])
   const [bubble, setBubble] = useState<string | null>(null)
   const [compost, setCompost] = useState<CompostState>('idle')
   const [drawerWidth, setDrawerWidth] = useState(0)
@@ -206,6 +214,7 @@ export default function Playground(props: Props) {
   }, [running, hasLasers])
 
   const stop = () => {
+    closeGuide()
     runToken.current++
     setRunning(false)
     setTesting(null)
@@ -215,6 +224,7 @@ export default function Playground(props: Props) {
   }
 
   const resetWorld = useCallback((which = map) => {
+    closeGuide()
     runToken.current++
     setRunning(false)
     setCells({ ...which.cells })
@@ -225,7 +235,7 @@ export default function Playground(props: Props) {
     setActiveId(null)
     actor.current = { ...which.start, action: 'idle', stamp: actor.current.stamp + 1, duration: 0.01, cheer: false, scan: actor.current.scan }
     workspace.current?.highlightBlock(null)
-  }, [map, usesCount])
+  }, [map, usesCount, closeGuide])
 
   useEffect(() => { resetWorld(); setResult(null) }, [resetWorld])
 
@@ -270,6 +280,7 @@ export default function Playground(props: Props) {
     resize.observe(host.current)
     return () => {
       runToken.current++
+      resumeGuide.current?.()
       resize.disconnect()
       bin?.dispose()
       ws.dispose()
@@ -390,6 +401,7 @@ export default function Playground(props: Props) {
 
   const play = async (current: Program, testMap: MapDef, token: number): Promise<Outcome> => {
     const ws = workspace.current!
+    const guides = new Set(friend?.details?.guides)
     const steps = execute(current, createWorld(testMap), goals, lesson.finishProgram)
     let failure = ''
     for (;;) {
@@ -502,6 +514,18 @@ export default function Playground(props: Props) {
           failure = event.message
           break
       }
+      if (guides.size && runToken.current === token &&
+          (event.type === 'move' || event.type === 'jump' || event.type === 'slide' || event.type === 'warp')) {
+        for (const guide of guides) {
+          if (guide.x !== event.x || guide.y !== event.y) continue
+          guides.delete(guide)
+          await new Promise<void>(resolve => {
+            resumeGuide.current = resolve
+            setSpeaker(guide)
+          })
+          break
+        }
+      }
     }
   }
 
@@ -563,12 +587,17 @@ export default function Playground(props: Props) {
       style={{ '--drawer': `${drawerWidth}px`, '--course': accent } as CSSProperties}>
       <div className="lp-stage" style={{ background: theme.sky }}>
         {fontsReady && (
-          <Scene theme={theme} cells={cells} actor={actor} look={look} orbit={orbit} drawerWidth={drawerWidth} detailsWidth={detailsWidth} building={building}
+          <Scene guides={friend?.details?.guides} theme={theme} cells={cells} actor={actor} look={look} orbit={orbit} drawerWidth={drawerWidth} detailsWidth={detailsWidth} building={building}
             start={map.start} stormlight={skybridge} flagGlow={result?.success ?? false} bursts={bursts} beam={beam} bubble={bubbleRef} tick={tick} onCell={editCell}
             size={(maps[testing ?? variant] ?? map).size ?? GRID} inspect={isArena ? (x, y) => { setInspected({ x, y }); setLessonOpen(true) } : undefined} />
         )}
       </div>
 
+      {speaker && <section className="pg-result friend-dialogue" role="dialog" aria-labelledby="friend-speaker" aria-describedby="friend-message">
+        <h2 id="friend-speaker">{characterLooks[speaker.character].name}</h2>
+        <p id="friend-message">{speaker.message}</p>
+        <button type="button" className="toy-btn small lime" autoFocus onClick={closeGuide}>Continue</button>
+      </section>}
       <div ref={bubbleRef} className={`pg-bubble${bubble ? ' on' : ''}`} aria-live="polite"><span>{bubble}</span></div>
 
       <header className="hud-top">
@@ -666,7 +695,9 @@ export default function Playground(props: Props) {
             </label>
           ) : <h2>{isSandbox ? projectTitle : lesson.title}</h2>}
           {friend?.replay && <p className="card-body">Press Run to replay the solution.</p>}
-          {!readOnly && lesson.intro.map((line) => <p key={line} className="card-body">{line}</p>)}
+          {(!readOnly || friend?.replay) && lesson.intro.map((line, index) => (
+            <p key={index} className={friend ? 'card-body friend-intro' : 'card-body'}>{line}</p>
+          ))}
           {firstLesson && <>
             <p className="card-body">Using a keyboard? On the toolbox block, press <kbd>Enter</kbd>, <kbd>↑</kbd>, then <kbd>Enter</kbd> to snap it in. You can also press <kbd>Enter</kbd> on <strong>Add move forward</strong> each time you want another block.</p>
             <button type="button" className="toy-btn small" disabled={!fontsReady} onClick={() => {
@@ -800,7 +831,10 @@ export default function Playground(props: Props) {
                   <button type="button" className="toy-btn lime small" onClick={() => openLesson(nextLesson.id)}>Next: {nextLesson.title} <ArrowRight size={14} /></button>
                 )}
                 {canEdit && <button type="button" className="toy-btn lime small" onClick={() => { resetWorld(); setResult(null); setMode('build') }}><Hammer size={14} /> Build more</button>}
-                {isArena && !friend?.backToBuilder && <button type="button" className="toy-btn lime small" onClick={() => navigate(friend ? '/challenges' : '/arena')}>More challenges <ArrowRight size={14} /></button>}
+                {isArena && props.onNextChallenge && (
+                  <button type="button" className="toy-btn lime small" onClick={props.onNextChallenge}>Next challenge <ArrowRight size={14} /></button>
+                )}
+                {isArena && !props.onNextChallenge && !friend?.backToBuilder && <button type="button" className="toy-btn lime small" onClick={() => navigate(friend ? '/challenges' : '/arena')}>More challenges <ArrowRight size={14} /></button>}
               </>
             ) : (
               <>
