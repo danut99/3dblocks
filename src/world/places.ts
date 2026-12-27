@@ -37,6 +37,16 @@ const rawPlaces: Place[] = [
     chips: ['Runs in your browser', 'Real coding ideas', 'Free to start'],
   },
   {
+    id: 'portal', group: 'community', title: 'Meadow Portal', color: '#8fd14f', x: 0, z: -39, radius: 3.6,
+    teaser: 'Step through to learn coding across seven worlds.',
+    eyebrow: 'Coding lessons',
+    body: [
+      'Start with First steps, then unlock new worlds as you solve puzzles and build your coding skills.',
+    ],
+    chips: ['Seven worlds', 'Guided lessons'],
+    ctas: [{ label: 'Start coding lessons', action: 'meadow' }],
+  },
+  {
     id: 'workshop', group: 'learn', title: 'Block Workshop', color: '#f0703f', x: -15, z: 19, radius: 3.8,
     teaser: 'See how one block becomes real code.',
     eyebrow: 'How blocks work',
@@ -57,16 +67,6 @@ const rawPlaces: Place[] = [
     ],
     chips: ['Build', 'Code', 'Share'],
     ctas: [{ label: 'Open My Projects', action: 'atelier' }, { label: 'New project', action: 'newProject' }],
-  },
-  {
-    id: 'portal', group: 'community', title: 'Meadow Portal', color: '#8fd14f', x: 0, z: -39, radius: 3.6,
-    teaser: 'Step through to learn coding across seven worlds.',
-    eyebrow: 'Coding lessons',
-    body: [
-      'Start with First steps, then unlock new worlds as you solve puzzles and build your coding skills.',
-    ],
-    chips: ['Seven worlds', 'Guided lessons'],
-    ctas: [{ label: 'Start coding lessons', action: 'meadow' }],
   },
   {
     id: 'arena', group: 'learn', title: 'Quest Arena', color: '#f2b632', x: -16, z: -14.5, radius: 4,

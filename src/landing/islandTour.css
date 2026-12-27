@@ -23,9 +23,25 @@
 }
 .tour-flag::after { content: ''; position: absolute; bottom: -16px; border: 8px solid transparent; border-bottom: 0; border-top: 11px solid var(--ink); }
 .tour-flag:hover { background: var(--lime); }
+.tour-flag-labeled {
+  width: 170px; height: 44px; display: flex; justify-content: center; gap: 6px; border-radius: 18px;
+  padding-inline: 8px; font: 850 13px/1 var(--toy); white-space: nowrap;
+}
+.tour-flag-labeled svg { flex: 0 0 auto; }
+.tour-flag-labeled::after { left: calc(50% - 8px); }
+.tour-flag-ahead, .tour-flag-labeled[data-ahead]::after, .tour-flag-labeled[data-ahead] span:not(.tour-flag-ahead) { display: none; }
+.tour-flag-labeled[data-ahead] .tour-flag-ahead { display: inline; }
+.portal-walk-controls {
+  flex-direction: column; gap: 9px; width: max-content; max-width: calc(100% - 24px); white-space: normal; text-align: center;
+}
+.portal-walk-controls .toy-btn {
+  justify-content: center; width: 100%; padding: 0 15px; color: var(--ink); background: var(--yellow);
+  border: 2px solid var(--ink); border-radius: 13px; font-weight: 850; text-decoration: none;
+}
 .tour-options { margin-top: 15px; display: flex; flex-wrap: wrap; gap: 7px 10px; font: 700 15px var(--toy); }
 .tour-options:empty { display: none; }
 .tour-stop .toy-btn { width: 100%; }
+.portal-choices .portal-next { margin: 10px 0 16px; font-size: 14px; }
 @media (prefers-reduced-motion: no-preference) {
   .tour-flag svg { animation: tour-bob 1.6s ease-in-out infinite; }
   @keyframes tour-bob { 50% { translate: 0 -3px; } }

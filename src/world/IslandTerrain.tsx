@@ -7,17 +7,9 @@ import type { Group } from 'three'
 import { canvasTexture, fonts, ink, useCanvasTexture } from './labels'
 import { places, spawn } from './places'
 import {
-  allPathSamples, bridges, edgePoint, groundHeight, hill, insideIslet, insideMain, islet, main, onBridge, outline, paths,
-  pathDistance, plazas, pond, riverDistance, riverWidth, S,
+  bridges, edgePoint, groundHeight, hill, insideIslet, insideMain, islet, main, onBridge, outline, paths,
+  pathDistance, plazas, pond, random, riverDistance, riverWidth, roadStones, roadStoneSurface, S,
 } from './terrain'
-
-function random(seed: number) {
-  let state = seed
-  return () => {
-    state = (Math.imul(1664525, state) + 1013904223) >>> 0
-    return state / 4294967296
-  }
-}
 
 const c = new Color()
 const grassA = new Color('#8fd16a')
@@ -242,12 +234,11 @@ const placeFlower = (i: number, d: Object3D, mesh: InstancedMesh) => {
 
 /* ---------- Paths ---------- */
 
-const stones = allPathSamples.filter((p) => !onBridge(p.x, p.z) && (insideMain(p.x, p.z, 0.98) || insideIslet(p.x, p.z)) && riverDistance(p.x, p.z) > riverWidth / 2 + 0.2)
 const placeStone = (i: number, d: Object3D) => {
-  const p = stones[i]
-  const j = random(i + 11)
-  d.position.set(p.x + (j() - 0.5) * 0.3, groundHeight(p.x, p.z) + 0.04, p.z + (j() - 0.5) * 0.3)
-  d.rotation.set(0, j() * 3, 0); d.scale.set(1 + j() * 0.3, 1, 0.85 + j() * 0.3)
+  const { x, y, z, angle, scaleX, scaleZ } = roadStones[i]
+  d.position.set(x, y, z)
+  d.rotation.set(0, angle, 0)
+  d.scale.set(scaleX, 1, scaleZ)
 }
 /** Lamp posts every few steps along the main avenue, alternating sides. */
 export const lamps = paths[0].filter((_, i) => i % 6 === 3).map((p, i) => {
@@ -660,8 +651,8 @@ const Ground = memo(function Ground({ onWalk, detail }: { onWalk: (x: number, z:
           {plazaSeats(i).map(({ angle, radius }) => <Seat key={angle} angle={angle} radius={radius} />)}
         </group>
       ))}
-      <Instanced count={stones.length} place={placeStone} ground>
-        <cylinderGeometry args={[0.66, 0.7, 0.08, 7]} />
+      <Instanced count={roadStones.length} place={placeStone} ground>
+        <cylinderGeometry args={[roadStoneSurface.radius, roadStoneSurface.baseRadius, roadStoneSurface.depth, roadStoneSurface.sides]} />
         <meshStandardMaterial color="#f4e7c8" roughness={0.9} />
       </Instanced>
       <Instanced count={scenery.round.length} place={placeTrunk} castShadow>

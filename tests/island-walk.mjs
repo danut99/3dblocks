@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { CylinderGeometry, Mesh, Raycaster, Vector3 } from 'three'
 
 // Use the same geometry and collision footprints as the 3D scene, without a WebGL context.
 const server = await createServer({
@@ -7,7 +8,7 @@ const server = await createServer({
   optimizeDeps: { noDiscovery: true }, appType: 'custom',
 })
 try {
-  const { paths, pathDistance, walkable } = await server.ssrLoadModule('/src/world/terrain.ts')
+  const { groundHeight, heightAt, onBridge, paths, pathDistance, roadStones, roadStoneSurface, walkable } = await server.ssrLoadModule('/src/world/terrain.ts')
   const { places, placeEntrance, spawn } = await server.ssrLoadModule('/src/world/places.ts')
   const { blocked, canStand, setBuiltPlaces } = await server.ssrLoadModule('/src/world/colliders.ts')
   const { walkRoute } = await server.ssrLoadModule('/src/world/tourRoute.ts')
@@ -29,6 +30,32 @@ try {
       current = point
     }
   }
+
+  const { radius, baseRadius, depth, sides } = roadStoneSurface
+  const stoneGeometry = new CylinderGeometry(radius, baseRadius, depth, sides)
+  const stoneMeshes = roadStones.map(stone => {
+    const mesh = new Mesh(stoneGeometry)
+    mesh.position.set(stone.x, stone.y, stone.z)
+    mesh.rotation.y = stone.angle
+    mesh.scale.set(stone.scaleX, 1, stone.scaleZ)
+    mesh.updateMatrixWorld()
+    return mesh
+  })
+  const down = new Vector3(0, -1, 0)
+  const ray = new Raycaster()
+  for (const stone of roadStones) {
+    for (const offset of [-0.75, -0.3, 0, 0.3, 0.75]) {
+      const x = stone.x + offset
+      const z = stone.z + offset / 3
+      if (onBridge(x, z)) continue
+      ray.set(new Vector3(x, 10, z), down)
+      const top = ray.intersectObjects(stoneMeshes).find(hit => hit.face.normal.y > 0.99)?.point.y ?? -Infinity
+      assert(Math.abs(heightAt(x, z) - Math.max(groundHeight(x, z), top)) < 1e-6,
+        'Walking height does not match the stepping stones at ' + [x, z])
+    }
+  }
+  stoneGeometry.dispose()
+  console.log('Passed walking height against the rendered stepping-stone tops.')
 
   for (const built of [false, true]) {
     setBuiltPlaces(() => built)
@@ -71,6 +98,7 @@ try {
   }
   console.log('Passed', approaches, 'approaches from beside lamps, seats and plaza landmarks.')
 
+  assert.deepEqual(places.map(({ id }) => id), ['gate', 'portal', 'workshop', 'lab', 'arena', 'school', 'cafe', 'park'])
   const built = new Set()
   let player = spawn
   for (const place of places) {

@@ -6,6 +6,14 @@ import { CatmullRomCurve3, Vector3 } from 'three'
 
 export type Point = { x: number; z: number }
 
+export function random(seed: number) {
+  let state = seed
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0
+    return state / 4294967296
+  }
+}
+
 /** One knob to make the whole island bigger or smaller. */
 export const S = 1.3
 
@@ -137,13 +145,66 @@ export function groundHeight(x: number, z: number) {
   return y
 }
 
+export const roadStoneSurface = { radius: 0.66, baseRadius: 0.7, depth: 0.08, sides: 7 }
+
+// Share the exact rendered stepping-stone positions with the walking surface.
+export const roadStones = allPathSamples
+  .filter(p => !onBridge(p.x, p.z) && (insideMain(p.x, p.z, 0.98) || insideIslet(p.x, p.z)) && riverDistance(p.x, p.z) > riverWidth / 2 + 0.2)
+  .map((p, i) => {
+    const jitter = random(i + 11)
+    const x = p.x + (jitter() - 0.5) * 0.3
+    const z = p.z + (jitter() - 0.5) * 0.3
+    const angle = jitter() * 3
+    const scaleX = 1 + jitter() * 0.3
+    const scaleZ = 0.85 + jitter() * 0.3
+    const y = groundHeight(p.x, p.z) + roadStoneSurface.depth / 2
+    return { x, y, z, angle, scaleX, scaleZ, cos: Math.cos(angle), sin: Math.sin(angle) }
+  })
+
+const stoneSector = 2 * Math.PI / roadStoneSurface.sides
+const stoneEdges = Array.from({ length: roadStoneSurface.sides }, (_, i) => {
+  const angle = (i + 0.5) * stoneSector
+  return { x: Math.sin(angle), z: Math.cos(angle) }
+})
+const stoneApothem = roadStoneSurface.radius * Math.cos(stoneSector / 2)
+const stoneBucketSize = 2
+const stoneBucket = (value: number) => Math.floor(value / stoneBucketSize)
+const stoneBuckets = new Map<string, typeof roadStones>()
+for (const stone of roadStones) {
+  const reach = roadStoneSurface.radius * Math.max(stone.scaleX, stone.scaleZ)
+  for (let x = stoneBucket(stone.x - reach); x <= stoneBucket(stone.x + reach); x++) {
+    for (let z = stoneBucket(stone.z - reach); z <= stoneBucket(stone.z + reach); z++) {
+      const key = x + ',' + z
+      const bucket = stoneBuckets.get(key)
+      if (bucket) bucket.push(stone)
+      else stoneBuckets.set(key, [stone])
+    }
+  }
+}
+
+function roadStoneHeightAt(x: number, z: number) {
+  let top = -Infinity
+  const nearby = stoneBuckets.get(stoneBucket(x) + ',' + stoneBucket(z))
+  if (!nearby) return top
+  for (const stone of nearby) {
+    const dx = x - stone.x
+    const dz = z - stone.z
+    const localX = (dx * stone.cos - dz * stone.sin) / stone.scaleX
+    const localZ = (dx * stone.sin + dz * stone.cos) / stone.scaleZ
+    if (stoneEdges.every(edge => localX * edge.x + localZ * edge.z <= stoneApothem)) {
+      top = Math.max(top, stone.y + roadStoneSurface.depth / 2)
+    }
+  }
+  return top
+}
+
 export function heightAt(x: number, z: number) {
   const bridge = onBridge(x, z)
   if (bridge) {
     const t = bridge.along / bridge.bridge.length + 0.5
     return bridge.bridge.arch * Math.sin(Math.PI * t) + (bridge.bridge.sky ? 0.05 : 0.14)
   }
-  return groundHeight(x, z)
+  return Math.max(groundHeight(x, z), roadStoneHeightAt(x, z))
 }
 
 export function walkable(x: number, z: number) {

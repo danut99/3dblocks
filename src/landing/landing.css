@@ -266,6 +266,8 @@
 .lp-stage[data-time='night'] ~ .intro .intro-lead { color: var(--cream); text-shadow: 0 1px 5px var(--ink); }
 .intro .toy-btn.huge { margin-top: auto; height: clamp(64px, 9vh, 78px); }
 .intro-alt { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 18px; font: 800 17px/1.2 var(--toy); }
+.intro-hint { margin: 16px 0 0; color: var(--ink); font-size: 15px; font-weight: 700; }
+.intro-hint + .intro-alt { margin-top: 6px; }
 .intro-alt a { display: inline-flex; gap: 8px; align-items: center; padding: 10px 4px; color: var(--ink); text-decoration: none; border-radius: 6px; }
 .intro-alt a:hover, .intro-alt a:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
 .intro-alt span { font-size: 24px; }

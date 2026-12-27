@@ -123,3 +123,65 @@ Thanks for testing the extra move. You’re right: all four blocks should run, a
 **Danik’s reply**
 
 “Keep building” leaves the next part a bit of a mystery. I’d try “Build the Workshop” and add a hint that you get to repaint its roof. That gives people a concrete reason to keep going after they name the gate.
+
+### Juned Ahmed Mohd
+
+> Nice Work!
+>
+> One minor suggestion, when walking using WASD works.... It might also be useful to pair it with mouse to change direction.
+>
+> W moves forward in the direction mouse points to.... A and D move sideway (perpendicular to direction from mouse).... D is backwards / opposite direction of W. That could make moving around the island easier.
+>
+> Please let me know if I am missing something.... This looks good. Congratulations.
+
+**Danik’s reply**
+
+Thanks, Juned! You can right-drag to rotate the camera while walking, but that’s easy to miss. I see what you mean about having W follow where you’re looking, with A and D strafing and S backing up. That would make the controls feel more familiar.
+
+### APIHub
+
+> I'd probably start from a story template before touching a blank map — having a goal already there makes experimenting feel way less intimidating. Congrats on getting it playable!
+
+**Danik’s reply**
+
+Thanks! A story template gives you something to poke at right away. I’d love for someone to open one, change what a character says, and see their version play out within the first minute.
+
+### On Barry
+
+> Just opened it — the welcome island loads instantly, no sign-up, which is exactly the hard part for browser toys and you nailed it.
+>
+> One honest pause: the first screen gives me three doors — "Start exploring", "Start coding lessons", and "Create your own island" — with no hint which one a first-timer should pick, or how long each takes. I stood there longer than I'd like to admit deciding whether exploring first would spoil the lessons, or whether jumping straight to my own island would skip something I needed.
+>
+> What I wanted next was the empty island, to see how fast I could go from nothing to something that felt like mine. A tiny "start here, 2 minutes" nudge on one of the three would have gotten me moving sooner.
+>
+> I'm building a small free web toy too, so I know how much one specific comment means at this stage. Nice work shipping it playable.
+
+**Danik’s reply**
+
+Thanks for telling me where you paused. I intended **Start exploring** to be the first stop. It takes you straight to building the welcome gate and putting your own name on it. The other two are shortcuts, and you can use either one right away. A small “Start here” cue would have made that clearer. How quickly you can make a blank island feel like yours is something I’d like to watch someone try.
+
+### Yagnik Barasiya
+
+> One idea for when share links work: let people send a friend a broken island. One bridge is missing a block, the friend fixes it, and only then can they cross and see what you built. The first thing they do is code, and they do it because they want to get to the other side.
+
+**Danik’s reply**
+
+I like the missing bridge idea. You open a friend’s island, see something across the water, and suddenly you have a reason to figure out what the block does. That would be a fun little challenge to send someone.
+
+### Jan Sytze Heegstra
+
+> Letting people name the gate and see the sign change is a nice first win. After that there are three ways to go: the island, the lessons, or your own map. I would ask testers one thing, what did you think you had to do right after the gate? If the answers are all over the place, point to one of the three. If you want more people to walk through the demo, web games can be listed on testmybuild.app. I run it, and people who build things try each other's work there.
+
+**Danik’s reply**
+
+“What did you think you had to do right after the gate?” is a good test. The next stop in the current build is the Workshop, so I’m curious whether people pick up on that on their own. Thanks for the tip about TestMyBuild, too.
+
+### Playtester feedback on controls and coding
+
+> Im liking it, first lil bug i found is that for me the first time when i switched from wink to cool face, the sunglasses come out really thin and distorted. And the circle where your character goes to when you click on a place like the welcome center also distorts and shakes. But apart from that, i like the way you're simplifying the concepts, and I think when i was in middle school my CS class ran a similar program first with blocks. Repetition is by far the most important thing when learning to code so I like the fact that you make the user do the same thing over and over again so they really get it. I'm guessing that the actual full game you start out changing more things per block, because i think students can learn a little quicker than just one change per block and it would at least get them to remember what they did with their code. I also think that the code section is a little small and could do with some extra space. But apart from that I like the concept, and I love the vibe of the town.
+
+**Danik’s reply**
+
+Thanks for catching both bugs. I fixed the sunglasses flattening when switching from Wink to Cool and the destination ring shaking while you walk toward it.
+
+I’m starting with one visible change at a time so it’s easy to see what each block does. I want to give players more room to experiment once they’ve made a few changes on their own. When the coding area felt small, was it the space for arranging blocks or the space for seeing what happened when you ran them?

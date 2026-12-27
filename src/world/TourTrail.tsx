@@ -10,7 +10,6 @@ import type { PlayerState, WalkTarget } from './World'
 export type Trail = {
   goal: Point
   flag: RefObject<HTMLButtonElement | null>
-  walk: RefObject<(() => void) | null>
   onArrival?: () => void
 }
 
@@ -30,7 +29,7 @@ export default function TourTrail({ trail, player, walkTo }: {
     const p = player.current
     const dots = beads.current
     if (!p || !dots) return
-    const { goal, flag, walk, onArrival } = trail
+    const { goal, flag, onArrival } = trail
     if (onArrival && distance(p, goal) < (walkTo.current?.at(-1) === goal ? 0.3 : 1.15)) {
       onArrival()
       return
@@ -39,9 +38,16 @@ export default function TourTrail({ trail, player, walkTo }: {
     if (flag.current) {
       screen.set(goal.x, heightAt(goal.x, goal.z) + 1.45, goal.z).project(camera)
       const behind = screen.z > 1
-      const x = MathUtils.clamp((1 + (behind ? -screen.x : screen.x)) * size.width / 2, 55, size.width - 55)
+      const labeled = flag.current.classList.contains('tour-flag-labeled')
+      const inset = labeled ? 95 : 55
+      let x = MathUtils.clamp((1 + (behind ? -screen.x : screen.x)) * size.width / 2, inset, size.width - inset)
       const top = Math.abs(x - size.width / 2) < 265 ? 200 : 109
-      const y = MathUtils.clamp(behind ? size.height : (1 - screen.y) * size.height / 2, top, size.height - 122)
+      const projectedY = behind ? size.height : (1 - screen.y) * size.height / 2
+      // Keep the off-screen portal cue clear of the gate sign.
+      const ahead = labeled && projectedY < top && Math.abs(x - size.width / 2) < 145
+      flag.current.toggleAttribute('data-ahead', ahead)
+      if (ahead) x = Math.min(size.width - inset, size.width / 2 + 235)
+      const y = MathUtils.clamp(projectedY, top, size.height - 122)
       flag.current.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-50%)'
     }
 
@@ -59,8 +65,6 @@ export default function TourTrail({ trail, player, walkTo }: {
         plannedFrom.current = { x: p.x, z: p.z }
       }
     }
-    walk.current = () => { walkTo.current = walkRoute(p, goal) }
-
     let count = 0, offset = 0.75
     let a: Point = p
     for (const b of path.current) {

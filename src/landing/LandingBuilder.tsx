@@ -114,7 +114,6 @@ export default function LandingBuilder() {
   const guide = tutorial?.step === 'tour' || tutorial?.step === 'life' ? null : tutorial
   const walking = tour?.phase === 'walk' || tour?.phase === 'enter'
   const flag = useRef<HTMLButtonElement>(null)
-  const walkToFlag = useRef<(() => void) | null>(null)
   const goal = useMemo(() => tour && (tour.phase === 'enter' ? placeById.portal : placeEntrance(placeById[tour.site])), [tour?.site, tour?.phase])
   const practice = useMemo(() => guide?.replay ? practiceIsland(guide) : null, [guide])
   const mode: Mode = demoModel ? 'watch' : 'build'
@@ -220,7 +219,7 @@ export default function LandingBuilder() {
     previous.current = initial
     setPlayerModel(initial)
     // Older saves can still point at the old choice screen or workshop step.
-    const saved = loadJson<(Omit<Guide, 'step'> & { step: Guide['step'] | 'choose' }) | Tour | LifeTourState | 'workshop' | 'building' | 'done' | null>(guideKey, null)
+    const saved = loadJson<(Omit<Guide, 'step'> & { step: Guide['step'] | 'choose' | 'built' }) | Tour | LifeTourState | 'workshop' | 'building' | 'done' | null>(guideKey, null)
     if ((saved === 'workshop' || saved === 'building') && initial.places.gate) {
       setTutorial(startWalk(initial, player.current))
       setView('play')
@@ -248,7 +247,7 @@ export default function LandingBuilder() {
       ['welcome', 'drag', 'built', 'name', 'choose'].includes(saved.step)) {
       const needsGate = saved.step !== 'welcome' && saved.step !== 'drag'
       if (saved.replay || needsGate === !!initial.places.gate) {
-        setTutorial({ ...saved, step: saved.step === 'choose' ? 'name' : saved.step })
+        setTutorial({ ...saved, step: saved.step === 'choose' || saved.step === 'built' ? 'name' : saved.step })
         setView('guide')
         player.current.heading = Math.PI
       }
@@ -413,10 +412,14 @@ export default function LandingBuilder() {
     setFocus(id)
   }
 
+  const followTour = () => {
+    if (goal && walking) walkTo.current = walkRoute(player.current, goal)
+  }
+
   const activate = (id: PlaceId) => {
     if (lifeTour) return
     if (tour) {
-      if (walking && id === tour.site) walkToFlag.current?.()
+      if (id === tour.site) followTour()
       return
     }
     if (mode === 'watch') stopWatching()
@@ -637,7 +640,7 @@ export default function LandingBuilder() {
     if (!readModel(ws).places[tour.site]) {
       saveTourBlock(ws, typeOfPlace(tour.site), fields)
     }
-    advanceTour('reveal')
+    advanceTour('built')
   }
 
   // Save synchronously so a reload immediately after a snap or keystroke is safe.
@@ -651,12 +654,6 @@ export default function LandingBuilder() {
     setPlayerModel(readModel(ws))
     localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
   }
-
-  useEffect(() => {
-    if (guide?.step !== 'built') return
-    const timeout = window.setTimeout(() => updateGuide({ ...guide, step: 'name' }), 2000)
-    return () => window.clearTimeout(timeout)
-  }, [guide, updateGuide])
 
   const enterIsland = () => {
     orbit.current.zoom = 1
@@ -728,7 +725,7 @@ export default function LandingBuilder() {
   const cardBuilt = openCard ? !!model.places[openCard] : false
   const nearPlace = near ? placeById[near] : null
   const playing = !tutorial && (view === 'play' || view === 'overview')
-  const cameraOffset = lifeTour ? 450 : tour ? (walking || tour.phase === 'reveal' ? 0 : 450) : guide ? (guide.step === 'built' ? 0 : 450) : drawerWidth
+  const cameraOffset = tour ? (walking ? 0 : 450) : guide || lifeTour ? 450 : drawerWidth
 
   return (
     <div className={`lp-app view-${view}${tour || lifeTour ? ' touring' : ''}${drawerOpen ? ' drawer-open' : ''}${leaving ? ' leaving' : ''}`}
@@ -736,11 +733,10 @@ export default function LandingBuilder() {
       <div className="lp-stage" data-time={model.life.time}>
         {fontsReady && (
           <World model={model} focus={guide ? 'gate' : tour ? (walking ? null : tour.site) : watchPlace ?? focus} near={near} drawerWidth={cameraOffset} view={view} look={look} player={player} walkTo={walkTo} orbit={orbit}
-            tourSite={tour?.site} trail={goal && walking ? { goal, flag, walk: walkToFlag, onArrival: tour.phase === 'walk' ? () => advanceTour('arrive') : undefined } : undefined}
+            tourSite={tour?.site} trail={goal && walking ? { goal, flag, onArrival: tour.phase === 'walk' ? () => advanceTour('arrive') : undefined } : undefined}
             teleportCount={teleportCount} inputEnabled={(playing || walking) && !leaving && !listOpen && !mapOpen && !resetOpen && mode === 'build'} pins={pins}
             onNear={onNear} onActivate={activate} onWalkStart={onWalkStart} onPortal={() => enterMeadow()}
             watchPlace={watchPlace} onWatchCameraReady={onWatchCameraReady} onWatchBuildComplete={onWatchBuildComplete}
-            onTourBuilt={tour?.phase === 'reveal' ? () => advanceTour('built') : undefined}
             previewBuild={tour?.phase === 'built'}
             previewLife={!!lifeTour}
             fallback={<PlacesList onCta={runCta} />} />
@@ -937,10 +933,12 @@ export default function LandingBuilder() {
         <main className="intro">
           <h1 className="intro-title">Welcome to <span>Blokvale.</span></h1>
           <p className="intro-lead">A playful place to learn coding, build 3D worlds and let your imagination grow.</p>
-          <button type="button" className="toy-btn yellow huge" onClick={start}>
+          <button type="button" className="toy-btn yellow huge" onClick={start}
+            aria-describedby={builtCount === 0 ? 'intro-hint' : undefined}>
             <span className="huge-icon"><Play size={22} fill="currentColor" /></span>
             {builtCount > 0 ? `Continue exploring · ${builtCount}/${places.length}` : 'Start exploring'}
           </button>
+          {builtCount === 0 && <p className="intro-hint" id="intro-hint">First time? Build your world, one block at a time.</p>}
           <nav className="intro-alt" aria-label="Learn and create">
             <a href="/meadow" onClick={(event) => { event.preventDefault(); navigate('/meadow') }}><BookOpen size={19} /> Start coding lessons</a>
             <span aria-hidden="true">·</span>
@@ -953,7 +951,7 @@ export default function LandingBuilder() {
         <AvatarCreator look={look} onChange={setLook} onDone={finishAvatar} />
       )}
 
-      {tour && <IslandTour tour={tour} model={playerModel} flag={flag} walk={() => walkToFlag.current?.()}
+      {tour && <IslandTour tour={tour} model={playerModel} flag={flag} walk={followTour}
         advance={advanceTour} edit={fields => updateGuide({ ...tour, fields })} snap={buildStop}
         changePaint={changeStop} next={keepBuilding} activity={runCta} leave={finishGuide} />}
       {lifeTour && <LifeTour tour={lifeTour} edit={fields => updateGuide({ ...lifeTour, fields })} snap={applyLife}
@@ -962,15 +960,15 @@ export default function LandingBuilder() {
           else updateGuide({ ...lifeTour, index: lifeTour.index + 1, applied: false, fields: undefined })
         }} />}
       {guide && (
-        <FirstGate guide={guide} explorer={look.name}
+        <FirstGate guide={guide} explorer={look.name} nextPlace={next && placeById[next.id]}
           advance={(step) => updateGuide({ ...guide, step })}
           onSnap={() => {
             if (guide.replay) sfx.build()
             else saveGate(guide.name)
-            updateGuide({ ...guide, step: 'built' })
+            updateGuide({ ...guide, step: 'name' })
           }}
           onName={(name) => {
-            if (!guide.replay) saveGate(name)
+            if (!guide.replay && guide.step === 'name') saveGate(name)
             updateGuide({ ...guide, name })
           }}
           onFinish={guide.replay ? finishGuide : () => {

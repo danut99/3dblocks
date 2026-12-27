@@ -112,9 +112,8 @@ function Clouds() {
   )
 }
 
-function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, portalOpen, greeting, onNear, onWalkStart, onPortal }: {
+function Player({ state, walkTo, look, orbit, inputEnabled, portalOpen, greeting, onNear, onWalkStart, onPortal }: {
   state: RefObject<PlayerState>; walkTo: RefObject<WalkTarget>; look: Look; orbit: RefObject<Orbit>; inputEnabled: boolean; portalOpen: boolean
-  teleportCount: number
   greeting: boolean; onNear: (id: PlaceId | null) => void; onWalkStart: () => void; onPortal: () => void
 }) {
   const root = useRef<Group>(null)
@@ -123,7 +122,6 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
   const near = useRef<PlaceId | null>(null)
   const inPortal = useRef(false)
   const waveTime = useRef(0)
-  const lastTeleport = useRef(teleportCount)
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
@@ -147,8 +145,6 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
   useFrame((_, delta) => {
     const player = state.current
     if (!root.current || !player) return
-    const teleported = lastTeleport.current !== teleportCount
-    lastTeleport.current = teleportCount
     const dt = Math.min(delta, 0.05)
     let ix = 0
     let iz = 0
@@ -202,8 +198,8 @@ function Player({ state, walkTo, look, orbit, teleportCount, inputEnabled, porta
     motion.current.moving = moving
     waveTime.current = Math.max(0, waveTime.current - dt)
     motion.current.wave = greeting ? 1 : waveTime.current
-    const height = heightAt(player.x, player.z)
-    root.current.position.set(player.x, teleported ? height : MathUtils.lerp(root.current.position.y, height, 1 - Math.exp(-14 * dt)), player.z)
+    // Use the surface at this step in both directions so the explorer follows drops immediately.
+    root.current.position.set(player.x, heightAt(player.x, player.z), player.z)
     root.current.rotation.y = player.heading
 
     if (marker.current) {
@@ -526,13 +522,12 @@ const skies = {
 
 export default function World({
   model, focus, near, drawerWidth, view, look, player, walkTo, orbit, teleportCount, inputEnabled, pins, tourSite, trail,
-  onNear, onActivate, onWalkStart, onPortal, watchPlace, onWatchCameraReady, onWatchBuildComplete, onTourBuilt, previewBuild, previewLife, fallback,
+  onNear, onActivate, onWalkStart, onPortal, watchPlace, onWatchCameraReady, onWatchBuildComplete, previewBuild, previewLife, fallback,
 }: {
   model: IslandModel; focus: PlaceId | null; near: PlaceId | null; drawerWidth: number; view: View; look: Look
   player: RefObject<PlayerState>; walkTo: RefObject<WalkTarget>; orbit: RefObject<Orbit>; teleportCount: number; inputEnabled: boolean
   pins: RefObject<Map<string, HTMLElement>>
   tourSite?: PlaceId; trail?: Trail
-  onTourBuilt?: () => void
   previewBuild?: boolean
   previewLife?: boolean
   onNear: (id: PlaceId | null) => void; onActivate: (id: PlaceId) => void; onWalkStart: () => void; onPortal: () => void
@@ -586,14 +581,14 @@ export default function World({
           <PlaceSite place={place} options={model.places[place.id]?.options} blockId={model.places[place.id]?.blockId}
             highlighted={focus === place.id || near === place.id}
             onIslandJam={place.id === 'arena' && inputEnabled && !tourSite ? () => { document.body.style.cursor = ''; navigate('/arena/jam') } : undefined}
-            onBuildComplete={watchPlace === place.id ? () => onWatchBuildComplete(place.id) : tourSite === place.id ? onTourBuilt : undefined} />
+            onBuildComplete={watchPlace === place.id ? () => onWatchBuildComplete(place.id) : undefined} />
         </group>
       ))}
       {model.life.butterflies && (tier < 2 || previewLife) &&
         <Butterflies count={tier < 2 ? 16 : 8} previewCenter={previewLife ? lifePreviewCenter : undefined} />}
       {(view === 'guide' || tourSite) && <IslandGuide site={tourSite} />}
       {trail && <TourTrail trail={trail} player={player} walkTo={walkTo} />}
-      <Player state={player} walkTo={walkTo} look={look} orbit={orbit} teleportCount={teleportCount} inputEnabled={inputEnabled} portalOpen={!!model.places.portal && !previewLife && (!tourSite || !!trail && tourSite === 'portal')}
+      <Player state={player} walkTo={walkTo} look={look} orbit={orbit} inputEnabled={inputEnabled} portalOpen={!!model.places.portal && !previewLife && (!tourSite || !!trail && tourSite === 'portal')}
         greeting={view === 'avatar'} onNear={onNear} onWalkStart={onWalkStart} onPortal={onPortal} />
       <CloseUpClip active={view === 'avatar'} player={player} />
       <CameraRig state={player} focus={focus} drawerWidth={drawerWidth} view={view} orbit={orbit}

@@ -1,14 +1,14 @@
 import { defaultGateSign } from '../brand'
 import { useEffect, useRef } from 'react'
 import * as Blockly from 'blockly/core'
-import { ArrowRight, Check, Hand, Sprout } from 'lucide-react'
+import { ArrowRight, BookOpen, Hand, Sprout } from 'lucide-react'
 import { emptyIsland, blokvaleTheme, typeOfPlace } from './blocks'
-import type { PlaceId } from '../world/places'
+import type { Place, PlaceId } from '../world/places'
 import './firstGate.css'
 
 export const guideKey = 'sprout.firstGate.v1'
 export type Guide = {
-  step: 'welcome' | 'drag' | 'built' | 'name'
+  step: 'welcome' | 'drag' | 'name'
   replay: boolean
   name: string
 }
@@ -77,18 +77,23 @@ export function GatePuzzle({ place = 'gate', blockType = typeOfPlace(place), fie
   )
 }
 
-export default function FirstGate({ guide, explorer, advance, onSnap, onName, onFinish }: {
-  guide: Guide; explorer: string; advance: (step: Guide['step']) => void
+export default function FirstGate({ guide, explorer, nextPlace, advance, onSnap, onName, onFinish }: {
+  guide: Guide; explorer: string; nextPlace?: Place; advance: (step: Guide['step']) => void
   onSnap: () => void; onName: (name: string) => void; onFinish: () => void
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (guide.step === 'name') field.current?.select()
-    else heading.current?.focus({ preventScroll: true })
+    if (guide.step === 'name') {
+      field.current?.focus({ preventScroll: true })
+      field.current?.select()
+    } else heading.current?.focus({ preventScroll: true })
   }, [guide.step])
 
-  if (guide.step === 'built') return <div className="gate-built" role="status"><Check size={19} /> Welcome Gate built!</div>
+  const finishLabel = guide.replay ? 'Back to my island'
+    : nextPlace ? 'Walk to ' + nextPlace.title : 'Bring the island to life'
+
+  const gateBuilt = guide.step === 'name'
   return (
     <section className={`gate-guide gate-${guide.step}`} aria-labelledby="gate-heading">
       <div className="gate-speaker"><Sprout size={19} strokeWidth={2.6} /> Pip · {guide.replay ? 'Practice island' : 'Island guide'}</div>
@@ -98,19 +103,20 @@ export default function FirstGate({ guide, explorer, advance, onSnap, onName, on
         {guide.replay && <p className="gate-note">Your saved island stays just as you left it.</p>}
         <button type="button" className="toy-btn yellow" onClick={() => advance('drag')}>Let’s build! <ArrowRight size={18} /></button>
       </>}
-      {guide.step === 'drag' && <>
-        <h2 tabIndex={-1} ref={heading} id="gate-heading">Your first block</h2>
-        <p>Drag the blue block into the gap in the green block.</p>
-        <GatePuzzle onSnap={onSnap} />
-      </>}
-      {guide.step === 'name' && <>
-        <h2 tabIndex={-1} ref={heading} id="gate-heading">You built it!</h2>
-        <p>That block was your first program. Now give your island a name and watch the sign change.</p>
-        <form onSubmit={(event) => { event.preventDefault(); onFinish() }}>
-          <label htmlFor="gate-sign">Island name</label>
+      {guide.step !== 'welcome' && <>
+        <h2 tabIndex={-1} ref={heading} id="gate-heading">Build and name your gate</h2>
+        <p>{gateBuilt ? 'Your gate is built. The sign changes as you type.' : 'Give your gate a name, then snap the blue block into the green slot.'}</p>
+        <form onSubmit={(event) => { event.preventDefault(); if (gateBuilt) onFinish() }}>
+          <label htmlFor="gate-sign">Gate sign</label>
           <input ref={field} id="gate-sign" value={guide.name} maxLength={14} placeholder={defaultGateSign} autoComplete="off"
             onChange={(event) => onName(event.target.value)} />
-          <button className="toy-btn lime" type="submit">{guide.replay ? 'Back to my island' : 'Keep building'} <ArrowRight size={18} /></button>
+          {gateBuilt ? <>
+            {!guide.replay && nextPlace?.id === 'portal' && <div className="gate-next">
+              <BookOpen size={22} aria-hidden="true" />
+              <div><strong>Next stop · Meadow Portal</strong><span>Build it to unlock Coding Foundations.</span></div>
+            </div>}
+            <button className="toy-btn lime" type="submit">{finishLabel} <ArrowRight size={18} /></button>
+          </> : <GatePuzzle onSnap={onSnap} />}
         </form>
       </>}
     </section>

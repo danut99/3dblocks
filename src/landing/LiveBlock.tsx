@@ -44,7 +44,7 @@ export default function LiveBlock({ options, change }: {
   }, [])
 
   return <>
-    <p>Change the colour in the block and watch the roof and bricks.</p>
+    <p>Pick a colour below or in the block. The Workshop roof and bricks change as you edit.</p>
     <div className="live-block">
       <div className="lp-blockly" ref={host} />
       <div className="live-options" role="group" aria-label={label}>
