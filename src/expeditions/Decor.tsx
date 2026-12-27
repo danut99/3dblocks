@@ -1,8 +1,9 @@
 import { useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute, Quaternion, Shape, TubeGeometry, Vector2, Vector3 } from 'three'
+import { BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry, Object3D, Quaternion, Shape, SphereGeometry, TubeGeometry, Vector2, Vector3 } from 'three'
 import type { Group, Mesh } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Site } from './maps'
 import { hammockPivot, hammockSway, pontoonSize } from './maps'
 
@@ -51,25 +52,44 @@ function Pine({ colour }: { colour?: string }) {
   )
 }
 
+/** The trunk, fronds and coconuts are static and share one coloured mesh. */
+function buildPalmGeometry() {
+  const parts: BufferGeometry[] = []
+  const frond = new Object3D()
+  function add(part: BufferGeometry, hex: string) {
+    const color = new Color(hex)
+    const count = part.getAttribute('position').count
+    const colors = new Float32BufferAttribute(count * 3, 3)
+    for (let i = 0; i < count; i++) colors.setXYZ(i, color.r, color.g, color.b)
+    part.setAttribute('color', colors)
+    if (!part.index) part.setIndex(Array.from({ length: count }, (_, i) => i))
+    parts.push(part)
+  }
+  for (let i = 0; i < 6; i++) {
+    const trunk = new CylinderGeometry(0.13 - i * 0.008, 0.16 - i * 0.008, 0.52, 7)
+    trunk.rotateZ(-i * 0.05).translate(i * i * 0.012, 0.28 + i * 0.5, 0)
+    add(trunk, i % 2 ? '#b08654' : '#9b7447')
+  }
+  for (let i = 0; i < 7; i++) {
+    const angle = i / 7 * Math.PI * 2
+    frond.position.set(0.42 + Math.cos(angle) * 0.75, 2.97, Math.sin(angle) * 0.75)
+    frond.rotation.set(0, -angle, -0.42)
+    frond.scale.set(1.05, 0.07, 0.3)
+    frond.updateMatrix()
+    add(new SphereGeometry(1, 8, 4).applyMatrix4(frond.matrix), i % 2 ? '#4fa84a' : '#62bb55')
+  }
+  for (const angle of [0, 2.1, 4.2]) {
+    add(new IcosahedronGeometry(0.13, 0).translate(0.42 + Math.cos(angle) * 0.18, 2.95, Math.sin(angle) * 0.18), '#7a5133')
+  }
+  const geometry = mergeGeometries(parts)
+  parts.forEach((part) => part.dispose())
+  return geometry
+}
+
+let palmGeometry: BufferGeometry | undefined
 export function Palm() {
-  return (
-    <group>
-      {Array.from({ length: 6 }, (_, i) => (
-        <mesh key={i} position={[i * i * 0.012, 0.28 + i * 0.5, 0]} rotation-z={-i * 0.05}>
-          <cylinderGeometry args={[0.13 - i * 0.008, 0.16 - i * 0.008, 0.52, 7]} /><meshStandardMaterial color={i % 2 ? '#b08654' : '#9b7447'} flatShading />
-        </mesh>
-      ))}
-      <group position={[0.42, 3.15, 0]}>
-        {Array.from({ length: 7 }, (_, i) => {
-          const a = (i / 7) * Math.PI * 2
-          return <mesh key={i} position={[Math.cos(a) * 0.75, -0.18, Math.sin(a) * 0.75]} rotation={[0, -a, -0.42]} scale={[1.05, 0.07, 0.3]}>
-            <sphereGeometry args={[1, 8, 4]} /><meshStandardMaterial color={i % 2 ? '#4fa84a' : '#62bb55'} flatShading />
-          </mesh>
-        })}
-        {[0, 2.1, 4.2].map((a) => <Ball key={a} at={[Math.cos(a) * 0.18, -0.2, Math.sin(a) * 0.18]} size={[0.13, 0.13, 0.13]} color="#7a5133" />)}
-      </group>
-    </group>
-  )
+  palmGeometry ??= buildPalmGeometry()
+  return <mesh geometry={palmGeometry}><meshStandardMaterial vertexColors flatShading /></mesh>
 }
 
 function Willow({ colour }: { colour?: string }) {

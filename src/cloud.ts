@@ -21,10 +21,10 @@ export async function getPlaytestUser() {
   return navigator.locks ? navigator.locks.request('blokvale.playtest.sign-in', signIn) : signIn()
 }
 
-export async function signInWithGoogle() {
+export async function signInWithGoogle(redirect: '/' | '/atelier' | '/challenges' | '/meadow' = '/') {
   if (!cloud) return
   const { error } = await cloud.auth.signInWithOAuth({
-    provider: 'google', options: { redirectTo: `${location.origin}/atelier` },
+    provider: 'google', options: { redirectTo: `${location.origin}${redirect}` },
   })
   if (error) throw error
 }

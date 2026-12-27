@@ -96,4 +96,15 @@ export const arenaThemes: Record<ArenaWorld, Theme<ArenaWorld> & { accent: strin
   },
 }
 
+export const stormlightTheme: Theme<ArenaWorld> & { accent: string } = {
+  ...arenaThemes['sky-foundry'],
+  name: 'Stormlight Docks',
+  accent: '#6be6d6',
+  sky: 'radial-gradient(ellipse at 68% 23%, #476d81, #202f50 46%, #111a31 85%)',
+  fog: '#45647e',
+  hemi: ['#bbeaff', '#425577', 1.65], sun: ['#c5ecff', 2.45],
+  rim: '#42979c', cliff: ['#192539', '#304660'], tiles: ['#598a9c', '#426879'],
+  gear: 'none',
+}
+
 export const isArenaWorld = (id: Theme['id']): id is ArenaWorld => Object.hasOwn(arenaThemes, id)

@@ -35,17 +35,19 @@ Bricolage Grotesque (display), DM Sans (body) and JetBrains Mono (labels).
 
 ---
 
-## Cloud saves, sharing and playtest tracking
+## Accounts and playtest tracking
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env` for development and in the Cloudflare Pages build environment for production. See `.env.example`. The Vite build includes both values in the browser app.
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the development and production build environments. See `.env.example`.
 
-Apply the files in `supabase/migrations` in filename order, skipping any already applied. Set up [Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) in Supabase Auth and Google Cloud. Allow `http://localhost:5173/atelier` for development and `https://blokvale.pages.dev/atelier` for production in Supabase Auth. Use the Supabase callback URL shown by the Google provider as the Google Cloud redirect URI.
+Run [the account and events migration](supabase/migrations/202612270005_keep_accounts_and_guest_events.sql) in the Supabase SQL Editor. The same file sets up a new project or upgrades a project with the earlier schema. On upgrade it preserves Auth accounts, character names, playtest events, cloud projects, share links and challenge solves. It renames the old feature tables and removes the separate playtest player table after migrating character names. It replaces the older migration files in this repo.
 
-In Supabase Auth under **Sign In / Providers**, enable **Allow anonymous sign-ins**. Blokvale creates a guest account at the first tracked activity or when the player saves a character name, and reuses the saved browser login across visits. **Authentication → Users** shows the anonymous account. Supabase keeps the account row until it is deleted.
+Configure [Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Use the Supabase callback URL as the redirect URI in Google Cloud. In Supabase Auth, set the Site URL to `https://blokvale.pages.dev` and allow the site root, `/meadow`, `/atelier` and `/challenges` on your deployed origin and on your local origin if testing sign-in locally.
 
-In **Table Editor → public**, `blokvale_playtest_players` stores the latest character name submitted by each player. Its `player_id` references the Auth user ID, and `blokvale_playtest_events.player_id` points to the player record. Use `session_id` to group events from a single playtest visit. Older events and events recorded while guest sign-in is unavailable can have an empty `player_id`.
+Guests can play the first two Meadow lessons. Signing in with Google from Meadow adds those lesson stars to the account and opens the rest of the course in order.
 
-**My Projects** saves an explicit private cloud copy after Google sign-in. Opening a cloud copy brings it into the browser for editing. **Share** creates a playable snapshot for anyone with its link. The share link starts with `/projects/s-`.
+Enable **Allow anonymous sign-ins** in Supabase Auth to associate playtest events with guest accounts. See all accounts in **Authentication → Users**, or query the private `public.blokvale_users` view for account details and character names. `public.blokvale_playtest_events` is the event table. Its optional `player_id` references the Auth account, and `session_id` groups activity from a playtest visit.
+
+My Projects saves editable drafts in the browser and offers an explicit cloud save for signed-in accounts. `blokvale_projects` holds private saves. `blokvale_project_shares` holds snapshots playable by link. Friend Challenges uses `blokvale_challenges` for puzzle links and `blokvale_challenge_solves` for private creator results. `blokvale_lesson_progress` stores a registered account's best stars for each lesson. Guests keep lesson progress in their browser.
 
 Use the Supabase SQL Editor to compare distinct playtest sessions by milestone and see total runs per lesson.
 
@@ -120,12 +122,12 @@ The island text and course list live in `src/world/places.ts`.
 |---|---|---|---|
 | 1 | Welcome Gate | Arrival Beach | What Blokvale is, and that it is for everyone |
 | 2 | Block Workshop | Learning Quarter | How blocks work (sequences, events) |
-| 3 | Atelier | Learning Quarter | Build, save, and share your own projects |
+| 3 | Atelier | Learning Quarter | Build, save, and play test your own projects |
 | 4 | Meadow Portal | Sky islet | Browse and resume guided coding courses |
 | 5 | Quest Arena | Arena Hill | Replayable coding puzzles with personal bests |
 | 6 | Clubhouse | The Village | Planned private groups and shared challenges for friends, clubs and classes |
 | 7 | Village Café | The Village | Planned public discussions for coding questions, hints and tips |
-| 8 | Showcase Park | North-east | Discover, play, and remix published projects |
+| 8 | Showcase Park | North-east | Visit the fountain and little gallery |
 
 Each place starts as a **construction site** (dashed ring, cones, floating block, 🔒 label). Snapping its block
 into **“when the island wakes up”** builds it with a pop and dust puff. Its full **compound** appears too:
@@ -217,7 +219,6 @@ Finishing a world shows a **“World complete”** screen with the next world as
 - **Island Jam** (`/arena/jam`) posts a build brief and keeps submissions open for a limited time. Enter a 3D island saved in Atelier. When voting opens, play the entries and cast one vote per browser. Results appear when voting closes.
 - **Atelier** (`/atelier`) saves named maps and Blockly programs in this browser. My Projects shows a map thumbnail, last-edited time, and Duplicate/Delete for each project. The previous Free Play sandbox appears as a draft if it was saved.
 - **Island editor** (`/atelier/<id>`) uses the lesson layout: the 3D map fills the stage, the blocks live in a floating drawer you can resize (drag the splitter), widen, or hide, and a details card edits whatever you select. Click any island, bridge, character, or object on the map to select it, drag its handle to move it (the block's coordinates update), scroll to zoom, and drag empty water to pan. Blocks are grouped by island: each place, bridge and river sits inside the island block it is on, and moves to another island when you move it on the map (or drop its block into a different island). Islands have a shape (Organic, Round, Cove, Jagged), a terrain (Meadow, Flowers, Forest, Rocky), and a type (Main island, Cloudgarden, Lantern Marsh, Meadow, Sand, Snow). Pieces are grouped in tabs (Land & water, Nature, Story, Buildings, Sports & parks, Rules) in both the Add menu, which also has a search box, and the block toolbox. Buildings adds the main island's gate, workshop, atelier, arena, clubhouse, café, and portal plus a cottage, market stall, lighthouse (with a turning beam), windmill (with turning sails), and gazebo; Sports & parks has a football field, tennis court, playground, the park and fountain, benches, hedges, and flower beds. A River (animated water with sandy banks) blocks walking until you add a bridge over it, and a Road lays stepping stones and lamp posts like the avenue on the main island. New islands start bare, with no trees or flowers; pick a terrain to dress them. The ground has the landing island's patchy grass; the Grass terrain adds grass tufts across the island (no trees), and the Grass patch piece places a tuft wherever you like. A Pond (with lily pads and a paddling duck) blocks walking, and Butterflies flutter around the spot you place them. Each building stands on a colored round plot like the main island's places, at the same size. New islands are 48 × 38 and can grow to 80 × 80, with scenery spreading inward on bigger islands. Add your own Grove of trees, Flower bunch, or Boulders (with a radius) anywhere, and use Clear ground to remove the automatic scenery inside a circle. Each island also has a Scenery setting (None, Few, Normal, Lots) and a Shuffle button to rearrange it. Trees, flowers, rocks and bunches can be recoloured with ready-made swatches or any colour you pick; otherwise they take the look of the island they stand on. Drag any piece on the map to move it (it slides live and the blocks update when you let go); moving an island carries everything on it. Right-drag turns the view, in the editor and in Play test, and the wheel zooms. Buildings can be turned in 15° steps, and give a building a message to let players walk up and read it, like the places on the main island.
-- **Share** creates a playable snapshot. **Publish to Showcase** lists a snapshot in `/showcase`. Visitors can run the program and remix it into their own draft.
 
 The project API runs with `npm run dev`, `npm run preview`, and `npm start`. Project snapshots and Island Jam entries and votes are stored in `.sprout-data/` by default. In production, set `SPROUT_PROJECT_DIR` to a persistent writable directory. Use `PORT` or `HOST` to change the server address.
 

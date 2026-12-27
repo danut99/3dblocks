@@ -280,10 +280,15 @@
   background: transparent; font: 800 16px/1.2 var(--toy);
 }
 .intro-menu button:hover, .intro-menu button:focus-visible { background: var(--lime); }
+.home-account-message { max-width: 260px; margin: 4px; padding: 8px; color: var(--ink); font-size: 13px; }
+.home-account-error {
+  position: absolute; top: 54px; right: 0; margin: 0;
+  background: var(--cream); border: 2px solid var(--ink); border-radius: 12px;
+}
 @media (max-width: 980px) {
   .intro { padding-top: 84px; }
 }
-@media (max-width: 540px) {
+@media (max-width: 800px) {
   .intro-alt { flex-direction: column; gap: 0; }
   .intro-alt span { display: none; }
 }

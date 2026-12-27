@@ -63,6 +63,9 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **3c. Rename the website to Blokvale.** Update the visible brand, page titles, metadata and default island sign. Verify the desktop onboarding and existing saved islands.
   - 31 January 2026 — Updated the site branding, metadata and default gate sign. Verified the production build in desktop Chrome at 1366 × 768 across the homepage, gate tutorial, Meadow, a lesson, Atelier, the island editor, Showcase, Expeditions and Space Studio. Renamed the gate to SUNNY and confirmed it survived a reload using the existing save keys. The build, island walking and Fieldside layout checks passed.
 
+- [x] **3d. Make Arena challenges easy to find.** Link to the built-in Quest Arena puzzles from the homepage alongside lessons and projects.
+  - 27 December 2026 — Added Play Arena challenges beneath the main explore button. In desktop Chrome, checked the three shortcuts at 1366, 1024, 640 and 390 px, opened the nine-puzzle Arena with the keyboard and launched Cargo Crossing.
+
 ### 4. Prepare sharing for testers
 
 - [ ] **4a. Explain visibility before sharing.** Keep drafts private by default and explain that anyone with a shared link can open it before the player creates the link.
@@ -72,6 +75,19 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [ ] **4c. Support reporting and removal.** Confirm a visitor can report a project and a moderator can remove it from public access.
 - [ ] **4d. Save projects privately to a Google account.** Let players save a browser project to their account and reopen it on another device.
   - 25 December 2026 — Verified save and restore in desktop Chrome with a mock backend and owner isolation in local PostgreSQL. Apply the hosted migration, enable Google sign-in and verify with two accounts and browsers.
+  - 27 December 2026 — Added homepage Google sign-in and an Account menu with My Projects and Sign out. In desktop Chrome with mock Google OAuth, verified sign-in returned to the homepage, the account menu appeared and sign-out restored the button. Checked the button at 1366, 1024 and 390 px widths. Verify with the hosted Google provider after deploying.
+
+- [ ] **4e. Share a bridge challenge from Friend challenges.** Let a signed-out visitor repair the route and send a named solve. Let the creator open its replay from the challenge dashboard.
+  - 27 December 2026 — Added the standalone challenge page, fixed puzzle, named solve submissions and private creator replays. In desktop Chrome at 1366 × 768 with a mock backend, created a link, solved it signed out and replayed the solved program from the creator account. Local PostgreSQL verified solution validation, retry deduplication and private results. Hosted migration, Google redirect setup and deployed verification are pending.
+  - 27 December 2026 — Made Skybridge Rescue the new challenge, with two gaps, turns and a beacon on the far dock. In desktop Chrome with a mock backend, inspected the board at 1366 × 768, ran the starter to the middle platform, finished the puzzle and replayed the reported solve. The interpreter and local database checks verified both layout versions. Apply the layout migration before hosted verification.
+  - 27 December 2026 — Gave Skybridge Rescue the island explorer look without forced goggles and saved challenge customizations separately. Verified the default explorer, a saved island outfit and a challenge-only face change after reload in desktop Chrome.
+
+- [ ] **4f. Consolidate the account schema and sync lesson progress.** Preserve existing project and challenge links, keep one guest event table and store lesson stars by registered account.
+  - 27 December 2026 — Replaced the old SQL files with one migration that renames the project and challenge tables, moves character names to Auth and adds private lesson progress. In desktop Chrome with a mock backend, saved and shared a project, opened its link signed out, submitted and replayed a challenge solve, and unlocked the next lesson from cloud progress after clearing the local account cache. Apply the consolidated migration and verify against hosted Supabase.
+
+- [ ] **4g. Let guests play the first two Meadow lessons.** Require a registered account for lesson 3 onward and keep the guest stars when signing in from Meadow.
+  - 27 December 2026 — In desktop Chrome at 1366 × 768, completed both guest lessons, saw the sign-in prompt, and checked that a direct link to lesson 3 was blocked. Mock Google sign-in returned to Meadow, saved both lessons, and unlocked lesson 3 in sequence. Add the Meadow redirect URL to hosted Supabase and verify live Google sign-in after deploy.
+
 
 ## Improve the main experience
 
@@ -99,9 +115,14 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 25 December 2026 — Moved the Club Green shelter clear of the fountain hedges and paths. In desktop Chromium at 1366 × 768, verified the new template, reopened an older draft with the original Blockly placement and checked that the corrected position survived reload and appeared in visitor mode. The Fieldside layout and island walking tests and the build passed.
   - 25 December 2026 — Limited Space Studio to Fieldside Sports Club for the first playtest. On the production build in desktop Chrome at 1366 × 768, verified that Sports Club was the only template, opened it in the editor, and confirmed that a saved salon draft was still accessible from My Projects. The production build and Fieldside layout test passed.
 
+- [ ] **6e. Smooth out walking at Fieldside Sports Club.** Reduce the wait to enter visitor mode and verify walking, venue navigation and path selection in the editor.
+  - 27 December 2026 — Batched paving stones and skipped pointer checks on decorative geometry and updates to hidden landmark labels. In desktop Chrome at 1366 × 768 with software WebGL, checked keyboard walking at the Clubhouse, returned to the campus map, visited the pool and selected the Entrance promenade by clicking a tile in the editor. Median draw calls fell from 1,434 to 755 while walking and from 3,389 to 2,220 in the overview. The production build and Fieldside layout and island walking checks passed.
+  - 27 December 2026 — Reopened after a report of slow entry and walking. Skipped route validation on maps without story goals, reused collision geometry, batched palms, shortened the venue camera transition and added a lower render resolution for slow frames. In desktop Chrome at 1366 × 768 with software WebGL, the map appeared in about 2–3 seconds after Visit space, down from about 9 seconds. Verified keyboard movement, map-to-pool navigation and render resolution reduction under load. Placement and story goal validation and the Fieldside layout and island walking checks passed. Walking still showed occasional slow frames in software WebGL. Check the deployed build on the affected device before closing this item.
+
 ### 7. Make mistakes useful and scores encouraging
 
-- [ ] **7a. Give feedback about what happened.** Run the first lesson with one move. Acknowledge the step and encourage the player to count the remaining squares while the board stays visible.
+- [x] **7a. Give feedback about what happened.** Run the first lesson with one move. Acknowledge the step and encourage the player to count the remaining squares while the board stays visible.
+  - 27 December 2026 — Added the keyboard sequence beside the first lesson instructions and an observation after one successful move. In desktop Chrome at 1366 × 768, used Enter, Up and Enter to snap in the move block, pressed Space on Run and saw the remaining-squares question with the board still visible.
 - [ ] **7b. Separate lesson constraints from optional scores.** Keep limits where they teach a concept. Celebrate a working solution before offering a fewer-block challenge.
 - [ ] **7c. Help players discover Python.** After the first solve, offer to show how the three movement blocks correspond to three `move()` calls.
 - [x] **7d. Run every move in the first Meadow lesson.** Judge success by where the explorer finishes and explain when they overshoot the flag.
@@ -136,6 +157,13 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 26 December 2026 — Removed the rapid scale pulse and raised the marker slightly above the ground. In desktop Chrome at 1366 × 768, clicked the Welcome Gate and verified the ring kept its size as the explorer walked.
 - [x] **11g.** Keep plot and plaza rings clear where they cross paving and roads.
   - 26 December 2026 — Separated the Workshop tiles, plot outlines, plaza borders and nearby painted markings into distinct heights. In desktop Chrome at 1366 × 768, checked the full Workshop ring over the checkerboard from four angles and confirmed the borders of all three plazas clear their crossing road stones. Verified the Atelier, Arena and Clubhouse layers and passed the island walking and Fieldside checks.
+
+- [x] **11h. Show the lesson camera controls near Run.**
+  - 27 December 2026 — Added the right-drag and scroll hint below the lesson controls. Verified rotation, zoom and result-card spacing in desktop Chrome at 1366 × 768 and checked the hint fit at 1024 × 768.
+  - 27 December 2026 — Added a grabbing cursor during right-drag camera rotation in the coding view. Verified rotation and cursor reset on release and cancellation in desktop Chrome.
+- [x] **11i. Describe the Supabase tables.** Document each table and how player IDs differ from session IDs.
+  - 27 December 2026 — Traced the six Blokvale tables to cloud projects, playtest analytics and Friend Challenges. Added schema descriptions and verified all six in local PostgreSQL after applying every migration in order.
+  - 27 December 2026 — Added the private `blokvale_users` view over Auth accounts and character names. In local PostgreSQL, verified guest and registered entries and denied reads from both browser roles. Apply the migration to see it in the hosted database.
 
 ## First playtest
 

@@ -583,17 +583,40 @@ const solidRound = new Set<Site['kind']>([
   'house', 'shop', 'lighthouse', 'windmill', 'gazebo', 'shed', 'clubhouse', 'boathouse',
 ])
 
-export function blockedBySite(site: Site, point: Point, pad = 0.36): boolean {
-  if (site.group) return groupMembers(site).some((member) => blockedBySite(member, point, pad))
+function siteCollision(site: Site, pad: number): ((point: Point) => boolean) | undefined {
+  if (site.group) {
+    const members = siteCollisions(groupMembers(site), pad)
+    return (point) => members.some((blocks) => blocks(point))
+  }
   if (solidRound.has(site.kind)) {
     const radius = site.kind === 'rocks' ? 0.65 : site.kind === 'lighthouse' || site.kind === 'windmill' ? 1.6
       : site.kind === 'tree' || site.kind === 'pine' || site.kind === 'willow' || site.kind === 'cherry' ? 0.55 : 1.35
-    return distance(site, point) < radius + pad
+    return (point) => distance(site, point) < radius + pad
   }
   const scale = siteScale(site)
-  return solidRects(site, scale).some(({ x, z, w, d, fixed }) => fixed
-    ? insideFrame(site, point, w + pad * 2, d + pad * 2, x, z)
-    : insideFrame(site, point, w * scale + pad * 2, d * scale + pad * 2, x * scale, z * scale))
+  const rects = solidRects(site, scale).map(({ x, z, w, d, fixed }) => {
+    const factor = fixed ? 1 : scale
+    return { x: x * factor, z: z * factor, halfWidth: w * factor / 2 + pad, halfDepth: d * factor / 2 + pad }
+  })
+  if (!rects.length) return undefined
+  const angle = (site.turn ?? 0) * Math.PI / 180
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  return ({ x, z }) => {
+    const dx = x - site.x
+    const dz = z - site.z
+    const lx = dx * cos + dz * sin
+    const lz = -dx * sin + dz * cos
+    return rects.some((rect) => Math.abs(lx - rect.x) <= rect.halfWidth && Math.abs(lz - rect.z) <= rect.halfDepth)
+  }
+}
+
+function siteCollisions(sites: Site[], pad: number) {
+  return sites.map((site) => siteCollision(site, pad)).filter((blocks) => blocks !== undefined)
+}
+
+export function blockedBySite(site: Site, point: Point, pad = 0.36): boolean {
+  return siteCollision(site, pad)?.(point) ?? false
 }
 
 /** Where a crossing puts a walker: how far along it (0–1), or null when off it. */
@@ -635,6 +658,7 @@ export function standingHeight(map: Expedition, point: Point) {
 
 export function makeGround(map: Expedition, found: readonly string[]) {
   const bridges = map.crossings.filter((bridge) => complete(bridge.requires, found))
+  const collisions = siteCollisions(map.sites, 0.36)
   const rivers = (map.rivers ?? []).map(riverLine)
   const water = map.sites.filter(({ kind }) => kind === 'pond' || kind === 'lake')
   const pools = map.sites.filter(({ kind }) => waterRects[kind])
@@ -649,7 +673,7 @@ export function makeGround(map: Expedition, found: readonly string[]) {
       ? lakeContains(pond, point)
       : Math.hypot(point.x - pond.x, point.z - pond.z) <= (pond.size ?? radiusKinds[pond.kind]))
     && !pools.some((pool) => waterRects[pool.kind].some(({ x, z, w, d }) => insideFrame(pool, point, w, d, x, z))))
-    && !map.sites.some((site) => blockedBySite(site, point))
+    && !collisions.some((blocks) => blocks(point))
     || bridges.some((bridge) => alongBridge(bridge, point) !== null)
     || pontoons.some((pontoon) => insideFrame(pontoon, point, pontoonSize.w, pontoonSize.d))
 }

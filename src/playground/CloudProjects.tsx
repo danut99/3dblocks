@@ -25,7 +25,7 @@ export default function CloudProjects({ drafts }: { drafts: (Draft | IslandDraft
     setSaved([])
     if (!cloud || !owner) return
     const controller = new AbortController()
-    void cloud.from('blokvale_drafts').select('id,title,updated_at').eq('owner_id', owner)
+    void cloud.from('blokvale_projects').select('id,title,updated_at').eq('owner_id', owner)
       .order('updated_at', { ascending: false }).abortSignal(controller.signal).then(({ data, error }) => {
         if (controller.signal.aborted) return
         if (error) setError('Cloud saves could not load. Your browser projects are still available.')
@@ -49,7 +49,7 @@ export default function CloudProjects({ drafts }: { drafts: (Draft | IslandDraft
     const title = draft.title.trim() || 'Untitled project'
     const row = { id: draft.id, title, updated_at: new Date().toISOString() }
     if (saved.some(({ id }) => id === draft.id) && !window.confirm(`Replace the cloud copy of ${title}?`)) return
-    const { error } = await cloud.from('blokvale_drafts').upsert({ ...row, owner_id: owner, draft }, { onConflict: 'owner_id,id' })
+    const { error } = await cloud.from('blokvale_projects').upsert({ ...row, owner_id: owner, draft }, { onConflict: 'owner_id,id' })
     if (error) throw error
     setSaved((list) => [row, ...list.filter(({ id }) => id !== row.id)])
     setMessage(`Saved ${title} to your account.`)
@@ -57,7 +57,7 @@ export default function CloudProjects({ drafts }: { drafts: (Draft | IslandDraft
 
   const open = async (id: string) => {
     if (!cloud || !owner) return
-    const { data, error } = await cloud.from('blokvale_drafts').select('draft').eq('owner_id', owner).eq('id', id).single()
+    const { data, error } = await cloud.from('blokvale_projects').select('draft').eq('owner_id', owner).eq('id', id).single()
     if (error) throw error
     const draft = restoreCloudDraft(data.draft)
     navigate(`/atelier/${draft.id}`)
@@ -86,7 +86,7 @@ export default function CloudProjects({ drafts }: { drafts: (Draft | IslandDraft
           ))}</ul>}
         </>
       ) : <button type="button" className="toy-btn small" disabled={busy}
-        onClick={() => void perform(signInWithGoogle, 'Google sign-in is unavailable. Try again later.')}>Sign in with Google</button>}
+        onClick={() => void perform(() => signInWithGoogle('/atelier'), 'Google sign-in is unavailable. Try again later.')}>Sign in with Google</button>}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
     </section>

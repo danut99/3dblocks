@@ -5,6 +5,7 @@ import { arenaChallenges } from './playground/arena'
 import { usePath } from './router'
 
 const Playground = lazy(() => import('./playground/Playground'))
+const FriendChallenges = lazy(() => import('./playground/FriendChallenges'))
 const Meadow = lazy(() => import('./playground/Meadow'))
 const Atelier = lazy(() => import('./playground/ProjectPages').then(({ Atelier }) => ({ default: Atelier })))
 const Showcase = lazy(() => import('./playground/ProjectPages').then(({ Showcase }) => ({ default: Showcase })))
@@ -17,6 +18,7 @@ const ExpeditionChart = lazy(() => import('./expeditions/Expedition').then(({ Ex
 export default function Root() {
   const path = usePath().replace(/\/+$/, '')
   const atelier = /^\/atelier(?:\/([\w-]+))?$/.exec(path)
+  const friend = /^\/challenges(?:\/([\w-]+)(?:\/solutions\/([\w-]+))?)?$/.exec(path)
   const shared = /^\/projects\/([\w-]+)$/.exec(path)
   const arena = /^\/arena(?:\/([\w-]+))?$/.exec(path)
   const jamEntry = /^\/arena\/jam\/play\/([\w-]+)$/.exec(path)
@@ -25,9 +27,10 @@ export default function Root() {
   const chart = path === '/expeditions'
   const meadowLesson = /^\/meadow\/lessons\/([\w-]+)$/.exec(path)
   const meadow = path === '/meadow' || path === '/meadow/courses' || path === '/playground' || meadowLesson
-  if (!meadow && !atelier && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase' && path !== '/spaces') return <LandingBuilder />
+  if (!friend && !meadow && !atelier && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase' && path !== '/spaces') return <LandingBuilder />
   return (
     <Suspense fallback={<div className="lp-loading">Growing the playground…</div>}>
+      {friend && <FriendChallenges key={path} challengeId={friend[1]} solveId={friend[2]} />}
       {meadow && <Meadow key={path} lessonId={meadowLesson?.[1]} />}
       {challenge ? <Playground key={path} activity="arena" challenge={challenge} /> : arena && <Arena jam={arena[1] === 'jam'} />}
       {atelier && <Atelier key={path} id={atelier[1]} />}

@@ -38,6 +38,16 @@
 .pg-lesson-toggle { position: absolute; z-index: 35; right: 14px; top: 92px; }
 
 .pg-controls { position: absolute; z-index: 36; left: calc(50% + var(--drawer) / 2); bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; }
+.pg-course-controls { margin-bottom: 5px; }
+.pg-camera-hint {
+  position: absolute; top: calc(100% + 7px); left: 50%; transform: translateX(-50%);
+  margin: 0; padding: 0 8px; border-radius: 8px; background: var(--cream); color: var(--ink);
+  font: 750 12px/16px var(--toy); white-space: nowrap; pointer-events: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .pg-course-controls { margin-bottom: 0; }
+  .pg-camera-hint { display: none; }
+}
 .pg-run { height: 70px; min-width: 190px; font-size: 26px; }
 .pg-run .huge-icon { background: var(--ink); }
 .pg-run.stop { background: var(--coral); }
@@ -265,10 +275,6 @@
 .project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 18px; list-style: none; padding: 0; margin: 24px 0; }
 .project-grid:empty { display: none; }
 .project-lead { max-width: 56ch !important; margin: 0 0 6px; font-size: 18px !important; font-weight: 600; line-height: 1.5; }
-.cloud-projects { margin: 12px 0 20px; }
-.cloud-projects .project-actions { align-items: center; }
-.cloud-projects select { max-width: min(220px, 52vw); font: inherit; }
-.cloud-projects ul { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
 .project-card { overflow: hidden; min-width: 0; background: #fffaf0; border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: 3px 4px 0 var(--ink); transition: transform .16s ease, box-shadow .16s ease; }
 .project-grid > .project-card:hover { transform: translateY(-3px); box-shadow: 4px 7px 0 var(--ink); }
 .project-preview { position: relative; display: grid; min-height: 100px; place-items: center; overflow: hidden; border-bottom: 2.5px solid var(--ink); font-size: 46px; }
@@ -331,11 +337,8 @@ a.project-preview { text-decoration: none; }
 .arena-map [data-tile='mirrorSlash'], .arena-map [data-tile='mirrorBack'] { background: #33506a; color: #b4e1f4; }
 .pg-inspect { margin: 8px 0; color: #3b5450; font-size: 13px; }
 .project-name { display: grid; gap: 5px; margin: 0 0 10px; font: 700 13px/1.2 var(--toy); }
+.project-save-error { color: #812718; }
 .project-name input, .project-share input { width: 100%; padding: 8px; border: 2px solid var(--ink); border-radius: 9px; color: var(--ink); background: white; font: 700 15px/1.2 var(--toy); }
-.project-share { position: fixed; width: min(94vw, 410px); padding: 23px; border: 3px solid var(--ink); border-radius: 20px; color: var(--ink); background: #fffaf0; box-shadow: 5px 5px 0 var(--ink); }
-.project-share::backdrop { background: #1b211d80; }
-.project-share h2 { display: flex; align-items: center; gap: 8px; margin: 0 30px 12px 0; font: 900 27px/1 var(--toy); }
-.project-share [role='alert'], .project-save-error { color: #812718; }
 .project-save-error { position: fixed; z-index: 45; bottom: 86px; right: 16px; max-width: min(90vw, 330px); border: 2px solid var(--ink); border-radius: 12px; padding: 9px 14px; background: #fff0e3; }
 .pg-quest .quest-title { overflow-wrap: anywhere; }
 @media (max-width: 850px) { .arena-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -344,3 +347,11 @@ a.project-preview { text-decoration: none; }
   .project-content { padding: 32px 16px 55px; }
   .arena-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.cloud-projects { margin: 12px 0 20px; }
+.cloud-projects .project-actions { align-items: center; }
+.cloud-projects select { max-width: min(220px, 52vw); font: inherit; }
+.cloud-projects ul { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
+.project-share { position: fixed; width: min(94vw, 410px); padding: 23px; border: 3px solid var(--ink); border-radius: 20px; color: var(--ink); background: #fffaf0; box-shadow: 5px 5px 0 var(--ink); }
+.project-share::backdrop { background: #1b211d80; }
+.project-share h2 { display: flex; align-items: center; gap: 8px; margin: 0 30px 12px 0; font: 900 27px/1 var(--toy); }

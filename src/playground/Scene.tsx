@@ -785,14 +785,23 @@ function Rig({ orbit, drawerWidth, detailsWidth, boardSize }: {
     const element = gl.domElement
     let drag: { x: number; y: number } | null = null
     const menu = (event: Event) => event.preventDefault()
-    const down = (event: PointerEvent) => { if (event.button === 2) { drag = { x: event.clientX, y: event.clientY }; element.setPointerCapture(event.pointerId) } }
+    const down = (event: PointerEvent) => {
+      if (event.button !== 2) return
+      drag = { x: event.clientX, y: event.clientY }
+      element.setPointerCapture(event.pointerId)
+      element.style.cursor = 'grabbing'
+    }
     const move = (event: PointerEvent) => {
       if (!drag || !orbit.current) return
       orbit.current.yaw -= (event.clientX - drag.x) * 0.006
       orbit.current.pitch = MathUtils.clamp(orbit.current.pitch + (event.clientY - drag.y) * 0.004, -0.5, 0.5)
       drag = { x: event.clientX, y: event.clientY }
     }
-    const up = () => { drag = null }
+    const endDrag = () => {
+      if (!drag) return
+      drag = null
+      element.style.cursor = ''
+    }
     const wheel = (event: WheelEvent) => {
       if (!orbit.current) return
       event.preventDefault()
@@ -801,14 +810,21 @@ function Rig({ orbit, drawerWidth, detailsWidth, boardSize }: {
     element.addEventListener('contextmenu', menu)
     element.addEventListener('pointerdown', down)
     element.addEventListener('pointermove', move)
-    element.addEventListener('pointerup', up)
+    element.addEventListener('pointerup', endDrag)
+    element.addEventListener('pointercancel', endDrag)
+    element.addEventListener('lostpointercapture', endDrag)
+    window.addEventListener('blur', endDrag)
     element.addEventListener('wheel', wheel, { passive: false })
     return () => {
       element.removeEventListener('contextmenu', menu)
       element.removeEventListener('pointerdown', down)
       element.removeEventListener('pointermove', move)
-      element.removeEventListener('pointerup', up)
+      element.removeEventListener('pointerup', endDrag)
+      element.removeEventListener('pointercancel', endDrag)
+      element.removeEventListener('lostpointercapture', endDrag)
+      window.removeEventListener('blur', endDrag)
       element.removeEventListener('wheel', wheel)
+      endDrag()
     }
   }, [gl, orbit])
   useFrame((_, delta) => {
@@ -852,11 +868,11 @@ function BubbleTracker({ head, bubble }: { head: RefObject<Vector3>; bubble: Ref
   return null
 }
 
-export default function PlaygroundScene({ theme, cells, actor, look, orbit, drawerWidth, detailsWidth, building, start, flagGlow, bursts, beam, bubble, tick, onCell, size, inspect }: {
+export default function PlaygroundScene({ theme, cells, actor, look, orbit, drawerWidth, detailsWidth, building, start, flagGlow, bursts, beam, bubble, tick, onCell, size, inspect, stormlight }: {
   theme: Theme; cells: Record<string, Cell>; actor: RefObject<Actor>; look: Look; orbit: RefObject<Orbit>; drawerWidth: number; detailsWidth: number
   building: boolean; start: Pose; flagGlow: boolean; bursts: { id: number; x: number; y: number; color: string }[]
   beam: Tile[] | null; bubble: RefObject<HTMLElement | null>; tick: number; onCell: (x: number, y: number) => void
-  size: number; inspect?: (x: number, y: number) => void
+  size: number; inspect?: (x: number, y: number) => void; stormlight?: boolean
 }) {
   const head = useRef(new Vector3())
   const shadow = Math.max(16, size * 2)
@@ -871,6 +887,16 @@ export default function PlaygroundScene({ theme, cells, actor, look, orbit, draw
       {theme.clouds && <Clouds />}
       <Tiles cells={cells} theme={theme} size={size} />
       <Items cells={cells} world={theme.id} tick={tick} flagGlow={flagGlow} size={size} />
+      {stormlight && <group position={[tileToWorld(5, 3, size).x, 0, tileToWorld(5, 3, size).z]}>
+        <mesh position-y={2.25} rotation-x={Math.PI / 2}>
+          <torusGeometry args={[0.58, 0.035, 8, 24]} />
+          <meshBasicMaterial color={flagGlow ? '#c5ef5a' : '#71f4ec'} />
+        </mesh>
+        <mesh position-y={3.65}>
+          <cylinderGeometry args={[0.28, 0.06, 3.2, 16, 1, true]} />
+          <meshBasicMaterial color={flagGlow ? '#c5ef5a' : '#71f4ec'} transparent opacity={0.25} depthWrite={false} side={DoubleSide} />
+        </mesh>
+      </group>}
       {beam?.slice(1).map((to, index) => <CrystalBeam key={index} from={beam[index]} to={to} size={size} />)}
       {bursts.map((b) => <Burst key={b.id} at={tileToWorld(b.x, b.y, size)} color={b.color} />)}
       <Explorer actor={actor} look={look} head={head} theme={theme} size={size} />

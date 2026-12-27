@@ -2,8 +2,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { ReactNode, RefObject } from 'react'
-import { AlwaysStencilFunc, BackSide, BufferGeometry, Color, DoubleSide, EqualStencilFunc, Float32BufferAttribute, Fog, KeepStencilOp, Plane, Raycaster, RepeatWrapping, ReplaceStencilOp, Shape, ShapeGeometry, SphereGeometry, Vector2, Vector3 } from 'three'
-import type { Group, Mesh, OrthographicCamera } from 'three'
+import { AlwaysStencilFunc, BackSide, BufferGeometry, Color, DoubleSide, EqualStencilFunc, Float32BufferAttribute, Fog, KeepStencilOp, Object3D, Plane, Raycaster, RepeatWrapping, ReplaceStencilOp, Shape, ShapeGeometry, SphereGeometry, Vector2, Vector3 } from 'three'
+import type { Group, InstancedMesh, Mesh, OrthographicCamera } from 'three'
 import Avatar, { defaultLook } from '../world/Avatar'
 import type { Look, Motion } from '../world/Avatar'
 import type { Point } from '../world/terrain'
@@ -564,13 +564,15 @@ type LineProps = { line: River; onSelect?: (id: string) => void; overLand: (poin
 
 /** Pointer handling shared by rivers and roads: clicking the part over land selects the piece. */
 function linePointer({ line, onSelect, overLand }: LineProps) {
+  if (!onSelect || !line.id) return undefined
+  const id = line.id
   return {
-    onPointerOver: (event: ThreeEvent<PointerEvent>) => { if (onSelect && overLand(event.point)) document.body.style.cursor = 'pointer' },
+    onPointerOver: (event: ThreeEvent<PointerEvent>) => { if (overLand(event.point)) document.body.style.cursor = 'pointer' },
     onPointerOut: () => { document.body.style.cursor = '' },
     onClick: (event: ThreeEvent<MouseEvent>) => {
-      if (!onSelect || !line.id || event.delta >= clickSlop || !overLand(event.point)) return
+      if (event.delta >= clickSlop || !overLand(event.point)) return
       event.stopPropagation()
-      onSelect(line.id)
+      onSelect(id)
     },
   }
 }
@@ -643,6 +645,37 @@ function alongLine(points: Point[], gap: number, start: number, overLand: (p: Po
   return out
 }
 
+/** Draw the two rows of tiles for a path in one WebGL draw call. */
+function RoadPavers({ stones, width }: { stones: ReturnType<typeof alongLine>; width: number }) {
+  const ref = useRef<InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const mesh = ref.current
+    if (!mesh) return
+    const tile = new Object3D()
+    const light = new Color('#c9c5b8')
+    const dark = new Color('#b3afa1')
+    let index = 0
+    for (const { x, z, angle, k } of stones) {
+      for (const side of [-1, 1]) {
+        const offset = side * width * 0.25 + (k % 2) * 0.1
+        tile.position.set(x + Math.cos(angle) * offset, 0.04, z - Math.sin(angle) * offset)
+        tile.rotation.y = angle
+        tile.updateMatrix()
+        mesh.setMatrixAt(index, tile.matrix)
+        mesh.setColorAt(index, (k + side) % 3 ? light : dark)
+        index++
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.instanceColor!.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }, [stones, width])
+  return <instancedMesh ref={ref} args={[undefined, undefined, stones.length * 2]}>
+    <boxGeometry args={[width * 0.46, 0.04, 0.54]} />
+    <meshStandardMaterial roughness={0.9} />
+  </instancedMesh>
+}
+
 /** A path in one of several looks: the lamp-lit avenue, packed dirt, gravel, stone pavers, a wooden deck or stepping stones. */
 function RoadMesh(props: LineProps & { accent: string }) {
   const { line: road, overLand, accent } = props
@@ -698,12 +731,7 @@ function RoadMesh(props: LineProps & { accent: string }) {
           <icosahedronGeometry args={[1, 0]} /><meshStandardMaterial color={['#8f938a', '#d7d8d0', '#a9a698'][k % 3]} flatShading />
         </mesh>
       ))}
-      {style === 'pavers' && details.stones.map(({ x, z, angle, k }) => [-1, 1].map((side) => {
-        const off = side * road.width * 0.25 + (k % 2) * 0.1
-        return <mesh key={k + '-' + side} position={[x + Math.cos(angle) * off, 0.04, z - Math.sin(angle) * off]} rotation-y={angle}>
-          <boxGeometry args={[road.width * 0.46, 0.04, 0.54]} /><meshStandardMaterial color={(k + side) % 3 ? '#c9c5b8' : '#b3afa1'} roughness={0.9} />
-        </mesh>
-      }))}
+      {style === 'pavers' && details.stones.length > 0 && <RoadPavers stones={details.stones} width={road.width} />}
       {style === 'asphalt' && details.stones.map(({ x, z, angle, k }) =>
         <Box key={k} at={[x, 0.03, z]} size={[0.08, 0.01, 0.9]} angle={angle} color="#f4f2dc" />)}
       {style === 'deck' && details.stones.map(({ x, z, angle, k }) => (
@@ -764,14 +792,15 @@ function Landscape({ map, found, preview, onSelect }: Pick<Props, 'map' | 'found
         const cloud = look.cloud
         return (
         <Follow key={i} id={id}>
-        <group position={[x, 0, z]}
-          onPointerOver={() => { if (onSelect) document.body.style.cursor = 'pointer' }}
-          onPointerOut={() => { document.body.style.cursor = '' }}
-          onClick={(event) => {
-          if (!onSelect || !id || event.delta >= clickSlop) return
-          event.stopPropagation()
-          onSelect(id)
-        }}>
+        <group position={[x, 0, z]} {...(onSelect && id ? {
+          onPointerOver: () => { document.body.style.cursor = 'pointer' },
+          onPointerOut: () => { document.body.style.cursor = '' },
+          onClick: (event: ThreeEvent<MouseEvent>) => {
+            if (event.delta >= clickSlop) return
+            event.stopPropagation()
+            onSelect(id)
+          },
+        } : undefined)}>
           {map.islands[i].style === 'main' ? ['#a8774c', '#93643f', '#875a38', '#7a5133'].map((color, k) => (
             <mesh key={k} position-y={-0.15 - 0.9 * (k + 1)} scale={[1 - k * 0.2, 1 - k * 0.2, 1]} rotation-x={-Math.PI / 2}>
               <extrudeGeometry args={[shapes[i], { depth: 0.9, bevelEnabled: false }]} />
@@ -1392,7 +1421,8 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
     const lead = narrow ? 2.1 : 3.2
     const back = { x: Math.sin(yaw), z: Math.cos(yaw) }
     // Ease between following the explorer and a tilted aerial view of all the land.
-    aerial.current += ((overview ? 1 : 0) - aerial.current) * (1 - Math.exp(-3 * dt))
+    const cameraSpeed = map.startInMap ? 7 : 3
+    aerial.current += ((overview ? 1 : 0) - aerial.current) * (1 - Math.exp(-cameraSpeed * dt))
     const blend = aerial.current * aerial.current * (3 - 2 * aerial.current)
     // The same slow, low turn as the landing page's opening view (a full circle every ~100 s).
     if (overview && !map.startInMap && performance.now() - lastTurn.current > 2500) spin.current += dt / 16
@@ -1429,6 +1459,7 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
     let near: Site | null = null
     let nearDistance = Infinity
     const overviewPins: Parameters<typeof placeOverviewPins>[0] = []
+    const steady = !map.startInMap || (overview ? blend > 0.985 : blend < 0.24)
     for (const site of map.sites) {
       const usable = interactive(site)
       if (!usable && !site.marker && !site.arrival) continue
@@ -1436,16 +1467,21 @@ function WalkAndCamera({ map, look, walker, waypoints, keys, pins, paused, overv
       if (usable && dist < reachOf(site) && dist < nearDistance) { near = site; nearDistance = dist }
       const pin = pins.current.get(site.id)
       if (!pin) continue
+      const hiddenSecret = site.kind === 'secret' && !found.includes(site.id)
+      const inRange = overview ? !hiddenSecret : usable && dist < (hiddenSecret ? 4.2 : 13)
+      if (paused || !steady || !inRange) {
+        pin.style.visibility = 'hidden'
+        continue
+      }
       const height = site.kind === 'lighthouse' ? 8.6 : site.kind === 'windmill' ? 7 : buildingKinds.has(site.kind) ? 4.4 : site.kind === 'beacon' ? 4.35 : site.kind === 'greenhouse' || site.kind === 'vane' ? 3.5 : site.kind === 'lantern' ? 2.5 : 1.85
       projected.set(site.x, height * (site.heightScale ?? 1) + (site.kind === 'keeper' ? standingHeight(map, site) : 0), site.z).project(camera)
       const sx = (projected.x / 2 + 0.5) * size.width
       const sy = (0.5 - projected.y / 2) * size.height
-      const hiddenSecret = site.kind === 'secret' && !found.includes(site.id)
-      const steady = !map.startInMap || (overview ? blend > 0.985 : blend < 0.24)
-      const visible = !paused && steady && projected.z >= -1 && projected.z < 1 && (overview ? !hiddenSecret : usable && dist < (hiddenSecret ? 4.2 : 13))
+      const visible = projected.z >= -1 && projected.z < 1
         && sx > 55 && sx < size.width - 55 && sy > 115 && sy < size.height - 65
       pin.style.visibility = visible ? 'visible' : 'hidden'
-      if (visible && overview && map.startInMap) overviewPins.push({ element: pin, x: sx, y: sy })
+      if (!visible) continue
+      if (overview && map.startInMap) overviewPins.push({ element: pin, x: sx, y: sy })
       else pin.style.transform = 'translate(' + sx + 'px, ' + sy + 'px) translate(-50%, -50%)'
       pin.style.zIndex = String(Math.round(overview ? 100 + projected.y * 50 : 100 - dist))
     }
@@ -1489,20 +1525,24 @@ function Scenery({ map, found, angles, preview, onSelect, onGrab, onTalk }: Pick
       <directionalLight position={[-10, 18, 8]} intensity={cloud ? 1.8 : 1.25} color={palette.light} />
       <Landscape map={map} found={found} preview={preview} onSelect={onSelect} />
       <SkyClouds map={map} preview={preview} />
-      {map.sites.map((site) => <Follow key={site.id} id={site.id}><group
-        position-y={site.kind === 'keeper' ? standingHeight(map, site) : 0}
-        onPointerOver={() => {
-          if (onSelect || onGrab || (onTalk && site.kind === 'keeper' && site.services?.length)) document.body.style.cursor = onGrab ? 'grab' : 'pointer'
-        }}
-        onPointerOut={() => { if (!handleDrag.active) document.body.style.cursor = '' }}
-        onPointerDown={(event) => onGrab?.(event, site)}
-        onClick={(event) => {
-        if (event.delta >= clickSlop) return
-        if (onSelect) { event.stopPropagation(); onSelect(site.id) }
-        else if (onTalk && site.kind === 'keeper' && site.services?.length) { event.stopPropagation(); onTalk(site) }
-      }}>
-        <Landmark site={site} lit={found.includes(site.id)} angle={angles[site.id] ?? (found.includes(site.id) ? (site.choices?.answer ?? 0) * 0.95 - 0.7 : 0)} accent={map.accent} cloud={cloudAt(site)} preview={preview} />
-      </group></Follow>)}
+      {map.sites.map((site) => {
+        const talk = site.kind === 'keeper' && site.services?.length ? onTalk : undefined
+        return <Follow key={site.id} id={site.id}><group
+          position-y={site.kind === 'keeper' ? standingHeight(map, site) : 0}
+          {...(onSelect || onGrab || talk ? {
+            onPointerOver: () => { document.body.style.cursor = onGrab ? 'grab' : 'pointer' },
+            onPointerOut: () => { if (!handleDrag.active) document.body.style.cursor = '' },
+            onPointerDown: (event: ThreeEvent<PointerEvent>) => onGrab?.(event, site),
+            onClick: (event: ThreeEvent<MouseEvent>) => {
+              if (event.delta >= clickSlop) return
+              event.stopPropagation()
+              if (onSelect) onSelect(site.id)
+              else talk?.(site)
+            },
+          } : undefined)}>
+          <Landmark site={site} lit={found.includes(site.id)} angle={angles[site.id] ?? (found.includes(site.id) ? (site.choices?.answer ?? 0) * 0.95 - 0.7 : 0)} accent={map.accent} cloud={cloudAt(site)} preview={preview} />
+        </group></Follow>
+      })}
       <points><bufferGeometry><bufferAttribute attach="attributes-position" args={[particles, 3]} /></bufferGeometry>
         <pointsMaterial color={cloud ? '#fff1d2' : '#e5f69b'} size={0.13} opacity={0.8} transparent depthWrite={false} />
       </points>
@@ -1510,11 +1550,28 @@ function Scenery({ map, found, angles, preview, onSelect, onGrab, onTalk }: Pick
   )
 }
 
+/** Keep walking responsive on displays or GPUs that struggle with the full-size campus view. */
+function VisitorResolution() {
+  const sample = useRef({ seconds: 0, frames: 0 })
+  useFrame(({ viewport, setDpr }, delta) => {
+    if (viewport.dpr <= 0.75 || delta > 0.1) return
+    const interval = sample.current
+    interval.seconds += delta
+    interval.frames++
+    if (interval.seconds < 1) return
+    if (interval.seconds / interval.frames > 0.02) setDpr(Math.max(0.75, viewport.dpr * 0.8))
+    interval.seconds = 0
+    interval.frames = 0
+  })
+  return null
+}
+
 export default function ExpeditionScene(props: Props) {
   const { map, found, angles, paused, onWalk } = props
   return (
     <Canvas dpr={[0.8, 1.4]} camera={{ fov: 47, near: 0.3, far: 1400 }} gl={{ antialias: true, stencil: true, logarithmicDepthBuffer: true }}
       fallback={<div className="expedition-webgl">This island needs a browser with WebGL enabled.</div>}>
+      {map.startInMap && <VisitorResolution />}
       <Scenery map={map} found={found} angles={angles} onTalk={paused ? undefined : (site) => onWalk(site, site)} />
       <mesh rotation-x={-Math.PI / 2} position-y={0.022} onClick={(event) => {
         if (!paused && event.delta < 7) onWalk({ x: event.point.x, z: event.point.z })

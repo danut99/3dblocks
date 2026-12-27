@@ -13,6 +13,7 @@ import {
 import type { CategoryId, IslandModel } from './blocks'
 import { CompostBin } from './compost'
 import FirstGate, { guideKey, practiceIsland } from './FirstGate'
+import HomeAccount from './HomeAccount'
 import type { BlockFields, Guide } from './FirstGate'
 import IslandTour, { nextStop } from './IslandTour'
 import type { Tour } from './IslandTour'
@@ -829,9 +830,11 @@ export default function LandingBuilder() {
           )}
           {view === 'intro' && (
             <>
+              <HomeAccount />
               <button type="button" className="toy-btn" popoverTarget="intro-menu" aria-label="Menu"><Menu size={18} /> Menu</button>
               <div id="intro-menu" className="intro-menu" popover="auto">
                 <button type="button" onClick={watch}><Play size={17} /> Watch it build</button>
+                <button type="button" onClick={() => navigate('/challenges')}><Puzzle size={17} /> Friend challenges</button>
                 <button type="button" onClick={() => navigate('/spaces')}><MapIcon size={17} /> Space Studio</button>
                 {localStorage.getItem(lookKey) && <button type="button" onClick={() => beginGuide(true)}><RotateCcw size={17} /> Replay tutorial</button>}
                 {playerModel.places.gate && !complete && <button type="button" onClick={keepBuilding}><Compass size={17} /> Resume island tour</button>}
@@ -939,10 +942,16 @@ export default function LandingBuilder() {
             {builtCount > 0 ? `Continue exploring · ${builtCount}/${places.length}` : 'Start exploring'}
           </button>
           {builtCount === 0 && <p className="intro-hint" id="intro-hint">First time? Build your world, one block at a time.</p>}
-          <nav className="intro-alt" aria-label="Learn and create">
+          <nav className="intro-alt" aria-label="Lessons, projects and challenges">
             <a href="/meadow" onClick={(event) => { event.preventDefault(); navigate('/meadow') }}><BookOpen size={19} /> Start coding lessons</a>
             <span aria-hidden="true">·</span>
             <a href="/atelier/new" onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={19} /> Create your own island</a>
+            <span aria-hidden="true">·</span>
+            <a href="/arena" onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              navigate('/arena')
+            }}><Puzzle size={19} /> Play Arena challenges</a>
           </nav>
         </main>
       )}

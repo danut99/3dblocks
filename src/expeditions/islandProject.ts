@@ -146,6 +146,7 @@ export function islandProblem(map: Expedition): string {
     ? makeGround({ ...map, sites: map.sites.filter(({ id }) => id !== site.id) }, map.sites.map(({ id }) => id))(site)
     : open(site)))
   if (missing) return 'Place ' + missing.name + ' on land or a bridge.'
+  if (!map.goals.some((goal) => goal.sites.length)) return ''
   const found: string[] = []
   const available = map.sites.filter(interactive)
   let added = true

@@ -3,9 +3,9 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, RefObject }
 import { createPortal } from 'react-dom'
 import * as Blockly from 'blockly/core'
 import { ArrowLeft, BookOpen, Building2, ChevronLeft, Crosshair, Flag, Flower2, Footprints, Shuffle, Maximize2, Minimize2, Mountain, PanelLeftOpen, Play, Plus, Puzzle, Recycle, Redo2, Scan,
-  RotateCcw, RotateCw, Search, Share2, SlidersHorizontal, Sprout, Tent, Trash2, TreeDeciduous, TreePine, Trophy, Undo2, WandSparkles, Waves, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { navigate } from '../router'
+  RotateCcw, RotateCw, Search, SlidersHorizontal, Sprout, Tent, Trash2, TreeDeciduous, TreePine, Trophy, Undo2, WandSparkles, Waves, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react'
 import ProjectShare from '../playground/ProjectShare'
+import { navigate } from '../router'
 import { updateIslandDraft } from '../playground/projects'
 import type { IslandDraft } from '../playground/projects'
 import { fieldsideShelterUpdate, retiredFieldsidePlanterIds } from '../spaces/fieldside'
@@ -907,7 +907,7 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
         </div>
         <div className="hud-right">
           <button type="button" className="toy-btn lime" onClick={() => start('play')}><Play size={16} /> {draft.space ? 'Visit space' : 'Play test'}</button>
-          <button type="button" className="toy-btn" onClick={() => start('share')}><Share2 size={16} /> Share</button>
+          <button type="button" className="toy-btn" onClick={() => start('share')}>Share</button>
         </div>
       </header>
       {share && <ProjectShare onClose={() => setShare(false)} snapshot={() => ({ version: 2, title: projectTitle, map })} />}
