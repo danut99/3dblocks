@@ -9,7 +9,7 @@ import {
 import { CompostBin } from '../landing/compost'
 import type { CompostState } from '../landing/compost'
 import { navigate } from '../router'
-import { savePlaytestCharacterName, trackPlaytest } from '../playtest'
+import { savePlaytestCharacterName, trackPlaytest, trackPuzzle } from '../playtest'
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
 import AvatarCreator from '../world/AvatarCreator'
@@ -52,7 +52,7 @@ const arenaTileLabels: Partial<Record<Cell, string>> = {
 
 type Tool = Cell | 'start' | 'erase'
 type Result = { success: boolean; title: string; message: string; stars: number; blocks: number; first: boolean; worldDone?: Course; nextCourse?: Course; solution?: Program }
-type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: ArenaChallenge<ChallengeWorld>; onNextChallenge?: () => void; friend?: { practice?: boolean; details?: ChallengeDetails; replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode; backToBuilder?: () => void } }
+type Props = { activity: 'course'; lessonId: string; lessonProgress: Record<string, number>; onLessonProgress: (stars: Record<string, number>) => void; lessonProgressError: string; registered: boolean } | { activity: 'arena'; challenge: ArenaChallenge<ChallengeWorld>; onNextChallenge?: () => void; friend?: { practice?: boolean; challengeId?: string; details?: ChallengeDetails; replay: boolean; commands: BridgeCommand[]; finish?: (program: Program) => ReactNode; backToBuilder?: () => void } }
   | { activity: 'atelier'; project: Draft } | { activity: 'shared'; project: GridSharedProject }
 
 const toolsByWorld: Record<WorldId, { id: Tool; label: string; icon: typeof Flag }[]> = {
@@ -118,6 +118,7 @@ export default function Playground(props: Props) {
   const bubbleRef = useRef<HTMLDivElement>(null)
   const workspace = useRef<Blockly.WorkspaceSvg | null>(null)
   const runToken = useRef(0)
+  const openedPuzzle = useRef<string | null>(null)
   const burstId = useRef(0)
   const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 })
   const [fontsReady, setFontsReady] = useState(false)
@@ -174,6 +175,16 @@ export default function Playground(props: Props) {
   const courseLesson = lessonById(lessonId)
   const isSandbox = project !== null
   const lesson = isArena ? props.challenge : isSandbox ? sandboxLesson : courseLesson
+  const puzzleSource = !isArena || readOnly ? null
+    : !friend ? 'arena' : friend.practice ? 'warmup' : friend.challengeId ? 'friend' : null
+  const puzzleId = friend?.challengeId ?? lesson.id
+  useEffect(() => {
+    if (!puzzleSource) return
+    const key = `${puzzleSource}:${puzzleId}`
+    if (openedPuzzle.current === key) return
+    openedPuzzle.current = key
+    trackPuzzle(puzzleSource, puzzleId, 'opened')
+  }, [puzzleSource, puzzleId])
   const course = courseLesson.course
   const firstLesson = isCourse && lesson.id === 'hello'
   const skybridge = !!friend && lesson.id === 'skybridge-rescue'
@@ -384,6 +395,7 @@ export default function Playground(props: Props) {
     }
     const token = ++runToken.current
     if (isCourse) trackPlaytest('lesson_run', lesson.id)
+    if (puzzleSource) trackPuzzle(puzzleSource, puzzleId, 'run', blocks)
     setRunning(true)
     for (let m = 0; m < maps.length; m++) {
       const testMap = maps[m]
@@ -414,6 +426,7 @@ export default function Playground(props: Props) {
     setRunning(false)
     setTesting(null)
     if (isCourse) trackPlaytest('lesson_solved', lesson.id)
+    if (puzzleSource) trackPuzzle(puzzleSource, puzzleId, 'solved', blocks)
     succeed(blocks, current)
   }
 

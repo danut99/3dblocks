@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import { cloud } from '../cloud'
 import { navigate } from '../router'
 import { characterLooks } from '../expeditions/islandProject'
+import ArenaSignIn, { arenaCreateChallengePath } from './ArenaSignIn'
 import {
   bridgeProgramCommands, bridgePuzzles, canPlaceChallengeGuide, challengeCharacters, challengeGuideLimit, challengeInstructionLength,
   challengeMaps, challengeMessageLength, customBridgeLesson,
@@ -397,7 +398,10 @@ function CreateChallenge() {
   const session = useChallengeSession()
   if (session && !session.user.is_anonymous) return <ChallengeBuilder key={session.user.id} owner={session.user.id} />
   return <Page title="Create a challenge">
-    <p>{cloud && session === undefined ? 'Checking your account…' : 'Sign in from Play Arena to create a challenge.'}</p>
+    {cloud && session === undefined ? <p role="status">Checking your account…</p> : <>
+      <p>Sign in to create and share your own challenge.</p>
+      <ArenaSignIn returnTo={arenaCreateChallengePath} />
+    </>}
   </Page>
 }
 
@@ -422,13 +426,15 @@ function SendSolve({ id, program, submission }: { id: string; program: Program; 
     } catch { setStatus('Could not send your solve. Try again.') }
     finally { pending.current = false }
   }
-  return status === 'Your solve was sent.' ? <p role="status">{status}</p> :
-    <form className="friend-create" onSubmit={(event) => void submit(event)}>
+  return <form className="friend-create" onSubmit={(event) => void submit(event)}>
+    {status !== 'Your solve was sent.' && <>
       <p>The person who shared this challenge will see the name you enter.</p>
       <label>Your name <input required maxLength={30} autoComplete="nickname" value={name} onChange={(event) => setName(event.target.value)} /></label>
       <button className="toy-btn small lime" type="submit" disabled={!name.trim() || status === 'Sending...'}>Send my solve</button>
-      {status && <p role="status">{status}</p>}
-    </form>
+    </>}
+    {status && <p role="status">{status}</p>}
+    <a className="toy-btn small" href={arenaCreateChallengePath}>Make one back</a>
+  </form>
 }
 
 function ChallengePlayer({ challengeId, solveId }: { challengeId: string; solveId?: string }) {
@@ -477,7 +483,7 @@ function ChallengePlayer({ challengeId, solveId }: { challengeId: string; solveI
   return <Playground activity="arena" challenge={lesson}
     onNextChallenge={practice && challengeId === 'broken-bridge' ? () => navigate('/arena/friends/practice') : undefined}
     friend={{
-      practice, replay: !!solveId, commands: game?.commands ?? puzzle.starter, details,
+      practice, challengeId: practice ? undefined : challengeId, replay: !!solveId, commands: game?.commands ?? puzzle.starter, details,
       finish: practice || solveId ? undefined : program => <SendSolve id={challengeId} program={program} submission={submission} />,
     }} />
 }

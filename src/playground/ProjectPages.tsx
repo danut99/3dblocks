@@ -2,7 +2,7 @@ import { Component, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Compass, Lock, Trophy, Users, Copy, Flame, FolderOpen, Grid2X2, Plus, RotateCcw, Sprout, Trash2, Wind } from 'lucide-react'
 import { navigate } from '../router'
-import { cloud, signInWithGoogle } from '../cloud'
+import { cloud } from '../cloud'
 import { IslandPlay } from '../expeditions/Expedition'
 import { characterLooks, islandTemplate, islandTemplates, isIslandTemplate, playableIsland } from '../expeditions/islandProject'
 import type { IslandTemplateId } from '../expeditions/islandProject'
@@ -12,6 +12,7 @@ import Playground, { loadArenaLook } from './Playground'
 import Scene from './Scene'
 import type { Actor } from './Scene'
 import { FriendDashboard } from './FriendChallenges'
+import ArenaSignIn, { arenaCreateChallengePath, arenaReturnKey } from './ArenaSignIn'
 import { bridgePuzzles } from './bridgeChallenge'
 import friendCover from './assets/play-with-friends-panorama.webp'
 import CloudProjects from './CloudProjects'
@@ -241,8 +242,6 @@ const arenaPreviews = {
   meadow: meadowPreview,
 }
 
-const arenaReturnKey = 'blokvale.arena.return'
-
 const BuildChallenges = lazy(() => import('./BuildChallenges'))
 
 const arenaSections = {
@@ -262,7 +261,8 @@ export function Arena({ section, challenge }: { section: keyof typeof arenaSecti
     if (!registered || section !== 'puzzles' || challenge) return
     const id = sessionStorage.getItem(arenaReturnKey)
     sessionStorage.removeItem(arenaReturnKey)
-    if (arenaChallenges.some(entry => entry.id === id)) navigate(`/arena/${id}`, true)
+    if (id === arenaCreateChallengePath) navigate(arenaCreateChallengePath, true)
+    else if (arenaChallenges.some(entry => entry.id === id)) navigate(`/arena/${id}`, true)
   }, [registered, section, challenge])
 
   if (challenge) {
@@ -301,7 +301,7 @@ function ArenaChallengeEntry({ challenge, checkingAccount }: { challenge: ArenaC
       <h1>{challenge.title}</h1>
       {checkingAccount ? <p role="status">Checking your account…</p> : <>
         <p>Sign in to play this puzzle and unlock the rest of Play Arena.</p>
-        <ArenaSignIn challengeId={challenge.id} />
+        <ArenaSignIn returnTo={challenge.id} />
       </>}
       <div className="project-actions">
         <a className="toy-btn small" href="/arena" onClick={event => { event.preventDefault(); navigate('/arena') }}>Back to Play Arena</a>
@@ -391,27 +391,9 @@ function ArenaChallengePlay({ challenge, registered }: { challenge: ArenaChallen
       <p id="arena-next-info">Sign in to play the next challenge.</p>
       <div className="card-ctas">
         <button type="button" className="toy-btn small" autoFocus onClick={() => dialog.current?.close()}>Back to result</button>
-        {registered === undefined ? <p role="status">Checking your account…</p> : <ArenaSignIn challengeId={next.id} />}
+        {registered === undefined ? <p role="status">Checking your account…</p> : <ArenaSignIn returnTo={next.id} />}
       </div>
     </dialog>}
-  </>
-}
-
-function ArenaSignIn({ challengeId }: { challengeId?: string }) {
-  const [status, setStatus] = useState<'idle' | 'pending' | 'error'>('idle')
-  if (!cloud) return <p>Google sign-in is unavailable.</p>
-  return <>
-    <button className="toy-btn small lime" type="button" disabled={status === 'pending'} onClick={async () => {
-      setStatus('pending')
-      if (challengeId) sessionStorage.setItem(arenaReturnKey, challengeId)
-      else sessionStorage.removeItem(arenaReturnKey)
-      try { await signInWithGoogle('/arena') }
-      catch {
-        sessionStorage.removeItem(arenaReturnKey)
-        setStatus('error')
-      }
-    }}>{status === 'pending' ? 'Opening Google…' : 'Sign in with Google'}</button>
-    {status === 'error' && <p role="alert">Google sign-in is unavailable. Try again.</p>}
   </>
 }
 
@@ -478,7 +460,7 @@ function ArenaPuzzles({ registered, bests }: { registered?: boolean; bests: Map<
             <h2 id="share-title">Play with friends</h2>
             <p>Create a puzzle, share the link and replay a friend’s solution.</p>
           </div>
-          <a className="toy-btn lime small" href="/arena/friends/create"><Plus size={16} /> Create a challenge</a>
+          <a className="toy-btn lime small" href={arenaCreateChallengePath}><Plus size={16} /> Create a challenge</a>
         </div>
         <FriendDashboard />
       </> : <div className="arena-friend-banner">

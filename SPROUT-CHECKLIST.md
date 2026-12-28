@@ -159,6 +159,9 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 27 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, set a goal and a four-block limit, placed a character, confirmed that Run was disabled above the limit, and read the message during playtest, signed-out play and creator replay. Local PostgreSQL verified the saved details, invalid placements, block limits on creation and solving, and loop counting. Apply the details migration and verify a live share and replay on hosted Supabase.
   - 19 March 2026 — Added an open-board layout, template restore, undo, direct start rotation, and block-limit presets. In desktop Chrome at 1366 × 768, cleared the obstacles, rotated the start, undid the edits, and shared a challenge with a custom goal and the six-block preset through the mock backend. Hosted verification is pending.
 
+- [x] **4j. Let players make a challenge in return.** Offer Make one back alongside Send my solve after completing a shared Friend Challenge. Take signed-out players to sign-in and then to the challenge editor.
+  - 28 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, solved a shared challenge as a guest, sent the solution, opened Make one back and returned to the editor after mock Google sign-in. Hosted Google sign-in still needs verification.
+
 ## Improve the main experience
 
 ### 5. Keep the world visible
@@ -269,5 +272,8 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 26 December 2026 — Added build milestones for all eight main-island places. In desktop Chrome at 1366 × 768, verified all eight Blockly builds sent the expected events to a mock collector and reloading the saved island sent none. Local PostgreSQL verified the follow-up migration with existing events, repeated builds and zero-build visits. Apply the new migration and verify real events after deployment.
   - 26 December 2026 — Added guest accounts and linked playtest events to character profiles by player ID. At 1366 × 768 in desktop Chrome with a mock backend, submitted a character name, reused the guest account after reload, and checked Google sign-in and fallback tracking. Local PostgreSQL verified name updates, foreign keys, existing events and account permissions. Apply the hosted migration, enable anonymous sign-in and verify in the deployed app.
   - 26 December 2026 — Disabled playtest tracking on loopback hosts. In desktop Chrome at 1366 × 768, started exploring and named a character on localhost, 127.0.0.1, [::1] and a .localhost subdomain. Each saved the character locally and made zero Supabase requests. The same flow on a non-local hostname sent the exploration event and character name to the mock backend.
+
+- [ ] **12b. Record puzzle play in Supabase.** Track opens, runs and solves for Arena puzzles, warm-ups and shared Friend Challenges, including account-free sessions.
+  - 28 December 2026 — Added the private puzzle events table and guest-capable recording function. Local PostgreSQL verified guest writes, signed-in attribution, validation and private reads. Desktop Chrome at 1366 × 768 verified a failed warm-up run and successful solves across all three puzzle sources without submitting a solution. Creator playtests and solution replays produced zero events. Apply the migration and verify real events after deployment.
 
 Give five new desktop players a fresh session and say “Make something on this island yours.” Stay quiet for the first minute. Record the first click, time to the first visible change and whether each player can explain what caused it. Then ask them to find a coding lesson. The next day, check whether they can find their own work again.
