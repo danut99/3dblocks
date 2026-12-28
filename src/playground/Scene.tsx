@@ -1,3 +1,5 @@
+import { useOrbitInput } from '../world/useOrbitInput'
+import type { Orbit } from '../world/useOrbitInput'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
@@ -27,7 +29,7 @@ export type Actor = Pose & {
   action: 'idle' | 'move' | 'jump' | 'slide' | 'turn' | 'bump' | 'wait'
   stamp: number; duration: number; cheer: boolean; scan: number
 }
-export type Orbit = { yaw: number; pitch: number; zoom: number }
+export type { Orbit }
 
 function random(seed: number) {
   let state = seed
@@ -776,62 +778,17 @@ function BuildCursor({ active, onCell, start, size, markStart }: {
 
 /* ---------- Camera & overlays ---------- */
 
-function Rig({ orbit, allowRotation, drawerWidth, detailsWidth, boardSize }: {
-  orbit?: RefObject<Orbit>; allowRotation: boolean; drawerWidth: number; detailsWidth: number; boardSize: number
+function Rig({ orbit, touchControls, drawerWidth, detailsWidth, boardSize }: {
+  orbit?: RefObject<Orbit>; touchControls: boolean; drawerWidth: number; detailsWidth: number; boardSize: number
 }) {
   const { camera, gl, size } = useThree()
   const look = useRef(new Vector3())
   const key = useRef('')
   const target = useMemo(() => new Vector3(0, 0, -1.5), [])
-  useEffect(() => {
-    if (!orbit) return
-    const element = gl.domElement
-    let drag: { x: number; y: number } | null = null
-    const menu = (event: Event) => { if (allowRotation) event.preventDefault() }
-    const down = (event: PointerEvent) => {
-      if (!allowRotation || event.button !== 2) return
-      drag = { x: event.clientX, y: event.clientY }
-      element.setPointerCapture(event.pointerId)
-      element.style.cursor = 'grabbing'
-    }
-    const move = (event: PointerEvent) => {
-      if (!drag || !orbit.current) return
-      orbit.current.yaw -= (event.clientX - drag.x) * 0.006
-      orbit.current.pitch = MathUtils.clamp(orbit.current.pitch + (event.clientY - drag.y) * 0.004, -0.5, 0.5)
-      drag = { x: event.clientX, y: event.clientY }
-    }
-    const endDrag = () => {
-      if (!drag) return
-      drag = null
-      element.style.cursor = ''
-    }
-    const wheel = (event: WheelEvent) => {
-      if (!orbit.current) return
-      event.preventDefault()
-      orbit.current.zoom = MathUtils.clamp(orbit.current.zoom * Math.exp(event.deltaY * 0.0012), 0.55, 1.8)
-    }
-    element.addEventListener('contextmenu', menu)
-    element.addEventListener('pointerdown', down)
-    element.addEventListener('pointermove', move)
-    element.addEventListener('pointerup', endDrag)
-    element.addEventListener('pointercancel', endDrag)
-    element.addEventListener('lostpointercapture', endDrag)
-    window.addEventListener('blur', endDrag)
-    element.addEventListener('wheel', wheel, { passive: false })
-    return () => {
-      element.removeEventListener('contextmenu', menu)
-      element.removeEventListener('pointerdown', down)
-      element.removeEventListener('pointermove', move)
-      element.removeEventListener('pointerup', endDrag)
-      element.removeEventListener('pointercancel', endDrag)
-      element.removeEventListener('lostpointercapture', endDrag)
-      window.removeEventListener('blur', endDrag)
-      element.removeEventListener('wheel', wheel)
-      endDrag()
-    }
-  }, [gl, orbit, allowRotation])
+  useOrbitInput(gl.domElement, orbit, true, -0.5, 0.5, 0.55, 1.8, touchControls)
+
   useFrame((_, delta) => {
-    const o = orbit?.current ?? { yaw: 0.32, pitch: -0.07, zoom: Math.max(0.78, 0.78 * size.height / size.width) }
+    const o = orbit?.current ?? { yaw: 0.32, pitch: -0.07, zoom: 0.78 }
     const perspective = camera as PerspectiveCamera
     const offset = (drawerWidth - detailsWidth) / 2
     const k = `${size.width}x${size.height}:${offset}`
@@ -843,7 +800,8 @@ function Rig({ orbit, allowRotation, drawerWidth, detailsWidth, boardSize }: {
     }
     const available = size.width - drawerWidth - detailsWidth
     const fit = detailsWidth ? MathUtils.clamp(size.width * 0.51 / available, 1, 1.45) : 1
-    const distance = 28 * o.zoom * boardSize / GRID * fit
+    const aspectFit = touchControls || !orbit ? Math.max(1, size.height / size.width) : 1
+    const distance = 28 * o.zoom * boardSize / GRID * fit * aspectFit
     const elevation = 0.82 + o.pitch
     const desired = new Vector3(
       target.x + Math.sin(o.yaw) * Math.cos(elevation) * distance,
@@ -871,9 +829,9 @@ function BubbleTracker({ head, bubble }: { head: RefObject<Vector3>; bubble: Ref
   return null
 }
 
-export default function PlaygroundScene({ guides, theme, cells, actor, look, orbit, allowRotation = true, drawerWidth = 0, detailsWidth = 0, building = false, start, flagGlow = false, bursts = [], beam, bubble, tick = 0, onCell, size, inspect, stormlight }: {
+export default function PlaygroundScene({ guides, theme, cells, actor, look, orbit, touchControls = false, drawerWidth = 0, detailsWidth = 0, building = false, start, flagGlow = false, bursts = [], beam, bubble, tick = 0, onCell, size, inspect, stormlight }: {
   theme: Theme; cells: Record<string, Cell>; actor: RefObject<Actor>; look: Look; orbit?: RefObject<Orbit>; drawerWidth?: number; detailsWidth?: number
-  allowRotation?: boolean; building?: boolean; start: Pose; flagGlow?: boolean; bursts?: { id: number; x: number; y: number; color: string }[]
+  touchControls?: boolean; building?: boolean; start: Pose; flagGlow?: boolean; bursts?: { id: number; x: number; y: number; color: string }[]
   beam?: Tile[] | null; bubble?: RefObject<HTMLElement | null>; tick?: number; onCell?: (x: number, y: number) => void
   guides?: ChallengeGuide[]; size: number; inspect?: (x: number, y: number) => void; stormlight?: boolean
 }) {
@@ -916,7 +874,7 @@ export default function PlaygroundScene({ guides, theme, cells, actor, look, orb
       })}
       <Explorer actor={actor} look={look} head={head} theme={theme} size={size} />
       {selectCell && <BuildCursor active={building || !!inspect} onCell={selectCell} start={start} size={size} markStart={building} />}
-      <Rig orbit={orbit} allowRotation={allowRotation} drawerWidth={drawerWidth} detailsWidth={detailsWidth} boardSize={size} />
+      <Rig orbit={orbit} touchControls={touchControls} drawerWidth={drawerWidth} detailsWidth={detailsWidth} boardSize={size} />
       {bubble && <BubbleTracker head={head} bubble={bubble} />}
     </Canvas>
   )

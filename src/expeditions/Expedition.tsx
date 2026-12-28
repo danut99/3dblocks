@@ -10,7 +10,7 @@ import ExpeditionScene, { walkKeys, zoomPlayView } from './ExpeditionScene'
 import type { Walker } from './ExpeditionScene'
 import { buildingKinds, complete, distance, usedOnOpen, expeditionIds, expeditionPath, expeditions, interactive, interactionPoint, loadDiscoveries, makeGround, onIslandMap, reachOf, siteFootprint, walkRoute } from './maps'
 import type { Expedition as ExpeditionMap, ExpeditionId, Site } from './maps'
-import { roadGround } from './maps'
+import { roadRouter, spawnHeading } from './maps'
 import { walkToSite } from './islandProject'
 import { isBusinessRoom } from './businessRooms'
 import './expedition.css'
@@ -157,7 +157,7 @@ export function IslandPlay({ map, project }: {
   const [feedback, setFeedback] = useState('')
   const [status, setStatus] = useState('')
   const [saveError, setSaveError] = useState(false)
-  const walker = useRef<Walker>({ ...map.spawn, heading: Math.PI })
+  const walker = useRef<Walker>({ ...map.spawn, heading: spawnHeading(map) })
   const waypoints = useRef<Point[]>([])
   const keys = useRef(new Set<string>())
   const pins = useRef(new Map<string, HTMLButtonElement>())
@@ -165,6 +165,7 @@ export function IslandPlay({ map, project }: {
   const actions = useRef({ sit: false, jump: false })
   const [seat, setSeat] = useState<{ site: Site; seated: boolean } | null>(null)
   const ground = useMemo(() => makeGround(map, found), [map, found])
+  const routeOnRoad = useMemo(() => roadRouter(map.roads ?? [], ground, map.crossings), [map.roads, ground, map.crossings])
   const paused = journal || !!reading
   const finished = map.goals.length > 0 && map.goals.every(({ sites }) => complete(sites, found))
   const nextGoal = map.goals.find(({ sites }) => !complete(sites, found))
@@ -186,8 +187,7 @@ export function IslandPlay({ map, project }: {
     if (!site) return
     const timer = window.setTimeout(() => {
       const start = walker.current
-      const surface = roadGround(map.roads ?? [], start, ground, map.crossings)
-      const path = walkToSite(start, site, surface)
+      const path = routeOnRoad(start, interactionPoint(site))
       if (!path) {
         setStatus('The preview route is blocked. Go back to the editor to adjust it.')
         return
@@ -197,7 +197,7 @@ export function IslandPlay({ map, project }: {
       waypoints.current = path
     }, found.length ? 120 : 450)
     return () => window.clearTimeout(timer)
-  }, [map, previewDestination, reading, ground, found.length])
+  }, [map, previewDestination, reading, routeOnRoad, found.length])
 
   function examine(site: Site) {
     pending.current = null
@@ -213,8 +213,8 @@ export function IslandPlay({ map, project }: {
     setStatus('')
     pending.current = null
     if (site && interactive(site) && distance(walker.current, interactionPoint(site)) < reachOf(site)) return examine(site)
-    const surface = site?.followRoad ? roadGround(map.roads ?? [], walker.current, ground, map.crossings) : ground
-    const path = site ? walkToSite(walker.current, site, surface) : walkRoute(walker.current, target, ground)
+    const path = site?.followRoad ? routeOnRoad(walker.current, interactionPoint(site))
+      : site ? walkToSite(walker.current, site, ground) : walkRoute(walker.current, target, ground)
     if (!path) {
       waypoints.current = []
       setStatus(ground(target) ? 'There’s no open crossing to that spot yet.' : '')

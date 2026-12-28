@@ -147,18 +147,18 @@ const tools: { tile: BuilderTool; label: string }[] = [
 const speakers = challengeCharacters.map(id => ({ id, label: characterLooks[id].name }))
 const mapThemes = { meadow: themes.meadow, ...arenaThemes }
 const emptyProgram: BridgeCommand[] = []
+const blockLimits = [6, 12, 24] as const
+type BoardDesign = { board: string[]; guides: ChallengeGuide[] }
 
 function ChallengeBuilder({ owner }: { owner: string }) {
   const [title, setTitle] = useState('')
   const [instructions, setInstructions] = useState('')
   const [limit, setLimit] = useState(String(customBridgeLimit))
-  const [guidesByWorld, setGuidesByWorld] = useState<Partial<Record<ChallengeWorld, ChallengeGuide[]>>>({})
   const [selectedGuide, setSelectedGuide] = useState<{ x: number; y: number }>()
   const [boardStatus, setBoardStatus] = useState('')
   const [world, setWorld] = useState<ChallengeWorld>('meadow')
-  const [boards, setBoards] = useState<Partial<Record<ChallengeWorld, string[]>>>({})
+  const [designs, setDesigns] = useState<Partial<Record<ChallengeWorld, BoardDesign[]>>>({})
   const [tool, setTool] = useState<BuilderTool>('~')
-  const [heading, setHeading] = useState<(typeof headings)[number]>('>')
   const [proof, setProof] = useState<BridgeCommand[] | null>(null)
   const [testing, setTesting] = useState(false)
   const [published, setPublished] = useState(false)
@@ -166,13 +166,20 @@ function ChallengeBuilder({ owner }: { owner: string }) {
   const [error, setError] = useState('')
   const [id, setId] = useState(() => crypto.randomUUID())
   const pending = useRef(false)
-  const board = boards[world] ?? challengeMaps[world].board
+  const history = designs[world] ?? []
+  const template = challengeMaps[world].board
+  const openBoard = template.map(row => row.replace(/[^\^>v<F]/g, '.'))
+  const { board, guides } = history.at(-1) ?? { board: template, guides: [] }
   const mapTheme = mapThemes[world]
+  const defaultTitle = `${mapTheme.name} Challenge`
+  const challengeTitle = title.trim() || defaultTitle
+  const heading = headings.find(direction => board.some(row => row.includes(direction))) ?? '>'
   const valid = isBridgeBoard(board, true)
-  const guides = guidesByWorld[world] ?? []
   const activeGuide = guides.find(guide => guide.x === selectedGuide?.x && guide.y === selectedGuide.y)
   const validLimit = Number.isInteger(Number(limit)) && Number(limit) >= 1 && Number(limit) <= customBridgeLimit
-  const ready = valid && validLimit && guides.every(guide => guide.message.trim())
+  const issue = !valid ? 'Place one start and one flag. Use either zero or two pads of each warp color.'
+    : !validLimit ? `Choose a block limit from 1 to ${customBridgeLimit}.`
+    : guides.some(guide => !guide.message.trim()) ? 'Give every character a message before playtesting.' : ''
   const details: ChallengeDetails = {
     instructions: instructions.trim(), block_limit: Number(limit),
     guides: guides.map(guide => ({ ...guide, message: guide.message.trim() })),
@@ -182,6 +189,20 @@ function ChallengeBuilder({ owner }: { owner: string }) {
     setProof(null)
     setId(crypto.randomUUID())
     setError('')
+  }
+
+  const editBoard = (next: BoardDesign) => {
+    setDesigns({ ...designs, [world]: [...history.slice(-39), next] })
+    setBoardStatus('')
+    resetPlaytest()
+  }
+
+  const matchesBoard = (next: string[]) => !guides.length && board.every((row, index) => row === next[index])
+
+  const useBoard = (next: string[], message: string) => {
+    editBoard({ board: next, guides: [] })
+    setSelectedGuide(undefined)
+    setBoardStatus(message)
   }
 
   const place = (x: number, y: number) => {
@@ -197,8 +218,7 @@ function ChallengeBuilder({ owner }: { owner: string }) {
           setBoardStatus(`This map can hold up to ${challengeGuideLimit} characters.`)
           return
         }
-        setGuidesByWorld({ ...guidesByWorld, [world]: [...guides, { x, y, character: 'guide', message: '' }] })
-        resetPlaytest()
+        editBoard({ board, guides: [...guides, { x, y, character: 'guide', message: '' }] })
       }
       setSelectedGuide({ x, y })
       return
@@ -215,35 +235,51 @@ function ChallengeBuilder({ owner }: { owner: string }) {
       if ((tool === '^' && /[\^>v<]/.test(cell)) || (tool === 'F' && cell === 'F')) return '.'
       return cell
     }).join(''))
-    setBoards({ ...boards, [world]: updated })
-    resetPlaytest()
+    editBoard({ board: updated, guides })
   }
 
   const updateGuide = (next: ChallengeGuide | null) => {
     if (!activeGuide) return
-    setGuidesByWorld({ ...guidesByWorld, [world]: guides.flatMap(guide => guide === activeGuide ? next ? [next] : [] : [guide]) })
+    const updated = guides.map(guide => guide === activeGuide ? next : guide).filter(guide => guide !== null)
+    editBoard({ board, guides: updated })
     if (!next) setSelectedGuide(undefined)
     setBoardStatus('')
-    resetPlaytest()
   }
 
-  const publish = async () => {
-    if (!cloud || !proof || !ready || pending.current || !title.trim()) return
+  const advance = async (event: FormEvent) => {
+    event.preventDefault()
+    if (issue || pending.current) return
+    if (!proof) {
+      setTesting(true)
+      return
+    }
+    if (!cloud) {
+      setError('Sharing is unavailable. Try again when you’re connected.')
+      return
+    }
     pending.current = true
     setBusy(true)
     setError('')
     try {
       const { error } = await cloud.rpc('blokvale_create_custom_challenge', {
-        expected_owner: owner, challenge_id: id, challenge_title: title.trim(), challenge_board: board, proof, challenge_world: world,
+        expected_owner: owner, challenge_id: id, challenge_title: challengeTitle, challenge_board: board, proof, challenge_world: world,
         challenge_details: details,
       })
+      if (error?.code === 'PGRST202') {
+        setError('Custom challenge sharing is unavailable on this server. Your board is still open.')
+        return
+      }
+      if (error?.code === '42501') {
+        setError('Your account could not publish this challenge. Sign in again and retry.')
+        return
+      }
       if (error) throw error
       setPublished(true)
     } catch { setError('Could not create the share link. Try again.') }
     finally { pending.current = false; setBusy(false) }
   }
 
-  if (testing) return <Playground activity="arena" challenge={customBridgeLesson(board, title.trim() || 'Untitled challenge', world, details)} friend={{
+  if (testing) return <Playground activity="arena" challenge={customBridgeLesson(board, challengeTitle, world, details)} friend={{
     replay: false, commands: proof ?? emptyProgram, backToBuilder: () => setTesting(false),
     details,
     finish: program => <button type="button" className="toy-btn small lime" onClick={() => {
@@ -255,7 +291,7 @@ function ChallengeBuilder({ owner }: { owner: string }) {
   }} />
 
   if (published) return <Page title="Challenge ready">
-    <p>Anyone with this link can play {title.trim()} and send you their solve.</p>
+    <p>Anyone with this link can play {challengeTitle} and send you their solve.</p>
     <article className="friend-card"><ChallengeLink id={id} /></article>
   </Page>
 
@@ -272,16 +308,16 @@ function ChallengeBuilder({ owner }: { owner: string }) {
         }}>{Object.entries(mapThemes).map(([id, theme]) => <option key={id} value={id}>{theme.name}</option>)}</select></label>
         <p>{tool === 'character'
           ? 'Choose a path, warp pad, or flag. Your character speaks when the explorer lands there.'
-          : challengeMaps[world].hint + ' Pick a tile to edit the route.'}</p>
+          : 'Pick a tool and click a square to edit the route.'}</p>
         <div className="friend-palette" role="group" aria-label="Board blocks">{tools.map(piece =>
           <button type="button" key={piece.tile} className={'toy-btn small' + (tool === piece.tile ? ' lime' : '')}
             aria-pressed={tool === piece.tile} disabled={busy} onClick={() => setTool(piece.tile)}>{piece.label}</button>
         )}</div>
-        {tool === '^' && <label className="friend-heading">Start direction <select value={heading} disabled={busy}
+        <label className="friend-heading">Start direction <select value={heading} disabled={busy || !board.some(row => row.includes(heading))}
           onChange={event => {
             const next = headings.find(direction => direction === event.target.value)
-            if (next) setHeading(next)
-          }}>{headings.map(direction => <option key={direction} value={direction}>{tiles[direction].name}</option>)}</select></label>}
+            if (next) editBoard({ board: board.map(row => row.replace(heading, next)), guides })
+          }}>{headings.map(direction => <option key={direction} value={direction}>{tiles[direction].name}</option>)}</select></label>
         <div className="friend-board" style={{ '--board-ground': mapTheme.tiles[0], '--board-rim': mapTheme.rim } as CSSProperties}>{board.map((row, y) => [...row].map((value, x) => {
           const tile = tiles[value as Tile]
           const guide = guides.find(entry => entry.x === x && entry.y === y)
@@ -291,22 +327,47 @@ function ChallengeBuilder({ owner }: { owner: string }) {
             {tile.icon}{guide && <span className="friend-tile-note" aria-hidden="true">●</span>}
           </button>
         }))}</div>
+        <div className="friend-board-actions" role="group" aria-label="Board layout">
+          <button type="button" className="toy-btn small" disabled={busy || matchesBoard(openBoard)}
+            onClick={() => useBoard(openBoard, 'Open board ready. Add your own obstacles and characters.')}>Start with open board</button>
+          <button type="button" className="toy-btn small" disabled={busy || matchesBoard(template)}
+            onClick={() => useBoard(template, 'Map template restored.')}>Restore template</button>
+          <button type="button" className="toy-btn small" disabled={busy || !history.length} onClick={() => {
+            setDesigns({ ...designs, [world]: history.slice(0, -1) })
+            setSelectedGuide(undefined)
+            setBoardStatus('Last edit undone.')
+            resetPlaytest()
+          }}>Undo edit</button>
+        </div>
         {boardStatus && <p className="friend-board-status" role="status">{boardStatus}</p>}
       </section>
       <section className="friend-card friend-builder-controls" aria-label="Challenge setup">
-        <form className="friend-create" onSubmit={event => { event.preventDefault(); void publish() }}>
-          <label>Challenge title <input value={title} required maxLength={60} disabled={busy} onChange={event => {
+        <form className="friend-create" onSubmit={event => void advance(event)}>
+          <label>Challenge title <input value={title} placeholder={defaultTitle} maxLength={60} disabled={busy} onChange={event => {
             setTitle(event.target.value)
             setId(crypto.randomUUID())
+            setError('')
           }} /></label>
           <label>Challenge goal (optional) <textarea rows={2} maxLength={challengeInstructionLength} value={instructions} disabled={busy}
-            placeholder="Reach the flag before sunset." onChange={event => { setInstructions(event.target.value); setId(crypto.randomUUID()) }} />
+            placeholder="Find a route to the flag." onChange={event => {
+              setInstructions(event.target.value)
+              setId(crypto.randomUUID())
+              setError('')
+            }} />
             <small>{board.some(row => row.includes('X')) ? 'Players must light every crystal and finish on the flag.' : 'Players must finish on the flag.'}</small>
           </label>
           <label>Maximum coding blocks <input type="number" min={1} max={customBridgeLimit} required value={limit} disabled={busy}
             onChange={event => { setLimit(event.target.value); resetPlaytest() }} />
             <small>1–{customBridgeLimit}. Each block inside a loop counts once.</small>
           </label>
+          <div className="friend-limit-presets" role="group" aria-label="Block limit presets">
+            {[...blockLimits, customBridgeLimit].map(count => <button key={count} type="button" className="toy-btn small"
+              disabled={busy} aria-pressed={Number(limit) === count} onClick={() => {
+                if (Number(limit) === count) return
+                setLimit(String(count))
+                resetPlaytest()
+              }}>{count} blocks</button>)}
+          </div>
           {activeGuide && <fieldset className="friend-guide-editor" disabled={busy}>
             <legend>Character · Row {activeGuide.y + 1}, column {activeGuide.x + 1}</legend>
             <label>Character role <select value={activeGuide.character} onChange={event => {
@@ -317,13 +378,14 @@ function ChallengeBuilder({ owner }: { owner: string }) {
               onChange={event => updateGuide({ ...activeGuide, message: event.target.value })} /></label>
             <button type="button" className="toy-btn small" onClick={() => updateGuide(null)}>Remove character</button>
           </fieldset>}
-          <p role="status">{!valid ? 'Use one start, one flag and two pads of each warp color you place.'
-            : !validLimit ? `Choose a block limit from 1 to ${customBridgeLimit}.`
-            : !ready ? 'Give every character a message before playtesting.' : proof
-            ? 'Playtest passed. Your challenge is ready to share.' : 'Finish the challenge within your block limit to unlock sharing.'}</p>
-          <button type="button" className="toy-btn small" disabled={!ready || busy} onClick={() => setTesting(true)}>{proof ? 'Playtest again' : 'Playtest'}</button>
-          <p>Anyone with the link can play and send you their solve.</p>
-          <button type="submit" className="toy-btn small lime" disabled={!ready || !proof || !title.trim() || busy}>{busy ? 'Creating link…' : 'Create share link'}</button>
+          <div className="friend-publish">
+            <p role="status" id="friend-publish-status">{issue || (proof
+              ? 'Playtest passed. Anyone with your link can play and send you their solve.'
+              : 'Solve your challenge within the block limit to unlock the share link.')}</p>
+            <button type="submit" className="toy-btn small lime" aria-describedby="friend-publish-status"
+              disabled={!!issue || busy}>{busy ? 'Creating link…' : proof ? 'Create share link' : 'Playtest to share'}</button>
+            {proof && <button type="button" className="toy-btn small" disabled={busy} onClick={() => setTesting(true)}>Playtest again</button>}
+          </div>
           {error && <p role="alert">{error}</p>}
         </form>
       </section>

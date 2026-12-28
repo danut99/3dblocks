@@ -16,7 +16,7 @@ const ExpeditionChart = lazy(() => import('./expeditions/Expedition').then(({ Ex
 
 export default function Root() {
   const path = usePath().replace(/\/+$/, '')
-  const atelier = /^\/atelier(?:\/([\w-]+))?$/.exec(path)
+  const atelier = /^\/atelier(?:\/([\w-]+)(\/reviews)?)?$/.exec(path)
   const friend = /^\/(?:arena\/friends|challenges)(?:\/([\w-]+)(?:\/solutions\/([\w-]+))?)?$/.exec(path)
   const shared = /^\/projects\/([\w-]+)$/.exec(path)
   const arena = friend ? null : /^\/arena(?:\/([\w-]+))?$/.exec(path)
@@ -32,7 +32,7 @@ export default function Root() {
       {friend?.[1] && <FriendChallenges key={path} challengeId={friend[1]} solveId={friend[2]} />}
       {meadow && <Meadow key={path} lessonId={meadowLesson?.[1]} />}
       {(arena || (friend && !friend[1])) && <Arena section={arena?.[1] === 'build' ? 'build' : 'puzzles'} challenge={challenge} />}
-      {atelier && <Atelier key={path} id={atelier[1]} />}
+      {atelier && <Atelier key={path} id={atelier[1]} reviews={!!atelier[2]} />}
       {path === '/showcase' && <Showcase />}
       {path === '/spaces' && <SpaceStudio />}
       {shared && <SharedProject key={path} id={shared[1]} />}

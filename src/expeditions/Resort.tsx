@@ -404,7 +404,7 @@ function Parking() {
     <group>
       <Box at={[0, 0.04, 0]} size={[12.6, 0.08, 9]} color="#c9c5b8" />
       <Box at={[0, 0.07, 0]} size={[12, 0.06, 8.4]} color={asphalt} />
-      {[-1, 1].map((side) => <Box key={side} at={[side * 6.15, 0.052, 0]} size={[0.3, 0.061, 3.2]} color={asphalt} />)}
+      {[-1, 1].map((side) => <Box key={side} at={[side * 6.15, 0.05, 0]} size={[0.5, 0.08, 3.2]} color={asphalt} />)}
       {[-1, 1].map((row) => <group key={row}>
         {[...stalls.map((x) => x - 1.1), stalls[4] + 1.1].map((x) => <Box key={'line' + x} at={[x, 0.105, row * 2.6]} size={[0.07, 0.01, 2.6]} color="#ffffff" />)}
         {stalls.map((x, i) => taken[row > 0 ? 1 : 0][i] ? <group key={'car' + x} position={[x, 0.1, row * 2.6]} rotation-y={row > 0 ? Math.PI : 0}>
@@ -422,12 +422,13 @@ function Parking() {
   )
 }
 
-function PalmRow() {
-  return <group>{[-3.3, -1.1, 1.1, 3.3].map((x, i) => <group key={x} position-x={x} rotation-y={i * 1.3} scale={0.8 + (i % 2) * 0.15}><Palm /></group>)}</group>
+function PalmRow({ palmCovered }: { palmCovered?: (x: number) => boolean }) {
+  return <group>{[-3.3, -1.1, 1.1, 3.3].map((x, i) => !palmCovered?.(x) &&
+    <group key={x} position-x={x} rotation-y={i * 1.3} scale={0.8 + (i % 2) * 0.15}><Palm /></group>)}</group>
 }
 
 /** Resort pieces, keyed by site kind. Buildings and courts show their name on a sign. */
-export const resortModels: Partial<Record<Site['kind'], (props: { name: string; scale?: number }) => ReactNode>> = {
+export const resortModels: Partial<Record<Site['kind'], (props: { name: string; scale?: number; palmCovered?: (x: number) => boolean }) => ReactNode>> = {
   lappool: LapPool, resortpool: ResortPool, clubmodern: ModernClubhouse, pergola: Pergola,
   basketball: BasketballCourt, padel: PadelCourt, parking: Parking, palmrow: PalmRow, floodlight: Floodlight,
 }

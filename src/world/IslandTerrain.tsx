@@ -362,55 +362,47 @@ function Pond() {
 
 /* ---------- Bridges ---------- */
 
-function Bridges() {
-  return (
-    <>
-      {bridges.map((bridge, index) => {
-        const planks = Math.round(bridge.length / 0.45)
-        return (
-          <group key={index} position={[bridge.x, 0, bridge.z]} rotation-y={bridge.angle}>
-            {Array.from({ length: planks }, (_, i) => {
-              const t = (i + 0.5) / planks
-              const along = (t - 0.5) * bridge.length
-              const y = bridge.arch * Math.sin(Math.PI * t) + (bridge.sky ? 0 : 0.08)
-              return (
-                <mesh key={i} position={[0, y, along]} rotation-x={-Math.cos(Math.PI * t) * bridge.arch * 0.45} castShadow receiveShadow>
-                  <boxGeometry args={[bridge.width, 0.12, bridge.sky ? 0.34 : 0.42]} />
-                  <meshStandardMaterial color={i % 2 ? '#a87447' : '#9a683e'} roughness={0.9} />
-                </mesh>
-              )
-            })}
-            {[-1, 1].map((side) => (
-              <group key={side} position-x={side * (bridge.width / 2 + 0.05)}>
-                {Array.from({ length: 5 }, (_, i) => {
-                  const t = i / 4
-                  const y = bridge.arch * Math.sin(Math.PI * t) + (bridge.sky ? 0 : 0.08)
-                  const tall = bridge.sky && (i === 0 || i === 4)
-                  return (
-                    <mesh key={i} position={[0, y + (tall ? 0.9 : 0.45), (t - 0.5) * bridge.length]} castShadow>
-                      <boxGeometry args={[0.14, tall ? 1.8 : 0.9, 0.14]} />
-                      <meshStandardMaterial color={bridge.sky ? '#7a5133' : '#f4efe0'} />
-                    </mesh>
-                  )
-                })}
-                {Array.from({ length: 8 }, (_, i) => {
-                  const t = (i + 0.5) / 8
-                  const y = bridge.arch * Math.sin(Math.PI * t) + (bridge.sky ? 0 : 0.08) + 0.85
-                  return (
-                    <mesh key={`r${i}`} position={[0, y, (t - 0.5) * bridge.length]} rotation-x={-Math.cos(Math.PI * t) * bridge.arch * 0.45}>
-                      <boxGeometry args={[0.07, 0.07, bridge.length / 8 + 0.05]} />
-                      <meshStandardMaterial color={bridge.sky ? '#d9c08a' : '#4f8ff0'} />
-                    </mesh>
-                  )
-                })}
-              </group>
-            ))}
-          </group>
-        )
-      })}
-    </>
-  )
-}
+const Bridges = memo(function Bridges() {
+  const boards = [new Color('#9a683e'), new Color('#a87447')]
+  return <>
+    {bridges.map((bridge, index) => {
+      const { x, z, angle, width, length, arch, sky } = bridge
+      const planks = Math.round(length / 0.45)
+      const height = (t: number) => arch * Math.sin(Math.PI * t) + (sky ? 0 : 0.08)
+      const slope = (t: number) => -Math.cos(Math.PI * t) * arch * 0.45
+      const side = (i: number, count: number) => (i < count ? -1 : 1) * (width / 2 + 0.05)
+      return (
+        <group key={index} position={[x, 0, z]} rotation-y={angle}>
+          <Instanced count={planks} castShadow place={(i, part, mesh) => {
+            const t = (i + 0.5) / planks
+            part.position.set(0, height(t), (t - 0.5) * length)
+            part.rotation.x = slope(t)
+            mesh.setColorAt(i, boards[i % 2])
+          }}>
+            <boxGeometry args={[width, 0.12, sky ? 0.34 : 0.42]} />
+            <meshStandardMaterial roughness={0.9} />
+          </Instanced>
+          <Instanced count={10} castShadow receiveShadow={false} place={(i, part) => {
+            const t = (i % 5) / 4
+            part.scale.y = sky && (t === 0 || t === 1) ? 1.8 : 0.9
+            part.position.set(side(i, 5), height(t) + part.scale.y / 2, (t - 0.5) * length)
+          }}>
+            <boxGeometry args={[0.14, 1, 0.14]} />
+            <meshStandardMaterial color={sky ? '#7a5133' : '#f4efe0'} />
+          </Instanced>
+          <Instanced count={16} receiveShadow={false} place={(i, part) => {
+            const t = (i % 8 + 0.5) / 8
+            part.position.set(side(i, 8), height(t) + 0.85, (t - 0.5) * length)
+            part.rotation.x = slope(t)
+          }}>
+            <boxGeometry args={[0.07, 0.07, length / 8 + 0.05]} />
+            <meshStandardMaterial color={sky ? '#d9c08a' : '#4f8ff0'} />
+          </Instanced>
+        </group>
+      )
+    })}
+  </>
+})
 
 /* ---------- Landmarks ---------- */
 

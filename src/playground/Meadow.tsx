@@ -65,9 +65,12 @@ function CourseOverview({ stars, error, registered }: { stars: Record<string, nu
               <p className="pg-course-meta">Beginner · {courses.length} worlds · {lessons.length} lessons</p>
               <h1 id="pg-curriculum-title">{curriculumTitle}</h1>
               <p className="pg-course-description">Guide your explorer through seven worlds, from your first blocks to reading Python.</p>
-              {!registered && <p className="pg-course-description">
-                {trialComplete ? 'You finished the first two lessons! Sign in to keep your stars and start Apple Snack.' : 'Play the first two lessons as a guest. Sign in to continue from lesson 3.'}
-              </p>}
+              {!registered && <>
+                <p className="pg-course-description pg-wide-copy">
+                  {trialComplete ? 'You finished the first two lessons! Sign in to keep your stars and start Apple Snack.' : 'Play the first two lessons as a guest. Sign in to continue from lesson 3.'}
+                </p>
+                <p className="pg-short-copy">{trialComplete ? 'Sign in for lesson 3.' : 'Try two lessons as a guest.'}</p>
+              </>}
               <div className="pg-course-cover-actions">
                 {!trialComplete && <button type="button" className="toy-btn lime" onClick={() => openLesson(resumeLesson.id)}>
                   {completedLessons === 0 ? 'Start course' : completedLessons === lessons.length ? 'Replay course' : 'Continue course'} <ArrowRight size={17} />

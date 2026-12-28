@@ -1,5 +1,5 @@
 import { useId, useMemo } from 'react'
-import { asphalt, expeditions, groupMembers, interactive, islandLook, siteScale, lakeDepth, lakeShoreline, lakeWidth, radiusKinds, riverPoints, shoreline } from './maps'
+import { asphalt, clearCoveredTrees, expeditions, groupMembers, interactive, islandLook, siteScale, lakeDepth, lakeShoreline, lakeWidth, radiusKinds, riverPoints, shoreline } from './maps'
 import type { Island, IslandTerrain } from './maps'
 import type { IslandProjectMap } from './islandProject'
 
@@ -37,6 +37,7 @@ function profileExtent(profile?: number[]) {
 /** A flat, top-down picture of an island project, drawn from the same shapes the 3D map uses. */
 export default function IslandThumb({ map }: { map: IslandProjectMap }) {
   const theme = expeditions[map.theme]
+  const visibleSites = useMemo(() => clearCoveredTrees(map.objects, map.roads), [map.objects, map.roads])
   const clip = useId()
   const view = useMemo(() => {
     const xs = map.land.flatMap((land) => {
@@ -112,7 +113,7 @@ export default function IslandThumb({ map }: { map: IslandProjectMap }) {
         return <rect key={field.id} x={field.x - w / 2} y={field.z - h / 2} width={w} height={h} fill={fill} stroke="#fbfdf5" strokeWidth={dot * 0.5}
           transform={`rotate(${field.turn ?? 0} ${field.x} ${field.z})`} />
       })}
-      {map.objects.flatMap((object) => object.group ? groupMembers(object) : [object])
+      {visibleSites.flatMap((object) => object.group ? groupMembers(object) : [object])
         .filter(({ kind }) => kind !== 'grass' && kind !== 'clearing' && !(kind in bunchTint) && !(kind in fields)).map((object) => (
         <circle key={object.id} cx={object.x} cy={object.z} r={dot * (interactive(object) ? 0.95 : 0.6)}
           fill={interactive(object) ? theme.accent : object.colour ?? '#2f6a4a'} stroke="#1b211d" strokeWidth={dot * 0.3} />

@@ -4,7 +4,7 @@ import { makeTheme } from '../landing/blocks'
 import type { Point } from '../world/terrain'
 import { characterLooks, newObject, objectLabels } from './islandProject'
 import type { IslandObject, IslandProjectMap, IslandRule } from './islandProject'
-import { buildingKinds, decorKinds, groupCountRange, groupGap, groupLayouts, groupName, groupTypes, isGroupKind, islandLooks, lakeDepth, lakeShapes, lakeWidth, radiusKinds, radiusMax, radiusMin } from './maps'
+import { buildingKinds, decorKinds, defaultSpawnTurn, groupCountRange, groupGap, groupLayouts, groupName, groupTypes, isGroupKind, islandLooks, lakeDepth, lakeShapes, lakeWidth, radiusKinds, radiusMax, radiusMin } from './maps'
 import type { BridgeStyle, Character, ExpeditionId, Group, GroupKind, GroupLayout, IslandShape, IslandStyle, IslandTerrain, PathStyle, SceneryAmount, Site } from './maps'
 
 export const worldStart = 'island_world'
@@ -60,7 +60,7 @@ export function registerIslandBlocks() {
     {
       type: worldStart, style: 'world_blocks', message0: 'island %1 · explorer %2',
       args0: [dropdown('THEME', [['Cloudgarden', 'cloudgarden'], ['Lantern Marsh', 'lantern-marsh']]), dropdown('PLAYER', appearance)],
-      message1: 'start at x %1 z %2', args1: [numberField('X', 0), numberField('Z', 3)],
+      message1: 'start at x %1 z %2 facing %3 °', args1: [numberField('X', 0), numberField('Z', 3), numberField('TURN', defaultSpawnTurn, 0, 360)],
       message2: 'Islands %1', args2: [statement('TERRAIN', 'terrain')],
       message3: 'Between islands %1', args3: [statement('OBJECTS', 'object')],
       message4: 'Rules %1', args4: [statement('RULES', 'rule')],
@@ -224,7 +224,7 @@ export function islandWorkspaceState(map: IslandProjectMap) {
   })))
   return { blocks: { languageVersion: 0, blocks: [{
     type: worldStart, id: 'island', x: 16, y: 20, deletable: false, movable: false,
-    fields: { THEME: map.theme, PLAYER: map.player, X: map.spawn.x, Z: map.spawn.z },
+    fields: { THEME: map.theme, PLAYER: map.player, X: map.spawn.x, Z: map.spawn.z, TURN: map.spawnTurn ?? defaultSpawnTurn },
     data: JSON.stringify({ intro: map.intro, ending: map.ending, startInMap: map.startInMap }),
     inputs: { ...(terrain && { TERRAIN: terrain }), ...(objects && { OBJECTS: objects }), ...(rules && { RULES: rules }) },
   }] } }
@@ -296,9 +296,11 @@ export function readIsland(workspace: Blockly.Workspace, fallback: IslandProject
   const root = workspace.getBlocksByType(worldStart, false)[0]
   if (!root) return fallback
   const { intro = '', ending = 'Adventure complete', startInMap } = blockDetails<IslandProjectMap>(root)
+  const spawnTurn = Number(root.getFieldValue('TURN'))
   const map: IslandProjectMap = {
     theme: root.getFieldValue('THEME') as ExpeditionId, player: root.getFieldValue('PLAYER') as Character,
-    intro, ending, startInMap, spawn: blockPoint(root), land: [], bridges: [], rivers: [], roads: [], objects: [], rules: [],
+    intro, ending, startInMap, spawn: blockPoint(root), ...(spawnTurn !== defaultSpawnTurn && { spawnTurn }),
+    land: [], bridges: [], rivers: [], roads: [], objects: [], rules: [],
   }
   const usable = (block: Blockly.Block | null) => {
     const blocks: Blockly.Block[] = []

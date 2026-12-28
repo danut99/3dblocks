@@ -180,7 +180,6 @@ export default function Playground(props: Props) {
   const brokenBridge = !!friend && lesson.id === 'friend-bridge'
   const arenaTheme = isArena ? (skybridge ? stormlightTheme : arenaPuzzleThemes[props.challenge.world]) : null
   const theme = arenaTheme ?? themes[isArena ? 'meadow' : isSandbox ? sandbox.world : course.world]
-  const allowRotation = !isArena || (props.challenge.world !== 'sky-foundry' && props.challenge.world !== 'prism-caverns')
   const accent = arenaTheme?.accent ?? (isSandbox ? '#f0703f' : course.color)
   const maps = useMemo(() => (isSandbox ? [sandbox] : [lesson.map, ...(lesson.variants ?? [])]), [isSandbox, sandbox, lesson])
   const map = maps[Math.min(variant, maps.length - 1)]
@@ -199,7 +198,10 @@ export default function Playground(props: Props) {
   const inCourse = course.lessons.findIndex((entry) => entry.id === lesson.id)
   const building = canEdit && mode === 'build'
   const overLimit = !!lesson.limit && blockCount > lesson.limit
-  const startScale = isArena && props.challenge.advanced ? 0.68 : 0.88
+  const [startScale] = useState(() => {
+    if (isArena && props.challenge.advanced) return 0.68
+    return (isCourse || isArena) && window.innerWidth <= 360 ? 0.72 : 0.88
+  })
   const projectTitle = title.trim() || 'Untitled project'
   const screenTitle = project ? projectTitle : isArena ? 'Quest Arena' : theme.name
   const saveDraft = useCallback((changes: Partial<Pick<Draft, 'title' | 'map' | 'workspace'>>) => {
@@ -304,7 +306,8 @@ export default function Playground(props: Props) {
     if (!element) return
     const sidePanel = isArena ? details.current : null
     const measure = () => {
-      setDrawerWidth(building || window.matchMedia('(max-width: 760px)').matches ? 0 : element.getBoundingClientRect().width + 16)
+      const compact = window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 540px)').matches
+      setDrawerWidth(building || compact ? 0 : element.getBoundingClientRect().width + 16)
       setDetailsWidth(sidePanel && window.innerWidth > 1100 ? sidePanel.getBoundingClientRect().width + 16 : 0)
     }
     measure()
@@ -363,6 +366,10 @@ export default function Playground(props: Props) {
   const run = async () => {
     const ws = workspace.current
     if (!ws || running) return
+    if ((isCourse || isArena) && window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 540px)').matches) {
+      setLessonOpen(false)
+      setPythonOpen(false)
+    }
     sfx.click()
     setResult(null)
     const current = toProgram(ws)
@@ -596,16 +603,18 @@ export default function Playground(props: Props) {
   }
 
   return (
-    <div className={`lp-app pg-app world-${theme.id}${building ? ' building' : ''}${pythonOpen ? ' python-open' : ''}`}
+    <div className={`lp-app pg-app world-${theme.id}${isCourse || isArena ? ' pg-activity' : ''}${building ? ' building' : ''}${pythonOpen ? ' python-open' : ''}`}
       style={{ '--drawer': `${drawerWidth}px`, '--course': accent } as CSSProperties}>
       <div className="lp-stage" style={{ background: theme.sky }}>
         {fontsReady && (
-          <Scene guides={friend?.details?.guides} theme={theme} cells={cells} actor={actor} look={look} orbit={orbit} allowRotation={allowRotation} drawerWidth={drawerWidth} detailsWidth={detailsWidth} building={building}
+          <Scene guides={friend?.details?.guides} theme={theme} cells={cells} actor={actor} look={look} orbit={orbit} touchControls={isCourse || isArena} drawerWidth={drawerWidth} detailsWidth={detailsWidth} building={building}
             start={map.start} stormlight={skybridge} flagGlow={result?.success ?? false} bursts={bursts} beam={beam} bubble={bubbleRef} tick={tick} onCell={editCell}
             size={(maps[testing ?? variant] ?? map).size ?? GRID} inspect={isArena ? (x, y) => { setInspected({ x, y }); setLessonOpen(true) } : undefined} />
         )}
       </div>
 
+      {(isCourse || isArena) && <p className="pg-touch-camera"><RotateCcw size={15} aria-hidden="true" /> Drag to rotate · Pinch to zoom</p>}
+      {isArena && inspectedName && <p className="pg-touch-inspect" role="status">{inspectedName}</p>}
       {speaker && <section className="pg-result friend-dialogue" role="dialog" aria-labelledby="friend-speaker" aria-describedby="friend-message">
         <h2 id="friend-speaker">{characterLooks[speaker.character].name}</h2>
         <p id="friend-message">{speaker.message}</p>
@@ -694,7 +703,7 @@ export default function Playground(props: Props) {
       )}
 
       {lessonOpen ? (
-        <aside ref={details} className="pg-lesson" aria-label={isSandbox ? 'Project details' : isArena ? 'Challenge details' : 'Lesson'}>
+        <aside ref={details} className="pg-lesson" id="pg-activity-details" aria-label={isSandbox ? 'Project details' : isArena ? 'Challenge details' : 'Lesson'}>
           <button type="button" className="card-close" aria-label="Hide details" onClick={() => setLessonOpen(false)}><X size={16} /></button>
           <p className="card-eyebrow">{isSandbox ? (readOnly ? 'Shared project' : 'Atelier') : `${isArena ? theme.name : `${course.emoji} ${course.learn}`} · ${lesson.concept}`}</p>
           {canEdit ? (
@@ -709,10 +718,11 @@ export default function Playground(props: Props) {
           ) : <h2>{isSandbox ? projectTitle : lesson.title}</h2>}
           {friend?.replay && <p className="card-body">Press Run to replay the solution.</p>}
           {(!readOnly || friend?.replay) && lesson.intro.map((line, index) => (
-            <p key={index} className={friend ? 'card-body friend-intro' : 'card-body'}>{line}</p>
+            <p key={index} className={firstLesson ? 'card-body pg-wide-copy' : friend ? 'card-body friend-intro' : 'card-body'}>{line}</p>
           ))}
           {firstLesson && <>
-            <p className="card-body">Using a keyboard? On the toolbox block, press <kbd>Enter</kbd>, <kbd>↑</kbd>, then <kbd>Enter</kbd> to snap it in. You can also press <kbd>Enter</kbd> on <strong>Add move forward</strong> each time you want another block.</p>
+            <p className="pg-short-copy">Add three moves, then tap Run.</p>
+            <p className="card-body pg-keyboard-hint">Using a keyboard? On the toolbox block, press <kbd>Enter</kbd>, <kbd>↑</kbd>, then <kbd>Enter</kbd> to snap it in. You can also press <kbd>Enter</kbd> on <strong>Add move forward</strong> each time you want another block.</p>
             <button type="button" className="toy-btn small" disabled={!fontsReady} onClick={() => {
               const ws = workspace.current
               const start = ws?.getBlocksByType('pg_start', false)[0]
@@ -775,9 +785,16 @@ export default function Playground(props: Props) {
           {!isSandbox && (hint ? <p className="pg-hint"><Lightbulb size={15} /> {lesson.hint}</p>
             : <button type="button" className="toy-btn small" onClick={() => setHint(true)}><Lightbulb size={14} /> Show a hint</button>)}
         </aside>
-      ) : (
-        <button type="button" className="toy-btn pg-lesson-toggle" onClick={() => setLessonOpen(true)}><Lightbulb size={16} /> {isCourse ? 'Lesson' : 'Details'}</button>
-      )}
+      ) : null}
+      <button type="button" className={'toy-btn pg-lesson-toggle' + (lessonOpen ? ' lime pg-show-blocks' : '')}
+        aria-expanded={lessonOpen} aria-controls={lessonOpen ? 'pg-activity-details' : undefined}
+        onClick={() => {
+          setPythonOpen(false)
+          setLessonOpen(!lessonOpen)
+        }}>
+        {lessonOpen ? <><Puzzle size={16} /> {readOnly ? 'View code' : 'Open blocks'}</>
+          : <><Lightbulb size={16} /> {isCourse ? 'Lesson' : 'Details'}</>}
+      </button>
 
       {testing !== null && maps.length > 1 && (
         <div className="pg-testing" aria-live="polite">Testing map {testing + 1} of {maps.length}</div>
@@ -795,7 +812,7 @@ export default function Playground(props: Props) {
           <p>Click a tile to place · click the start again to turn it</p>
         </div>
       ) : (
-        <div className={isCourse ? 'pg-controls pg-course-controls' : 'pg-controls'}>
+        <div className={isCourse || isArena ? 'pg-controls pg-controls-with-hint' : 'pg-controls'}>
           <button type="button" className="toy-btn icon" onClick={() => { stop(); resetWorld(); setResult(null) }} aria-label="Reset" title="Reset"><RotateCcw size={18} /></button>
           {running ? (
             <button type="button" className="toy-btn huge pg-run stop" onClick={stop}><span className="huge-icon"><Square size={18} fill="currentColor" /></span>Stop</button>
@@ -805,7 +822,10 @@ export default function Playground(props: Props) {
           <button type="button" className="toy-btn pg-speed" onClick={() => setSpeed(speed === 1 ? 2 : speed === 2 ? 0.5 : 1)} title="Speed">
             <Gauge size={16} /> {speed === 0.5 ? '½×' : `${speed}×`}
           </button>
-          {isCourse && <p className="pg-camera-hint">Right-click and drag to rotate · Scroll to zoom</p>}
+          {(isCourse || isArena) && <p className="pg-camera-hint">
+            <RotateCcw size={18} aria-hidden="true" />
+            <span><strong>Rotate the camera</strong> · Right-click and drag · Scroll to zoom</span>
+          </p>}
         </div>
       )}
 

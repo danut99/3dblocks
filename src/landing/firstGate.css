@@ -55,3 +55,14 @@
   .gate-hand { display: none; }
   .gate-board .guide-slot > .blocklyPath { animation: none; }
 }
+
+@media (max-width: 760px) {
+  .landing-world .gate-guide {
+    top: auto; left: 8px; right: 8px; bottom: 12px; transform: none;
+    width: auto; max-width: none; max-height: calc(100dvh - 78px); padding: 18px;
+  }
+  .landing-world .gate-guide h2 { font-size: 26px; }
+  .landing-world .gate-guide p { font-size: 15px; margin-bottom: 12px; }
+  .landing-world .gate-drag { padding-bottom: 0; }
+  .landing-world .gate-board { margin-inline: -18px; height: clamp(210px, 42dvh, 298px); }
+}

@@ -1,9 +1,29 @@
-import { canStand, crossesObject } from './colliders'
+import { blocked, canStand, crossesObject } from './colliders'
 import { allPathSamples, clearLine, roadPath, walkable } from './terrain'
 import type { Point } from './terrain'
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 export const clearWalk = (a: Point, b: Point) => !crossesObject(a, b) && clearLine(a, b, walkable)
+
+/** Spend the full frame's travel distance, checking each bend before continuing.
+ * Returns false if a new obstacle means we need to replan the remaining route. */
+export function advanceRoute(player: Point, route: Point[], remaining: number) {
+  while (remaining > 0 && route.length) {
+    const target = route[0]
+    const gap = distance(player, target)
+    const reached = gap <= remaining
+    const x = reached ? target.x : player.x + (target.x - player.x) * remaining / gap
+    const z = reached ? target.z : player.z + (target.z - player.z) * remaining / gap
+    const free = blocked(player.x, player.z) ? walkable : canStand
+    if (!free(x, z)) return false
+    player.x = x
+    player.z = z
+    if (!reached) break
+    route.shift()
+    remaining -= gap
+  }
+  return true
+}
 
 // When a player is behind scenery, find a short safe way back onto the road.
 function detour(from: Point, goal: Point): Point[] {

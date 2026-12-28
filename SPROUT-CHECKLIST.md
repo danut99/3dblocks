@@ -27,6 +27,7 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **2d. Save, skip and replay the tutorial.** Resume interrupted steps and protect the main island during practice.
   - 24 December 2026 — Reloaded during the drag, naming and workshop steps. Verified that skipping added no gate, completed players returned without a prompt, and a renamed practice gate left the main save unchanged after a reload.
   - 24 December 2026 — Tested an older save on the removed choice screen, a reload after building the Workshop and a practice replay. The island kept its name and blocks.
+  - 28 December 2026 — Extended Replay tutorial through all eight places and the three Life blocks, with its own island and checkpoint. Desktop Chrome at 1366 × 768 verified the full practice tour, reloads at the Welcome Gate and Workshop, the return from Coding Foundations, and both finishing and exiting early with the main island and checkpoint intact. Also resumed an interrupted main tour after practice and reopened an older replay with its gate name. The production build, island walking and first lesson checks passed.
 
 #### Walking tour after the Welcome Gate
 
@@ -47,6 +48,7 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 24 December 2026 — Moved obstacles off paths and checked all eight building buttons in desktop Chrome. Added `node tests/island-walk.mjs` and verified road clearance, 128 routes on empty and completed islands, 159 approaches beside objects and the progressive tour.
   - 26 December 2026 — Matched the explorer’s walking height to the rendered stepping-stone tops and kept uphill movement above the surface. The raycast, road clearance and tour route checks passed. In desktop Chrome at 1366 × 768, checked foot placement on the uphill stones and followed the path to the Quest Arena entrance. The production build passed.
   - 26 December 2026 — Removed the vertical delay that made the explorer hover when stepping down. In desktop Chrome at 1366 × 768, used the keyboard to walk down and back up the same stepping-stone path and verified that the explorer matched the walking surface on all 33 sampled frames. The island walking checks and production build passed.
+  - 28 December 2026 — Kept automatic walking continuous through path points, batched bridge and construction pieces and skipped preview clipping checks during play. In local desktop Chrome at 1366 × 768, checked character creation, keyboard walking on empty and completed islands and a click-to-walk trip to the Meadow Portal. The route test verified travel time at 20, 30, 60 and 144 FPS. The production build and walking checks passed.
 
 - [x] **2j. Introduce the Life blocks.** After the last building, show how to release butterflies, invite friends and change the time of day.
   - 24 December 2026 — Finished all three steps in desktop Chrome. Verified that the tour resumed after reloading, saved the butterfly and sunset settings, and updated the existing friends block without duplicating it.
@@ -57,6 +59,7 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 24 December 2026 — Set the smaller headline above the rotating island and the three actions below it. Moved the demo and directory into Menu. Checked the layout at 1024 × 768, 1366 × 768 and 1600 × 900 in Chrome. Verified the three actions, the menu and the returning player's progress display.
   - 24 December 2026 — Changed the headline to “Welcome to Sprout.” and updated the description. Verified in Chrome that the description fits on one line at 1024 × 768 and 1366 × 768.
   - 26 December 2026 — Added a first-time hint beneath Start exploring that describes building a world one block at a time. Checked the hint and both direct shortcuts in the production build at 1366 × 768 and checked the layout at 1024 × 768 in desktop Chrome. Verified the gate build and the returning-player homepage with a completed guide save.
+  - 28 December 2026 — Put Play Arena first, then Start coding lessons and Create your own island. Verified the link order, destinations and opening Play Arena in Chrome at 1366 × 768 on desktop and 390 × 844 with touch emulation.
 - [x] **3b. Label destinations clearly.** Pair names such as Meadow and Atelier with **Coding lessons** and **My projects**. A beginner should be able to reach Coding Foundations directly without building the portal or searching all eight places.
   - 24 December 2026 — Added a direct link to Coding Foundations and clearer labels for Meadow Portal and Atelier. Verified keyboard access from a fresh session and followed the directory links to both Coding Foundations and My Projects.
 
@@ -78,6 +81,9 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 27 December 2026 — Added Next challenge to Quest Arena results. In desktop Chrome at 1366 × 768, finished Cargo Crossing, dismissed the guest sign-in modal with Escape, and verified mock Google sign-in opened Broken Skyway. Signed-in players reached the same puzzle directly from the result button. The direct link still required sign-in for guests. Live Google sign-in remains to be verified.
 
 - [ ] **3g. Build Challenges.** Build from a brief and submit for feedback.
+  - 28 December 2026 — Added a build-first editor, editable Build goals, saved challenge cards with island covers, and a creator inbox for grades and notes. In desktop Chrome at 1366 × 768, built an example, reopened its saved goals, checked the invitation card and builder brief in a separate signed-out session, submitted a build, and read the creator’s grade and notes after reload. Also checked a legacy brief. Local PostgreSQL verified guest submissions, duplicate retries and creator-only review. Apply the Supabase migration and verify the hosted flow before closing this item.
+  - 28 December 2026 — Added collision to the built-in lamps on lamp-lit avenues. In desktop Chrome at 1366 × 768, used the keyboard to walk into a lamp on a curved avenue and confirmed the explorer stopped at the post and could walk around it. The route test checked click-to-walk, older roads, width changes and switching to dirt. Live custom review remains open.
+  - 28 December 2026 — Made Pip prefer the middle of the road, stay on the pavement between stops and go around lamps. In desktop Chrome at 1366 × 768, submitted a curved road with a lamp in the middle and followed the automatic preview through the conversation, market and return home. The route test checked pavement and lamp clearance on every leg, accepted three trees on each side and rejected a missing tree. Live custom review remains open.
   - 28 December 2026 - Matched story card heights and aligned the main buttons. Chrome verified the collapsed cards and button positions at 1366, 900 and 390 pixels. Live custom review remains open.
   - 28 December 2026 - Set the story grid to three, two or one cards per row and kept the covers in landscape. Chrome verified the grid and images at 1366, 900 and 390 pixels and opened the editor from a card. Live custom review remains open.
   - 28 December 2026 - Replaced the three covers with editor captures of builds that passed their actual challenge checks. Inspected all three images and verified that they load in desktop and mobile Chrome and that Start story opens the editor. Live custom review remains open.
@@ -111,11 +117,14 @@ Work down the list in priority order unless a task calls for a different focus. 
 
   - 27 December 2026 — Reduced the guest banner’s vertical spacing. In Chrome at 1366 px, checked that the banner shrank to 310 px tall. Also checked at 1024 and 390 px that the landscape kept its 3:1 aspect ratio and the sign-in button fit.
 
+  - 28 December 2026 — Removed the mobile puzzle dropdown and showed both warm-ups and all four worlds on one page. Chrome at 320, 390 and 1366 px showed all 15 puzzle links without overflow. Checked the Play with friends shortcut at all three widths and opened Gap Hopper at 390 px.
+
 - [x] **3i. Bring Meadow into Play Arena.** Add an advanced puzzle on the grassy island from the coding lessons.
   - 27 December 2026 — Added Orchard Switchbacks with two trails, a nine-block limit and an in-game preview. Verified the Meadow listing and sign-in preview in Chrome at 1366 × 768 and 390 px. In desktop Chrome with a mock account, ran one six-block program through both maps and checked the saved best. The interpreter verified all four apples were collected on each map. The production build passed.
 
-- [x] **3j. Give Arena puzzles distinct mechanics.** Teach Jump, Repeat and If / Else through three short puzzles. Keep the camera angle fixed in Sky Foundry and Prism Caverns.
+- [x] **3j. Give Arena puzzles distinct mechanics.** Teach Jump, Repeat and If / Else through three short puzzles. Allow camera rotation in every playable puzzle.
   - 27 December 2026 — In desktop Chrome at 1366 × 768 with a mock account, checked failed attempts and solved Gap Hopper, Two-Block Runway and both maps of Look Before You Leap. Verified the next-puzzle links, the guest gate, zoom in all three tested worlds and camera rotation controls in Mirror Observatory.
+  - 28 December 2026 — Enabled rotation in Sky Foundry and Prism Caverns, including the Friend Challenge warm-ups. In desktop Chrome at 1366 × 768, verified that right-drag changed the camera angle in all four Arena worlds and both warm-ups. Verified touch rotation in Cargo Crossing at 390 × 844 in Chrome emulation.
 
 ### 4. Prepare sharing for testers
 
@@ -144,9 +153,11 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [ ] **4h. Create and share a custom Friend Challenge.** Place board blocks, solve the board with coding blocks before sharing, and replay the program a friend submits.
   - 27 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, built a custom board, ran a failed and successful playtest, checked that editing required another playtest, copied the link, submitted a different valid program signed out, and replayed it as the creator. Local PostgreSQL verified validation, retries, access permissions and an existing Skybridge Rescue solve. Apply the custom challenge migration and verify against hosted Supabase after deploying.
   - 27 December 2026 — Added four editable map templates and the Jump, Warp, Fire beam, Rotate mirror, Repeat, If and If / Else blocks. In desktop Chrome at 1366 × 768 with a mock backend, switched maps, playtested and shared a challenge, submitted a signed-out solve, and replayed the original loop and branches. Local PostgreSQL and the interpreter verified all four starter routes, loop and condition validation, private replays and earlier custom links. Apply the Friend Challenge maps migration and verify against hosted Supabase.
+  - 19 March 2026 — Made Playtest to share the first action and revealed Create share link after a successful run. Added a map-based default title and a publishing error message with retry. In desktop Chrome at 1366 × 768 with a mock backend, checked invalid board feedback, finished a playtest, retried a failed publish, then opened the link signed out and sent a solve. The production build passed. Verify the flow against hosted Supabase after deployment.
 
 - [ ] **4i. Give Friend Challenges a goal, a block limit and optional characters.** Let players discover clues on arrival and solve the puzzle themselves.
   - 27 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, set a goal and a four-block limit, placed a character, confirmed that Run was disabled above the limit, and read the message during playtest, signed-out play and creator replay. Local PostgreSQL verified the saved details, invalid placements, block limits on creation and solving, and loop counting. Apply the details migration and verify a live share and replay on hosted Supabase.
+  - 19 March 2026 — Added an open-board layout, template restore, undo, direct start rotation, and block-limit presets. In desktop Chrome at 1366 × 768, cleared the obstacles, rotated the start, undid the edits, and shared a challenge with a custom goal and the six-block preset through the mock backend. Hosted verification is pending.
 
 ## Improve the main experience
 
@@ -155,6 +166,13 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [ ] **5a. Keep newly built objects in view.** At 1366 × 768, verify the entire customized sign stays readable with the block drawer open. Let the player open the information card when ready.
 - [ ] **5b. Prevent overlapping messages.** Check that achievements, quest progress, lesson results and hints leave relevant instructions and controls readable.
   - 24 December 2026 — Verified the Atelier and Portal cards sit below the quest bar at 1024 × 768. The minimap still covers part of the shortcut strip at this width.
+- [ ] **5c. Fit island exploration, lessons and challenges on phones.** Keep the main actions on one screen and make the 3D views and coding blocks usable by touch.
+  - 28 December 2026 — Added touch camera controls, shorter mobile copy, compact challenge groups and story cards, and a coding layout that keeps the board and Run visible while opening instructions or blocks. Chrome touch emulation verified the Welcome Gate and Meadow Portal tour, completed the first lesson, solved Gap Hopper with three touch drags and checked pinch zoom, ran Broken Bridge, and opened Build Challenge feedback. Desktop Chrome at 1366 × 768 checked the island tour, first lesson, Arena workspace and build review. Verify on physical iOS and Android devices.
+  - 28 December 2026 — Checked that the landing links, Meadow lessons, Arena puzzle groups and build story actions fit at 320 × 568 and 390 × 844 in Chrome emulation. Checked the Arena coding layout at 844 × 390 in landscape. Reduced the initial block scale on narrow phones and moved the compost bin away from the program. Verified the full start-block label and solved Gap Hopper by touch at 320 × 568. The production build passed.
+  - 28 December 2026 — Added an Open blocks button beside Run when puzzle details are open. Chrome verified switching between the details and Blockly on Broken Bridge at 320 and 390 px in portrait and 844 px in landscape, and checked the desktop close button at 1366 px. Physical phone testing is still pending.
+
+- [x] **5d. Slow down right-drag camera turns on walking maps.**
+  - 28 December 2026 — Reduced mouse sensitivity and smoothed rotation while keeping zoom and touch sensitivity unchanged. In desktop Chrome at 1366 × 768 on the GTX 1650 Ti, a 100 px horizontal drag turned both the main island and Fieldside Clubhouse views by 20°. Each had less than 0.03° left to turn 200 ms after release. Checked reverse dragging, cursor release and walking after zooming.
 
 ### 6. Simplify the island editor
 
@@ -173,14 +191,23 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 25 December 2026 — Removed Fieldside's starter planters and the planters built into project gates and park fountains. In desktop Chromium at 1366 × 768, inspected the entrance and Club Green, added a Flower bed with Blockly, and reopened a draft with the older starter planters to verify that the custom planter and other pieces were preserved. The build, Fieldside layout and island walking checks passed.
   - 25 December 2026 — Moved the Club Green shelter clear of the fountain hedges and paths. In desktop Chromium at 1366 × 768, verified the new template, reopened an older draft with the original Blockly placement and checked that the corrected position survived reload and appeared in visitor mode. The Fieldside layout and island walking tests and the build passed.
   - 25 December 2026 — Limited Space Studio to Fieldside Sports Club for the first playtest. On the production build in desktop Chrome at 1366 × 768, verified that Sports Club was the only template, opened it in the editor, and confirmed that a saved salon draft was still accessible from My Projects. The production build and Fieldside layout test passed.
+  - 28 December 2026 — Removed the saved-project list from Space Studio. In desktop Chrome at 1366 × 768, verified that the Sports Club card was the only space shown with or without saved drafts, opened it in the editor, and found both a saved club and a separate garden project under My Projects. The production build and Fieldside layout check passed.
+  - 28 December 2026 — Made the Sports Club card reopen the most recently edited club and added a separate Create fresh copy button. In desktop Chrome at 1366 × 768, verified first-time creation, repeated reopening with a stable project count, creating a fresh copy while keeping the edited club, selecting the most recently edited club, and restoring an older Space Studio save once. The production build and Fieldside layout check passed.
 
 - [ ] **6e. Smooth out walking at Fieldside Sports Club.** Reduce the wait to enter visitor mode and verify walking, venue navigation and path selection in the editor.
   - 27 December 2026 — Batched paving stones and skipped pointer checks on decorative geometry and updates to hidden landmark labels. In desktop Chrome at 1366 × 768 with software WebGL, checked keyboard walking at the Clubhouse, returned to the campus map, visited the pool and selected the Entrance promenade by clicking a tile in the editor. Median draw calls fell from 1,434 to 755 while walking and from 3,389 to 2,220 in the overview. The production build and Fieldside layout and island walking checks passed.
   - 27 December 2026 — Reopened after a report of slow entry and walking. Skipped route validation on maps without story goals, reused collision geometry, batched palms, shortened the venue camera transition and added a lower render resolution for slow frames. In desktop Chrome at 1366 × 768 with software WebGL, the map appeared in about 2–3 seconds after Visit space, down from about 9 seconds. Verified keyboard movement, map-to-pool navigation and render resolution reduction under load. Placement and story goal validation and the Fieldside layout and island walking checks passed. Walking still showed occasional slow frames in software WebGL. Check the deployed build on the affected device before closing this item.
+  - 28 December 2026 — Batched fixed venue pieces, kept the adjusted render resolution through HUD and camera changes, and removed a pause at route bends. Local desktop Chrome on Intel UHD at 1366 × 768 and 1.4× display scale measured 694 → 365 median draw calls per walking frame at the Clubhouse. The 95th percentile frame time went from 34.6 ms to 21.1–27.8 ms across two follow-up runs. Checked keyboard walking, navigation to the pool and selecting the Entrance promenade in the editor. The build, layout, island walking and first lesson checks passed. Verify the deployed build during normal laptop play before closing.
 
 - [x] **6f. Give characters a dedicated toolbox tab.**
   - 27 December 2026 - Added a Turn control and named presets Rowan, Fern, Milo and Juniper. Desktop Chrome at 1366 x 768 verified Fern could be rotated to 105 degrees, that the value saved through reload, and that the walking preview opened.
   - 27 December 2026 - Replaced Story with Characters and moved the other pieces to Outdoor and Buildings. Desktop Chrome at 1366 x 768 verified the Characters tab in both toolboxes, added a Gardener, and checked relocated props and landmarks.
+
+- [x] **6g. Rotate the explorer at the starting point.** Choose the direction the explorer faces when play begins and see it in the editor.
+  - 28 December 2026 — Added Starting direction to Story & start and showed the explorer at the spawn point. In desktop Chromium at 1366 × 768, moved the start to the upper side of the island, set the angle to 0°, reloaded, and verified the explorer faced forward when Play test opened and turned when walking. The shared map validator preserved the angle and accepted older saves.
+
+- [x] **6h. Clear trees beneath roads and buildings.**
+  - 28 December 2026 — Trees under a road or building disappear from the scene while their blocks stay editable. In desktop Chrome at 1366 × 768, placed a dirt path through a tree row, removed it to restore the trees, placed a lighthouse, then reloaded and opened Play test. Verified nearby trees stayed visible and their saved counts stayed intact. The production build, Pancake Run route and tree clearance test, and Fieldside layout test passed.
 
 ### 7. Make mistakes useful and scores encouraging
 
@@ -227,9 +254,13 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **11h. Show the lesson camera controls near Run.**
   - 27 December 2026 — Added the right-drag and scroll hint below the lesson controls. Verified rotation, zoom and result-card spacing in desktop Chrome at 1366 × 768 and checked the hint fit at 1024 × 768.
   - 27 December 2026 — Added a grabbing cursor during right-drag camera rotation in the coding view. Verified rotation and cursor reset on release and cancellation in desktop Chrome.
+  - 28 December 2026 — Added a high-contrast camera tip below Run for lessons and challenges, with a touch tip along the bottom of the board on phones. Verified visibility in Cargo Crossing, Broken Bridge and the first Meadow lesson at 1366 × 768 and 1024 × 768 in desktop Chrome, and at 390 × 844 and 320 × 568 with touch emulation. The production build passed.
 - [x] **11i. Describe the Supabase tables.** Document each table and how player IDs differ from session IDs.
   - 27 December 2026 — Traced the six Blokvale tables to cloud projects, playtest analytics and Friend Challenges. Added schema descriptions and verified all six in local PostgreSQL after applying every migration in order.
   - 27 December 2026 — Added the private `blokvale_users` view over Auth accounts and character names. In local PostgreSQL, verified guest and registered entries and denied reads from both browser roles. Apply the migration to see it in the hosted database.
+
+- [x] **11j. Make Google sign-in testable on localhost.** Start a local mock account and exercise sign-in, session persistence, sign-out and the return to a gated puzzle.
+  - 28 December 2026 — Added `npm run dev:mock-auth` on `127.0.0.1:5289`. In desktop Chrome at 1366 × 768, verified the Account menu, reload after sign-in and sign-out, and the return to the Two-Block Runway coding workspace. The production build passed. Hosted Google sign-in still needs its own check.
 
 ## First playtest
 

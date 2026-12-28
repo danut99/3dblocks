@@ -12,7 +12,7 @@ import {
 } from './blocks'
 import type { CategoryId, IslandModel } from './blocks'
 import { CompostBin } from './compost'
-import FirstGate, { guideKey, practiceIsland } from './FirstGate'
+import FirstGate, { guideKey } from './FirstGate'
 import HomeAccount from './HomeAccount'
 import type { BlockFields, Guide } from './FirstGate'
 import IslandTour, { nextStop } from './IslandTour'
@@ -32,12 +32,13 @@ import type { Cta, Place, PlaceId } from '../world/places'
 import { isMuted, setMuted, sfx } from '../world/sfx'
 import World, { isTyping } from '../world/World'
 import type { Orbit, PlayerState, View, WalkTarget } from '../world/World'
-import { canStand } from '../world/colliders'
+import { canStand, setBuiltPlaces } from '../world/colliders'
 import { walkRoute } from '../world/tourRoute'
 import { closeFriendTalk, toggleNearbyFriend } from '../world/Life'
 import './landing.css'
 
 const storageKey = 'sprout.island.v1'
+const practiceKey = 'sprout.practice.v1'
 const lookKey = 'sprout.look'
 const readKey = 'sprout.read'
 const achievementKey = 'sprout.achievements'
@@ -49,10 +50,46 @@ const confettiColors = ['#c5ef5a', '#ff8a5b', '#4f8ff0', '#f2b632', '#a58bff', '
 
 type Mode = 'build' | 'watch'
 type Tutorial = Guide | Tour | LifeTourState | null
+type SavedTutorial = (Omit<Guide, 'step'> & { step: Guide['step'] | 'choose' | 'built'; replay?: boolean })
+  | Tour | LifeTourState | 'workshop' | 'building' | 'done' | null
+type PracticeSave = { blocks: object; tutorial: NonNullable<Tutorial> }
 const positionOf = ({ x, z, heading }: PlayerState) => ({ x, z, heading })
 function startWalk(model: IslandModel, player: PlayerState): Tour | null {
   const site = nextStop(model)
   return site ? { step: 'tour', site, phase: 'walk', position: positionOf(player) } : null
+}
+function savePractice(ws: Blockly.Workspace, tutorial: NonNullable<Tutorial>) {
+  localStorage.setItem(practiceKey, JSON.stringify({ blocks: Blockly.serialization.workspaces.save(ws), tutorial }))
+}
+
+function restoreTutorial(saved: SavedTutorial, island: IslandModel, player: PlayerState): Tutorial {
+  // Older saves can still point at the old choice screen or workshop step.
+  if ((saved === 'workshop' || saved === 'building') && island.places.gate) return startWalk(island, player)
+  if (!saved || typeof saved !== 'object') return null
+  if (saved.step === 'tour' || saved.step === 'life') {
+    if (!island.places.gate || !saved.position ||
+      ![saved.position.x, saved.position.z, saved.position.heading].every(Number.isFinite)) return null
+    if (saved.step === 'life') {
+      if (!lifeSteps[saved.index]) return null
+      Object.assign(player, saved.position, { moving: false })
+      return saved
+    }
+    if (!places.some(p => p.id === saved.site)) return null
+    // A scenery update can move an obstacle onto an older checkpoint.
+    setBuiltPlaces(id => !!island.places[id])
+    const position = canStand(saved.position.x, saved.position.z) ? saved.position
+      : saved.phase === 'walk' ? spawn : placeEntrance(placeById[saved.site])
+    Object.assign(player, position, { moving: false })
+    const phase = island.places[saved.site]
+      ? saved.site === 'portal' && saved.phase === 'enter' ? 'enter' : 'built'
+      : saved.phase === 'build' || saved.phase === 'arrive' ? saved.phase : 'walk'
+    return { ...saved, phase }
+  }
+  if (typeof saved.name !== 'string' || !['welcome', 'drag', 'built', 'name', 'choose'].includes(saved.step)) return null
+  const needsGate = saved.step !== 'welcome' && saved.step !== 'drag'
+  if (needsGate !== !!island.places.gate) return null
+  player.heading = Math.PI
+  return { name: saved.name, step: saved.step === 'choose' || saved.step === 'built' ? 'name' : saved.step }
 }
 type WatchBuild = { place: PlaceId; reveal: (() => void) | null; advance: () => void }
 type Toast = { id: number; label: string; kind: 'built' | 'achievement' }
@@ -95,6 +132,7 @@ export default function LandingBuilder() {
   const cardRef = useRef<HTMLElement | null>(null)
   const pins = useRef(new Map<string, HTMLElement>())
   const workspace = useRef<Blockly.WorkspaceSvg | null>(null)
+  const practiceWorkspace = useRef<Blockly.Workspace | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const watchBuild = useRef<WatchBuild | null>(null)
   const previous = useRef<IslandModel | null>(null)
@@ -116,7 +154,7 @@ export default function LandingBuilder() {
   const walking = tour?.phase === 'walk' || tour?.phase === 'enter'
   const flag = useRef<HTMLButtonElement>(null)
   const goal = useMemo(() => tour && (tour.phase === 'enter' ? placeById.portal : placeEntrance(placeById[tour.site])), [tour?.site, tour?.phase])
-  const practice = useMemo(() => guide?.replay ? practiceIsland(guide) : null, [guide])
+  const [practice, setPractice] = useState<IslandModel | null>(null)
   const mode: Mode = demoModel ? 'watch' : 'build'
   const model = practice ?? demoModel ?? playerModel
   const [view, setView] = useState<View>('intro')
@@ -219,39 +257,38 @@ export default function LandingBuilder() {
     const initial = readModel(ws)
     previous.current = initial
     setPlayerModel(initial)
-    // Older saves can still point at the old choice screen or workshop step.
-    const saved = loadJson<(Omit<Guide, 'step'> & { step: Guide['step'] | 'choose' | 'built' }) | Tour | LifeTourState | 'workshop' | 'building' | 'done' | null>(guideKey, null)
-    if ((saved === 'workshop' || saved === 'building') && initial.places.gate) {
-      setTutorial(startWalk(initial, player.current))
-      setView('play')
-    } else if (saved && typeof saved === 'object' && saved.step === 'tour') {
-      if (initial.places.gate && places.some(p => p.id === saved.site) && saved.position &&
-        [saved.position.x, saved.position.z, saved.position.heading].every(Number.isFinite)) {
-        // A scenery update can move an obstacle onto an older checkpoint.
-        const position = canStand(saved.position.x, saved.position.z) ? saved.position
-          : saved.phase === 'walk' ? spawn : placeEntrance(placeById[saved.site])
-        Object.assign(player.current, position, { moving: false })
-        const phase = initial.places[saved.site]
-          ? saved.site === 'portal' && saved.phase === 'enter' ? 'enter' : 'built'
-          : saved.phase === 'build' || saved.phase === 'arrive' ? saved.phase : 'walk'
-        setTutorial({ ...saved, phase })
-        setView('play')
+    const saved = loadJson<SavedTutorial>(guideKey, null)
+    const replay = loadJson<PracticeSave | null>(practiceKey, null)
+    const legacy = saved && typeof saved === 'object' && 'replay' in saved && saved.replay ? saved : null
+    let restored: Tutorial = null
+    if (replay || legacy) {
+      const ws = new Blockly.Workspace()
+      try {
+        const gate = legacy && ['name', 'choose', 'built'].includes(legacy.step)
+          ? [{ type: typeOfPlace('gate'), fields: { TEXT: legacy.name.trim() || defaultGateSign } }] : []
+        Blockly.serialization.workspaces.load(replay?.blocks ?? workspaceState(gate), ws)
+        const island = readModel(ws)
+        restored = restoreTutorial(replay?.tutorial ?? legacy, island, player.current)
+        if (restored && ws.getBlocksByType('is_island', false).length) {
+          if (legacy) {
+            savePractice(ws, restored)
+            localStorage.setItem(guideKey, JSON.stringify('done'))
+          }
+          practiceWorkspace.current = ws
+          setPractice(island)
+        } else restored = null
+      } catch {
+        restored = null
       }
-    } else if (saved && typeof saved === 'object' && saved.step === 'life') {
-      if (initial.places.gate && lifeSteps[saved.index] && saved.position &&
-        [saved.position.x, saved.position.z, saved.position.heading].every(Number.isFinite)) {
-        Object.assign(player.current, saved.position, { moving: false })
-        setTutorial(saved)
-        setView('play')
+      if (!restored) {
+        ws.dispose()
+        localStorage.removeItem(practiceKey)
       }
-    } else if (saved && typeof saved === 'object' && typeof saved.name === 'string' &&
-      ['welcome', 'drag', 'built', 'name', 'choose'].includes(saved.step)) {
-      const needsGate = saved.step !== 'welcome' && saved.step !== 'drag'
-      if (saved.replay || needsGate === !!initial.places.gate) {
-        setTutorial({ ...saved, step: saved.step === 'choose' || saved.step === 'built' ? 'name' : saved.step })
-        setView('guide')
-        player.current.heading = Math.PI
-      }
+    }
+    restored ??= legacy ? null : restoreTutorial(saved, initial, player.current)
+    if (restored) {
+      setTutorial(restored)
+      setView(restored.step === 'tour' || restored.step === 'life' ? 'play' : 'guide')
     }
 
     let frame = 0
@@ -279,6 +316,8 @@ export default function LandingBuilder() {
       watchBuild.current = null
       demoWorkspace.current?.dispose()
       demoWorkspace.current = null
+      practiceWorkspace.current?.dispose()
+      practiceWorkspace.current = null
       resize.disconnect()
       bin.dispose()
       ws.dispose()
@@ -329,15 +368,26 @@ export default function LandingBuilder() {
   }, [next?.category, mode, railHosts])
 
   const updateGuide = useCallback((next: Tutorial) => {
-    localStorage.setItem(guideKey, JSON.stringify(next ?? 'done'))
+    const ws = practiceWorkspace.current
+    if (!ws) localStorage.setItem(guideKey, JSON.stringify(next ?? 'done'))
+    else if (next) savePractice(ws, next)
+    else {
+      ws.dispose()
+      practiceWorkspace.current = null
+      localStorage.removeItem(practiceKey)
+      setPractice(null)
+    }
     setTutorial(next)
   }, [])
 
   useEffect(() => {
     if (!tour || !walking) return
+    const ws = practiceWorkspace.current
     const checkpoint = () => {
-      const position = positionOf(player.current)
-      localStorage.setItem(guideKey, JSON.stringify({ ...tour, position }))
+      if (ws !== practiceWorkspace.current) return
+      const next = { ...tour, position: positionOf(player.current) }
+      if (ws) savePractice(ws, next)
+      else localStorage.setItem(guideKey, JSON.stringify(next))
     }
     const interval = window.setInterval(() => { if (player.current.moving) checkpoint() }, 1000)
     window.addEventListener('pagehide', checkpoint)
@@ -550,7 +600,7 @@ export default function LandingBuilder() {
     if (tour) {
       walkTo.current = null
       // Return to the bridge outside the portal, ready for the next walk.
-      updateGuide(startWalk(playerModel, { ...player.current, ...placeEntrance(placeById.portal), heading: 0 }))
+      updateGuide(startWalk(model, { ...player.current, ...placeEntrance(placeById.portal), heading: 0 }))
     }
     sfx.portal()
     setLeaving(true)
@@ -558,13 +608,20 @@ export default function LandingBuilder() {
   }
 
   const beginGuide = (replay: boolean) => {
+    if (replay) {
+      if (!workspace.current) return
+      const ws = new Blockly.Workspace()
+      Blockly.serialization.workspaces.load(workspaceState([]), ws)
+      practiceWorkspace.current = ws
+      setPractice(readModel(ws))
+    }
     walkTo.current = null
     autoWalk.current = false
     Object.assign(player.current, { x: spawn.x, z: spawn.z, heading: Math.PI, moving: false })
     Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: 1 })
     setFocus(null)
     setView('guide')
-    updateGuide({ step: 'welcome', replay, name: defaultGateSign })
+    updateGuide({ step: 'welcome', name: defaultGateSign })
   }
 
   const finishGuide = () => {
@@ -574,11 +631,24 @@ export default function LandingBuilder() {
     setView('play')
     setFocus(null)
     openDrawer(false)
+    if (practice) {
+      Object.assign(player.current, spawn, { heading: Math.PI, moving: false })
+      Object.assign(orbit.current, { yaw: 0, pitch: 0, zoom: 1 })
+      resumeMainTutorial()
+    }
+  }
+
+  const resumeMainTutorial = () => {
+    const restored = restoreTutorial(loadJson<SavedTutorial>(guideKey, null), playerModel, player.current)
+    if (restored) {
+      setTutorial(restored)
+      setView(restored.step === 'tour' || restored.step === 'life' ? 'play' : 'guide')
+    }
   }
 
   const keepBuilding = () => {
     walkTo.current = null
-    updateGuide(startWalk(playerModel, player.current) ?? {
+    updateGuide(startWalk(model, player.current) ?? {
       step: 'life', index: 0, applied: false, position: positionOf(player.current),
     })
     setToasts([])
@@ -598,17 +668,27 @@ export default function LandingBuilder() {
   }
 
   const changeStop = (field: string, value: string) => {
-    const ws = workspace.current
+    const ws = practiceWorkspace.current ?? workspace.current
     if (!ws || tour?.phase !== 'built') return
-    const built = playerModel.places[tour.site]
+    const built = model.places[tour.site]
     const block = built && ws.getBlockById(built.blockId)
     if (!block) return
     block.setFieldValue(value, field)
-    setPlayerModel(readModel(ws))
-    localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
+    saveTutorialBlocks(ws, tour)
   }
 
-  const saveTourBlock = (ws: Blockly.WorkspaceSvg, type: string, fields: BlockFields, reuse = false) => {
+  const saveTutorialBlocks = (ws: Blockly.Workspace, step?: NonNullable<Tutorial>) => {
+    const island = readModel(ws)
+    if (ws === practiceWorkspace.current) {
+      setPractice(island)
+      if (step) savePractice(ws, step)
+    } else {
+      setPlayerModel(island)
+      localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
+    }
+  }
+
+  const saveTourBlock = (ws: Blockly.Workspace, type: string, fields: BlockFields, reuse = false) => {
     const root = ws.getBlocksByType('is_island', false)[0]
     let tail = root.getInput('PLACES')!.connection!
     let existing: Blockly.Block | undefined
@@ -624,36 +704,35 @@ export default function LandingBuilder() {
       const block = Blockly.serialization.blocks.append({ type, fields }, ws)
       tail.connect(block.previousConnection!)
     }
-    setPlayerModel(readModel(ws))
-    localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
+    saveTutorialBlocks(ws)
   }
 
   const applyLife = (fields: BlockFields) => {
-    const ws = workspace.current
+    const ws = practiceWorkspace.current ?? workspace.current
     if (!ws || !lifeTour || lifeTour.applied) return
     saveTourBlock(ws, lifeSteps[lifeTour.index].block, fields, true)
     updateGuide({ ...lifeTour, applied: true })
   }
 
   const buildStop = (fields: BlockFields) => {
-    const ws = workspace.current
+    const ws = practiceWorkspace.current ?? workspace.current
     if (!tour || !ws || tour.phase !== 'build') return
     if (!readModel(ws).places[tour.site]) {
       saveTourBlock(ws, typeOfPlace(tour.site), fields)
+      if (practice) sfx.build()
     }
     advanceTour('built')
   }
 
   // Save synchronously so a reload immediately after a snap or keystroke is safe.
   const saveGate = (name: string) => {
-    const ws = workspace.current!
+    const ws = (practiceWorkspace.current ?? workspace.current)!
     const root = ws.getBlocksByType('is_island', false)[0]
     const current = readModel(ws).places.gate
     const gate = current ? ws.getBlockById(current.blockId)! : Blockly.serialization.blocks.append({ type: 'pl_gate' }, ws)
     if (!current) root.getInput('PLACES')!.connection!.connect(gate.previousConnection!)
     gate.setFieldValue(name.trim() || defaultGateSign, 'TEXT')
-    setPlayerModel(readModel(ws))
-    localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
+    saveTutorialBlocks(ws)
   }
 
   const enterIsland = () => {
@@ -667,8 +746,10 @@ export default function LandingBuilder() {
     trackPlaytest('exploration_started', undefined, savedLook?.name)
     sfx.click()
     player.current.heading = Math.PI
-    if (savedLook) enterIsland()
-    else setView('avatar')
+    if (savedLook) {
+      enterIsland()
+      resumeMainTutorial()
+    } else setView('avatar')
   }
 
   const finishAvatar = () => {
@@ -681,7 +762,7 @@ export default function LandingBuilder() {
 
   const onNear = (id: PlaceId | null) => {
     setNear(id)
-    if (!id || mode !== 'build' || view !== 'play') return
+    if (!id || practice || mode !== 'build' || view !== 'play') return
     visited.current.add(id)
     if (visited.current.size === places.length) unlock('explorer', 'Achievement unlocked: Explorer')
   }
@@ -729,7 +810,7 @@ export default function LandingBuilder() {
   const cameraOffset = tour ? (walking ? 0 : 450) : guide || lifeTour ? 450 : drawerWidth
 
   return (
-    <div className={`lp-app view-${view}${tour || lifeTour ? ' touring' : ''}${drawerOpen ? ' drawer-open' : ''}${leaving ? ' leaving' : ''}`}
+    <div className={`lp-app landing-world view-${view}${tour || lifeTour ? ' touring' : ''}${drawerOpen ? ' drawer-open' : ''}${leaving ? ' leaving' : ''}`}
       style={{ '--drawer': `${drawerWidth}px` } as CSSProperties}>
       <div className="lp-stage" data-time={model.life.time}>
         {fontsReady && (
@@ -817,7 +898,7 @@ export default function LandingBuilder() {
           </div>
         )}
         <div className="hud-right">
-          {tutorial && <button type="button" className="toy-btn" onClick={finishGuide}>Skip tutorial <X size={15} /></button>}
+          {tutorial && <button type="button" className="toy-btn" onClick={finishGuide}>{practice ? 'Back to my island' : 'Skip tutorial'} <X size={15} /></button>}
           {playing && (
             <>
               <button type="button" className={`toy-btn blue${mode === 'watch' ? ' pressed' : ''}`} onClick={watch}>
@@ -914,7 +995,7 @@ export default function LandingBuilder() {
         <div className="hud-prompt" style={{ '--c': nearPlace.color } as CSSProperties}>
           <span className="prompt-dot" />
           <strong>{nearPlace.title}</strong>
-          {near === 'portal' && model.places.portal ? <span><kbd>E</kbd> or walk in to enter the Meadow</span>
+          {near === 'portal' && model.places.portal ? <button type="button" onClick={enterMeadow}><kbd>E</kbd> Enter the Meadow</button>
             : <button type="button" onClick={() => activate(near!)}><kbd>E</kbd> {model.places[near!] ? 'Read about it' : 'See what’s coming'}</button>}
         </div>
       )}
@@ -928,29 +1009,33 @@ export default function LandingBuilder() {
           <span>right-drag look around</span>
         </div>
       )}
+      {playing && !drawerOpen && <p className="hud-touch">Tap to walk · Drag to turn · Pinch to zoom</p>}
 
       {playing && <Minimap player={player} model={model} expanded={mapOpen} onExpand={setMapOpen} onTravel={travelToPlace} />}
 
       {view === 'intro' && (
         <main className="intro">
           <h1 className="intro-title">Welcome to <span>Blokvale.</span></h1>
-          <p className="intro-lead">A playful place to learn coding, build 3D worlds and let your imagination grow.</p>
+          <p className="intro-lead">
+            <span className="intro-lead-wide">A playful place to learn coding, build 3D worlds and let your imagination grow.</span>
+            <span className="intro-lead-short">Explore, build and learn to code.</span>
+          </p>
           <button type="button" className="toy-btn yellow huge" onClick={start}
             aria-describedby={builtCount === 0 ? 'intro-hint' : undefined}>
             <span className="huge-icon"><Play size={22} fill="currentColor" /></span>
             {builtCount > 0 ? `Continue exploring · ${builtCount}/${places.length}` : 'Start exploring'}
           </button>
           {builtCount === 0 && <p className="intro-hint" id="intro-hint">First time? Build your world, one block at a time.</p>}
-          <nav className="intro-alt" aria-label="Lessons, projects and challenges">
-            <a href="/meadow" onClick={(event) => { event.preventDefault(); navigate('/meadow') }}><BookOpen size={19} /> Start coding lessons</a>
-            <span aria-hidden="true">·</span>
-            <a href="/atelier/new" onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={19} /> Create your own island</a>
-            <span aria-hidden="true">·</span>
+          <nav className="intro-alt" aria-label="Challenges, lessons and projects">
             <a href="/arena" onClick={(event) => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
               event.preventDefault()
               navigate('/arena')
             }}><Puzzle size={19} /> Play Arena</a>
+            <span aria-hidden="true">·</span>
+            <a href="/meadow" onClick={(event) => { event.preventDefault(); navigate('/meadow') }}><BookOpen size={19} /> Start coding lessons</a>
+            <span aria-hidden="true">·</span>
+            <a href="/atelier/new" onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={19} /> Create your own island</a>
           </nav>
         </main>
       )}
@@ -959,28 +1044,28 @@ export default function LandingBuilder() {
         <AvatarCreator look={look} onChange={setLook} onDone={finishAvatar} />
       )}
 
-      {tour && <IslandTour tour={tour} model={playerModel} flag={flag} walk={followTour}
+      {tour && <IslandTour tour={tour} model={model} practice={!!practice} flag={flag} walk={followTour}
         advance={advanceTour} edit={fields => updateGuide({ ...tour, fields })} snap={buildStop}
         changePaint={changeStop} next={keepBuilding} activity={runCta} leave={finishGuide} />}
-      {lifeTour && <LifeTour tour={lifeTour} edit={fields => updateGuide({ ...lifeTour, fields })} snap={applyLife}
+      {lifeTour && <LifeTour tour={lifeTour} practice={!!practice} edit={fields => updateGuide({ ...lifeTour, fields })} snap={applyLife}
         next={() => {
           if (lifeTour.index + 1 === lifeSteps.length) finishGuide()
           else updateGuide({ ...lifeTour, index: lifeTour.index + 1, applied: false, fields: undefined })
         }} />}
       {guide && (
-        <FirstGate guide={guide} explorer={look.name} nextPlace={next && placeById[next.id]}
+        <FirstGate guide={guide} practice={!!practice} explorer={look.name} nextPlace={next && placeById[next.id]}
           advance={(step) => updateGuide({ ...guide, step })}
           onSnap={() => {
-            if (guide.replay) sfx.build()
-            else saveGate(guide.name)
+            saveGate(guide.name)
+            if (practice) sfx.build()
             updateGuide({ ...guide, step: 'name' })
           }}
           onName={(name) => {
-            if (!guide.replay && guide.step === 'name') saveGate(name)
+            if (guide.step === 'name') saveGate(name)
             updateGuide({ ...guide, name })
           }}
-          onFinish={guide.replay ? finishGuide : () => {
-            trackPlaytest('gate_named')
+          onFinish={() => {
+            if (!practice) trackPlaytest('gate_named')
             keepBuilding()
           }} />
       )}

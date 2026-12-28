@@ -182,3 +182,23 @@
 .build-road-progress { display: grid; gap: 4px; font-size: 13px; }
 .build-road-progress p { margin: 0; }
 .build-road-progress meter { width: 100%; height: 10px; }
+
+@media (max-width: 760px) {
+  .build-editor .hud-top { top: 8px; left: 8px; right: 8px; gap: 8px; }
+  .build-editor .hud-top .toy-btn { height: 42px; padding-inline: 9px; gap: 5px; }
+  .build-editor .hud-right .toy-btn { width: 42px; }
+  .build-editor .hud-right, .build-editor .hud-left { gap: 5px; }
+  .build-editor .island-quest { width: 100%; padding: 5px 8px; border-radius: 12px; }
+  .build-editor .quest-level { display: none; }
+  .build-editor .island-shell { --hud: 138px; }
+  .build-editor .island-drawer { height: 44dvh; }
+  .build-editor .island-shell.drawer-open .island-stage-view { bottom: calc(44dvh + 14px); }
+  .build-editor .build-road-progress { gap: 2px; }
+  .build-editor .build-road-progress p { display: none; }
+  .build-editor .island-open-blocks { bottom: 10px; left: 10px; }
+  .build-editor .island-open-card { bottom: 10px; right: 10px; }
+  .build-editor .island-view-dock { right: 10px; }
+  .build-editor .island-drawer .drawer-head .toy-btn[aria-label*="blocks panel"] { margin-left: 0; }
+  .build-editor .island-drawer .drawer-head .toy-btn[title="Make wider"],
+  .build-editor .island-drawer .drawer-head .toy-btn[title="Make narrower"] { display: none; }
+}

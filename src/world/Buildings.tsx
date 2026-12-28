@@ -1,5 +1,6 @@
 import { defaultGateSign } from '../brand'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { batchBoxes, StaticBoxes } from './StaticBoxes'
 import type { ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
 import type { ThreeElements } from '@react-three/fiber'
@@ -38,6 +39,7 @@ export function Grow({ children, delay = 0, ...props }: ThreeElements['group'] &
 function Box({ at, size, color, rotation, emissive }: {
   at: [number, number, number]; size: [number, number, number]; color: string; rotation?: [number, number, number]; emissive?: number
 }) {
+  if (useContext(batchBoxes) && !emissive) return <group position={at} rotation={rotation} scale={size} userData={{ boxColor: color }} />
   return (
     <mesh position={at} rotation={rotation} castShadow receiveShadow>
       <boxGeometry args={size} />
@@ -515,7 +517,7 @@ function Dashes({ radius, color }: { radius: number; color: string }) {
   )
 }
 
-function ConstructionSite({ place }: { place: Place }) {
+const ConstructionSite = memo(function ConstructionSite({ place }: { place: Place }) {
   const cube = useRef<Group>(null)
   useFrame(({ clock }) => {
     if (!cube.current) return
@@ -524,20 +526,22 @@ function ConstructionSite({ place }: { place: Place }) {
   })
   return (
     <group>
-      {place.id === 'gate' ? [-1, 1].map(side => (
-        <group key={side} position-x={side * 2.6}>
-          {[-1, 1].flatMap(x => [-1, 1].map(z => <Box key={`${x}${z}`} at={[x * 0.6, 1.1, z * 0.9]} size={[0.1, 2.2, 0.1]} color="#f2b632" />))}
-          {[0.9, 1.9].map(y => <Box key={y} at={[0, y, 0]} size={[1.3, 0.1, 1.9]} color={wood} />)}
-          <mesh position={[0, 0.3, 1.6]} castShadow><coneGeometry args={[0.2, 0.6, 10]} /><meshStandardMaterial color="#ff7a3d" /></mesh>
-        </group>
-      )) : <>
-        {[-1, 1].flatMap((x) => [-1, 1].map((z) => <Box key={`${x}${z}`} at={[x * 1.3, 1.1, z * 0.9]} size={[0.1, 2.2, 0.1]} color="#f2b632" />))}
-        {[0.9, 1.9].map((y) => <Box key={y} at={[0, y, 0.9]} size={[2.8, 0.08, 0.3]} color={wood} />)}
-        <Box at={[0, 0.12, 0]} size={[2.2, 0.24, 1.4]} color="#c9b98f" />
-        {[[-1.9, 1.6], [1.9, 1.6], [0, 2.1]].map(([x, z]) => (
-          <mesh key={`${x}${z}`} position={[x, 0.3, z]} castShadow><coneGeometry args={[0.2, 0.6, 10]} /><meshStandardMaterial color="#ff7a3d" /></mesh>
-        ))}
-      </>}
+      <StaticBoxes roughness={0.7} shadows>
+        {place.id === 'gate' ? [-1, 1].map(side => (
+          <group key={side} position-x={side * 2.6}>
+            {[-1, 1].flatMap(x => [-1, 1].map(z => <Box key={`${x}${z}`} at={[x * 0.6, 1.1, z * 0.9]} size={[0.1, 2.2, 0.1]} color="#f2b632" />))}
+            {[0.9, 1.9].map(y => <Box key={y} at={[0, y, 0]} size={[1.3, 0.1, 1.9]} color={wood} />)}
+            <mesh position={[0, 0.3, 1.6]} castShadow><coneGeometry args={[0.2, 0.6, 10]} /><meshStandardMaterial color="#ff7a3d" /></mesh>
+          </group>
+        )) : <>
+          {[-1, 1].flatMap((x) => [-1, 1].map((z) => <Box key={`${x}${z}`} at={[x * 1.3, 1.1, z * 0.9]} size={[0.1, 2.2, 0.1]} color="#f2b632" />))}
+          {[0.9, 1.9].map((y) => <Box key={y} at={[0, y, 0.9]} size={[2.8, 0.08, 0.3]} color={wood} />)}
+          <Box at={[0, 0.12, 0]} size={[2.2, 0.24, 1.4]} color="#c9b98f" />
+          {[[-1.9, 1.6], [1.9, 1.6], [0, 2.1]].map(([x, z]) => (
+            <mesh key={`${x}${z}`} position={[x, 0.3, z]} castShadow><coneGeometry args={[0.2, 0.6, 10]} /><meshStandardMaterial color="#ff7a3d" /></mesh>
+          ))}
+        </>}
+      </StaticBoxes>
       <group ref={cube}>
         <mesh castShadow>
           <boxGeometry args={[0.7, 0.7, 0.7]} />
@@ -546,7 +550,7 @@ function ConstructionSite({ place }: { place: Place }) {
       </group>
     </group>
   )
-}
+})
 
 function FocusPulse({ radius, color }: { radius: number; color: string }) {
   const ring = useRef<Mesh>(null)

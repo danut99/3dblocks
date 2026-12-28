@@ -29,6 +29,7 @@ import { arenaPuzzleThemes, themes } from './themes'
 import '../expeditions/islandEditor.css'
 
 const IslandEditor = lazy(() => import('../expeditions/IslandEditor'))
+const BuildChallengeInbox = lazy(() => import('./BuildChallengeInbox'))
 
 function ProjectPage({ title, children, scene }: {
   title: string; children: ReactNode; scene?: { background: string; preview: ReactNode }
@@ -60,7 +61,7 @@ const timeAgo = (time?: number) => {
 
 const templateIcons = { 'blank-island': Sprout, 'lantern-marsh': Flame, cloudgarden: Wind } as const
 
-export function Atelier({ id }: { id?: string }) {
+export function Atelier({ id, reviews }: { id?: string; reviews?: boolean }) {
   const [drafts, setDrafts] = useState(() => [...getDrafts()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)))
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -83,13 +84,18 @@ export function Atelier({ id }: { id?: string }) {
     catch { setError('This browser could not copy the project.') }
   }
   useEffect(() => {
-    if (isIslandTemplate(id) && !created.current) {
+    if (!reviews && isIslandTemplate(id) && !created.current) {
       created.current = true
       openNew(id, true)
     }
-  }, [id])
+  }, [id, reviews])
 
   const draft = drafts.find((entry) => entry.id === id)
+  if (reviews) return draft?.version === 2 && draft.challenge
+    ? <BuildChallengeInbox title={draft.title} challenge={draft.challenge} />
+    : <ProjectPage title="Submissions"><p role="alert">This challenge draft is unavailable in this browser.</p>
+      <a className="toy-btn small" href="/arena/build">Build Challenges</a>
+    </ProjectPage>
   if (draft?.version === 2) return <IslandEditor draft={draft} />
   if (draft?.version === 1) return <Playground activity="atelier" project={draft} />
   if (id === 'new') return (
@@ -143,7 +149,7 @@ export function Atelier({ id }: { id?: string }) {
           const theme = island ? expeditions[entry.map.theme] : themes[entry.map.world]
           const sky = 'palette' in theme ? theme.palette.sky : theme.sky
           const details = island
-            ? `${entry.map.land.length} island${entry.map.land.length === 1 ? '' : 's'} · ${entry.map.objects.length} place${entry.map.objects.length === 1 ? '' : 's'}`
+            ? entry.challenge ? 'Build challenge' : `${entry.map.land.length} island${entry.map.land.length === 1 ? '' : 's'} · ${entry.map.objects.length} place${entry.map.objects.length === 1 ? '' : 's'}`
             : `Grid level · ${theme.name}`
           return (
             <li className="project-card" key={entry.id}>
@@ -324,7 +330,7 @@ function ArenaHome({ section, registered }: { section: keyof typeof arenaSection
         <a className="toy-btn small" href="/" onClick={event => { event.preventDefault(); navigate('/') }}><ArrowLeft size={15} /> Back to the island</a>
         <span className="reader-note pg-course-rank"><Trophy size={15} /> {completed.length} solved</span>
       </div>
-      <div className="arena-home">
+      <div className={`arena-home arena-home-${section}`}>
         <header className="pg-course-cover">
           <div className="arena-cover-art" aria-hidden="true" />
           <div className="pg-course-cover-copy">
@@ -348,7 +354,11 @@ function ArenaHome({ section, registered }: { section: keyof typeof arenaSection
           {Object.entries(arenaSections).map(([id, { title, path, icon: Icon }]) => (
             <a key={id} href={path} aria-current={section === id ? 'page' : undefined}
               className={'toy-btn small' + (section === id ? ' lime' : '')}
-              onClick={event => { event.preventDefault(); navigate(path) }}><Icon size={16} /> {title}</a>
+              onClick={event => {
+                if (path === location.pathname && location.hash) return
+                event.preventDefault()
+                navigate(path)
+              }}><Icon size={16} /> {title}</a>
           ))}
         </nav>
         {puzzles ? <ArenaPuzzles registered={registered} bests={bests} /> : <BuildChallenges />}
@@ -406,9 +416,11 @@ function ArenaSignIn({ challengeId }: { challengeId?: string }) {
 }
 
 function ArenaPuzzles({ registered, bests }: { registered?: boolean; bests: Map<string, number> }) {
+  const worlds = [...new Set(arenaChallenges.map(entry => entry.world))]
   return <>
     {registered === false && <div className="arena-guest">
-      <span>Play both warm-ups and the first two world puzzles as a guest. Sign in to unlock all {arenaChallenges.length} world puzzles.</span>
+      <span className="pg-wide-copy">Play both warm-ups and the first two world puzzles as a guest. Sign in to unlock all {arenaChallenges.length} world puzzles.</span>
+      <span className="pg-short-copy">4 puzzles free to try</span>
       <ArenaSignIn />
     </div>}
     <section className="arena-warmups" aria-labelledby="warmup-title">
@@ -428,7 +440,7 @@ function ArenaPuzzles({ registered, bests }: { registered?: boolean; bests: Map<
       </ul>
     </section>
     <div className="arena-worlds">
-      {[...new Set(arenaChallenges.map(entry => entry.world))].map(world => {
+      {worlds.map(world => {
         const theme = arenaPuzzleThemes[world]
         const puzzles = arenaChallenges.filter(entry => entry.world === world)
         return <section className="arena-world" key={world} aria-labelledby={`arena-world-${world}`} style={{ '--c': theme.accent } as CSSProperties}>
@@ -472,8 +484,9 @@ function ArenaPuzzles({ registered, bests }: { registered?: boolean; bests: Map<
       </> : <div className="arena-friend-banner">
         <div>
           <h2 id="share-title">Play with friends</h2>
-          <p>Got a puzzle link from a friend? Open it to play and send back your solution. You can play without an account.</p>
-          <p>Sign in to build your own puzzle, share it with friends and replay their solutions.</p>
+          <p className="pg-wide-copy">Got a puzzle link from a friend? Open it to play and send back your solution. You can play without an account.</p>
+          <p className="pg-wide-copy">Sign in to build your own puzzle, share it with friends and replay their solutions.</p>
+          <p className="pg-short-copy">Open a friend’s link to play. Sign in to make your own puzzle.</p>
           {registered === false ? <ArenaSignIn /> : <p role="status">Checking your account…</p>}
         </div>
         <img src={friendCover} alt="" width={1800} height={600} loading="lazy" />

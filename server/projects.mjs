@@ -5,6 +5,7 @@ import { snapshot } from './project-snapshot.mjs'
 
 const api = '/api/projects'
 const jamApi = `${api}/jam`
+const buildApi = `${api}/build/`
 const idPattern = /^[a-z0-9]{8,10}-[a-f0-9-]{36}$/
 const browserPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const maxBytes = 96 * 1024
@@ -21,6 +22,7 @@ const jam = {
 const jamFile = () => join(directory(), `jam-${jam.id}.json`)
 const jamCookie = 'sprout_jam_browser'
 let jamWrites = Promise.resolve()
+let buildWrites = Promise.resolve()
 
 function json(response, status, value) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
@@ -146,6 +148,82 @@ async function readSnapshot(id, listed) {
   catch (error) { if (error.code === 'ENOENT') return null; throw error }
 }
 
+async function handleBuild(request, response, action) {
+  if (request.method !== 'POST') return json(response, 405, { error: 'Method not allowed' })
+  const body = await readJson(request)
+  if (body.status) return json(response, body.status, { error: body.error })
+  const { invite, invites, id, key, builder, project, grade, notes } = body.value ?? {}
+  const read = async (name) => {
+    try { return JSON.parse(await readFile(join(directory(), name), 'utf8')) }
+    catch (error) { if (error.code === 'ENOENT') return null; throw error }
+  }
+  const invitation = (value) => typeof value === 'string' && idPattern.test(value) ? read(`build-invite-${value}.json`) : null
+  const unavailable = () => json(response, 404, { error: 'Build challenge or submission not found' })
+  const feedback = ({ grade, notes }) => ({ grade, notes })
+  const privateReview = (challenge) => challenge && typeof key === 'string' && challenge.key === key
+  const write = (change) => {
+    const result = buildWrites.then(change)
+    buildWrites = result.then(() => {}, () => {})
+    return result
+  }
+
+  if (action === 'publish') {
+    const data = snapshot(project)
+    if (data?.version !== 2 || data.listed || typeof key !== 'string' || !browserPattern.test(key)) {
+      return json(response, 400, { error: 'Invalid build challenge' })
+    }
+    const id = `${Date.now().toString(36)}-${randomUUID()}`
+    await saveJson(file(id, false), { ...data, id })
+    await saveJson(join(directory(), `build-invite-${id}.json`), { key })
+    return json(response, 201, { id })
+  }
+  if (action === 'inbox') {
+    if (!Array.isArray(invites) || invites.some(value => typeof value !== 'string' || !idPattern.test(value))) return unavailable()
+    const owned = new Set((await Promise.all(invites.map(async id => privateReview(await invitation(id)) ? id : null))).filter(Boolean))
+    if (!owned.size) return unavailable()
+    const names = await readdir(directory())
+    const entries = await Promise.all(names.filter(name => /^build-entry-[a-z0-9-]+\.json$/.test(name) &&
+      owned.has(name.slice('build-entry-'.length, -42))).map(read))
+    return json(response, 200, entries.filter(Boolean).sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map(({ project, ...entry }) => ({ ...entry, title: project.title })))
+  }
+  const challenge = await invitation(invite)
+  if (!challenge || typeof id !== 'string' || !browserPattern.test(id)) return unavailable()
+  const entryFile = `build-entry-${invite}-${id}.json`
+  if (action === 'submit') {
+    const data = snapshot(project)
+    const name = typeof builder === 'string' ? builder.trim() : ''
+    if (data?.version !== 2 || data.listed || !name || name.length > 40) return json(response, 400, { error: 'Invalid submission' })
+    return write(async () => {
+      const existing = await read(entryFile)
+      if (existing) return json(response, 200, feedback(existing))
+      const entry = { id, invite_id: invite, builder: name, created_at: new Date().toISOString(), grade: null, notes: '', project: data }
+      await saveJson(join(directory(), entryFile), entry)
+      return json(response, 201, feedback(entry))
+    })
+  }
+  if (action === 'feedback') {
+    const entry = await read(entryFile)
+    return json(response, 200, entry ? feedback(entry) : null)
+  }
+  if (!privateReview(challenge)) return unavailable()
+  if (action === 'open') {
+    const entry = await read(entryFile)
+    return entry ? json(response, 200, entry.project) : unavailable()
+  }
+  if (action !== 'grade') return unavailable()
+  if (!Number.isInteger(grade) || grade < 1 || grade > 5 || typeof notes !== 'string' || notes.length > 1000) {
+    return json(response, 400, { error: 'Invalid review' })
+  }
+  return write(async () => {
+    const entry = await read(entryFile)
+    if (!entry) return unavailable()
+    const next = { ...entry, grade, notes: notes.trim() }
+    await saveJson(join(directory(), entryFile), next)
+    return json(response, 200, feedback(next))
+  })
+}
+
 async function showcase(before) {
   let names
   try { names = await readdir(directory()) }
@@ -166,7 +244,9 @@ export async function handleProjects(request, response) {
   if (url.pathname !== api && !url.pathname.startsWith(`${api}/`)) return false
 
   try {
-    if (url.pathname === jamApi || url.pathname.startsWith(`${jamApi}/`)) {
+    if (url.pathname.startsWith(buildApi)) {
+      await handleBuild(request, response, url.pathname.slice(buildApi.length))
+    } else if (url.pathname === jamApi || url.pathname.startsWith(`${jamApi}/`)) {
       await handleJam(request, response, url.pathname.slice(jamApi.length))
     } else if (request.method === 'POST' && url.pathname === api) {
       const body = await readJson(request)

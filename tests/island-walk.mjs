@@ -11,7 +11,7 @@ try {
   const { groundHeight, heightAt, onBridge, paths, pathDistance, roadStones, roadStoneSurface, walkable } = await server.ssrLoadModule('/src/world/terrain.ts')
   const { places, placeEntrance, spawn } = await server.ssrLoadModule('/src/world/places.ts')
   const { blocked, canStand, setBuiltPlaces } = await server.ssrLoadModule('/src/world/colliders.ts')
-  const { walkRoute } = await server.ssrLoadModule('/src/world/tourRoute.ts')
+  const { advanceRoute, walkRoute } = await server.ssrLoadModule('/src/world/tourRoute.ts')
   const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 
   function checkTrip(from, to, onRoad = true) {
@@ -73,6 +73,23 @@ try {
       for (const from of places) if (from !== to) checkTrip(placeEntrance(from), to)
     }
   }
+
+  // Crossing a waypoint must not throw away the rest of the frame's movement.
+  const goal = placeEntrance(places.find(place => place.id === 'portal'))
+  const route = walkRoute(spawn, goal)
+  const length = route.reduce((sum, p, i) => sum + distance(route[i - 1] ?? spawn, p), 0)
+  for (const fps of [20, 30, 60, 144]) {
+    const player = { ...spawn }
+    const steps = [spawn, ...route]
+    const frames = Math.ceil(length / 5.6 * fps)
+    for (let i = 0; i < frames; i++) {
+      assert(advanceRoute(player, steps, 5.6 / fps))
+      if (i < frames - 1) assert(steps.length, 'Arrived too early at ' + fps + ' fps')
+    }
+    assert.equal(steps.length, 0)
+    assert.equal(distance(player, goal), 0)
+  }
+  console.log('Passed continuous walking to the portal at 20, 30, 60 and 144 fps.')
 
   const { lamps, plazaSeats, plazaPieceOffset } = await server.ssrLoadModule('/src/world/IslandTerrain.tsx')
   const { plazas } = await server.ssrLoadModule('/src/world/terrain.ts')

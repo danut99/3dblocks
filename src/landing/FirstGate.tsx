@@ -2,23 +2,14 @@ import { defaultGateSign } from '../brand'
 import { useEffect, useRef } from 'react'
 import * as Blockly from 'blockly/core'
 import { ArrowRight, BookOpen, Hand, Sprout } from 'lucide-react'
-import { emptyIsland, blokvaleTheme, typeOfPlace } from './blocks'
+import { blokvaleTheme, typeOfPlace } from './blocks'
 import type { Place, PlaceId } from '../world/places'
 import './firstGate.css'
 
 export const guideKey = 'sprout.firstGate.v1'
 export type Guide = {
   step: 'welcome' | 'drag' | 'name'
-  replay: boolean
   name: string
-}
-
-export function practiceIsland(guide: Guide) {
-  const island = emptyIsland()
-  if (guide.step !== 'welcome' && guide.step !== 'drag') {
-    island.places.gate = { blockId: 'practice', options: { text: guide.name.trim(), color: '', count: 0, flag: false } }
-  }
-  return island
 }
 
 // The practice board has no autosave. Only a connected block is passed to the island editor.
@@ -77,8 +68,8 @@ export function GatePuzzle({ place = 'gate', blockType = typeOfPlace(place), fie
   )
 }
 
-export default function FirstGate({ guide, explorer, nextPlace, advance, onSnap, onName, onFinish }: {
-  guide: Guide; explorer: string; nextPlace?: Place; advance: (step: Guide['step']) => void
+export default function FirstGate({ guide, practice, explorer, nextPlace, advance, onSnap, onName, onFinish }: {
+  guide: Guide; practice: boolean; explorer: string; nextPlace?: Place; advance: (step: Guide['step']) => void
   onSnap: () => void; onName: (name: string) => void; onFinish: () => void
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -90,17 +81,16 @@ export default function FirstGate({ guide, explorer, nextPlace, advance, onSnap,
     } else heading.current?.focus({ preventScroll: true })
   }, [guide.step])
 
-  const finishLabel = guide.replay ? 'Back to my island'
-    : nextPlace ? 'Walk to ' + nextPlace.title : 'Bring the island to life'
+  const finishLabel = nextPlace ? 'Walk to ' + nextPlace.title : 'Bring the island to life'
 
   const gateBuilt = guide.step === 'name'
   return (
     <section className={`gate-guide gate-${guide.step}`} aria-labelledby="gate-heading">
-      <div className="gate-speaker"><Sprout size={19} strokeWidth={2.6} /> Pip · {guide.replay ? 'Practice island' : 'Island guide'}</div>
+      <div className="gate-speaker"><Sprout size={19} strokeWidth={2.6} /> Pip · {practice ? 'Practice island' : 'Island guide'}</div>
       {guide.step === 'welcome' && <>
         <h2 tabIndex={-1} ref={heading} id="gate-heading">Hey, {explorer.trim() || 'explorer'}!</h2>
         <p>Let’s build the Welcome Gate together. We only need one block!</p>
-        {guide.replay && <p className="gate-note">Your saved island stays just as you left it.</p>}
+        {practice && <p className="gate-note">Your saved island stays just as you left it.</p>}
         <button type="button" className="toy-btn yellow" onClick={() => advance('drag')}>Let’s build! <ArrowRight size={18} /></button>
       </>}
       {guide.step !== 'welcome' && <>
@@ -111,7 +101,7 @@ export default function FirstGate({ guide, explorer, nextPlace, advance, onSnap,
           <input ref={field} id="gate-sign" value={guide.name} maxLength={14} placeholder={defaultGateSign} autoComplete="off"
             onChange={(event) => onName(event.target.value)} />
           {gateBuilt ? <>
-            {!guide.replay && nextPlace?.id === 'portal' && <div className="gate-next">
+            {nextPlace?.id === 'portal' && <div className="gate-next">
               <BookOpen size={22} aria-hidden="true" />
               <div><strong>Next stop · Meadow Portal</strong><span>Build it to unlock Coding Foundations.</span></div>
             </div>}

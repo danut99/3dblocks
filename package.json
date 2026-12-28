@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:mock-auth": "node tests/mock-auth.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "node server/start.mjs"

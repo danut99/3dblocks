@@ -1,3 +1,5 @@
+import { mapMouseTurn, useOrbitInput } from './useOrbitInput'
+import type { Orbit } from './useOrbitInput'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
@@ -5,11 +7,12 @@ import { Group, MathUtils, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Vector3
 import type { IslandModel } from '../landing/blocks'
 import { navigate } from '../router'
 import Avatar from './Avatar'
+import { MapQuality } from './MapQuality'
 import type { Look, Motion } from './Avatar'
 import { PlaceSite } from './Buildings'
 import { Butterflies, FriendBubbles, Friends } from './Life'
 import { facing, placeById, placeEntrance, places } from './places'
-import { walkRoute } from './tourRoute'
+import { advanceRoute, walkRoute } from './tourRoute'
 import TourTrail from './TourTrail'
 import type { Trail } from './TourTrail'
 import type { PlaceId } from './places'
@@ -22,7 +25,7 @@ export type PlayerState = { x: number; z: number; heading: number; moving: boole
 export type WalkTarget = Point[] | null
 export type View = 'intro' | 'avatar' | 'overview' | 'play' | 'guide'
 /** Right-drag orbit and wheel zoom, shared with the controls so W always means "away from the camera". */
-export type Orbit = { yaw: number; pitch: number; zoom: number }
+export type { Orbit }
 
 const keyMap: Record<string, [number, number]> = {
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
@@ -149,7 +152,7 @@ function Player({ state, walkTo, look, orbit, inputEnabled, portalOpen, greeting
     let ix = 0
     let iz = 0
     if (inputEnabled) for (const code of held) { ix += keyMap[code][0]; iz += keyMap[code][1] }
-    let step = 5.6 * dt
+    const step = 5.6 * dt
     let dx = 0
     let dz = 0
     if (ix || iz) {
@@ -157,41 +160,26 @@ function Player({ state, walkTo, look, orbit, inputEnabled, portalOpen, greeting
       const yaw = orbit.current?.yaw ?? 0
       dx = ix * Math.cos(yaw) + iz * Math.sin(yaw)
       dz = -ix * Math.sin(yaw) + iz * Math.cos(yaw)
-    } else {
-      // Round a bend without pausing the walk animation or stepping past the turn.
-      while (walkTo.current?.length) {
-        const target = walkTo.current[0]
-        const vx = target.x - player.x
-        const vz = target.z - player.z
-        const distance = Math.hypot(vx, vz)
-        if (distance > 1e-6) {
-          dx = vx / distance
-          dz = vz / distance
-          step = Math.min(step, distance)
-          break
-        }
-        walkTo.current.shift()
-        if (!walkTo.current.length) walkTo.current = null
-      }
+      const length = Math.hypot(dx, dz)
+      const nx = player.x + (dx / length) * step
+      const nz = player.z + (dz / length) * step
+      // Slide along obstacles and allow walking out of a newly built place.
+      const free = blocked(player.x, player.z) ? walkable : canStand
+      if (free(nx, nz)) { player.x = nx; player.z = nz }
+      else if (free(nx, player.z)) { player.x = nx }
+      else if (free(player.x, nz)) { player.z = nz }
+    } else if (walkTo.current?.length) {
+      const route = walkTo.current
+      const { x, z } = player
+      if (!advanceRoute(player, route, step)) walkTo.current = walkRoute(player, route.at(-1)!)
+      else if (!route.length) walkTo.current = null
+      dx = player.x - x
+      dz = player.z - z
     }
-    const length = Math.hypot(dx, dz)
-    const moving = length > 0
+    const moving = dx !== 0 || dz !== 0
     if (moving && !player.moving) onWalkStart()
     player.moving = moving
     if (moving) {
-      const nx = player.x + (dx / length) * step
-      const nz = player.z + (dz / length) * step
-      // Slide along water, cliffs, walls and trees instead of walking into them.
-      // Someone caught inside a freshly built place may still walk out of it.
-      const free = blocked(player.x, player.z) ? walkable : canStand
-      if (free(nx, nz)) { player.x = nx; player.z = nz }
-      else if (walkTo.current?.length) {
-        // A newly built object may have changed the route during the walk.
-        const dest = walkTo.current.at(-1)!
-        walkTo.current = walkRoute(player, dest)
-      }
-      else if (free(nx, player.z)) { player.x = nx }
-      else if (free(player.x, nz)) { player.z = nz }
       const heading = Math.atan2(dx, dz)
       player.heading += Math.atan2(Math.sin(heading - player.heading), Math.cos(heading - player.heading)) * (1 - Math.exp(-12 * dt))
     }
@@ -272,32 +260,6 @@ function PinTracker({ pins, player, model }: {
   return null
 }
 
-function QualityGuard({ tier, onTier }: { tier: number; onTier: (tier: number) => void }) {
-  const frames = useRef(0)
-  const elapsed = useRef(0)
-  const warmup = useRef(0)
-  const strikes = useRef(0)
-  useFrame((_, delta) => {
-    // Skip the first frame after a pause and long stalls in the FPS measurement.
-    if (delta <= 0 || delta > 0.25) return
-    if (warmup.current < 1.5) { warmup.current += delta; return }
-    frames.current++
-    elapsed.current += delta
-    if (elapsed.current < 2) return
-    const fps = frames.current / elapsed.current
-    frames.current = 0
-    elapsed.current = 0
-    document.querySelector('.lp-stage')?.setAttribute('data-fps', String(Math.round(fps)))
-    strikes.current = fps < 30 ? strikes.current + 1 : 0
-    if (strikes.current >= 2 && tier < 2) {
-      strikes.current = 0
-      warmup.current = 0
-      onTier(tier + 1)
-    }
-  })
-  return null
-}
-
 const clipPlane = new Plane()
 const toPlayer = new Vector3()
 const cutPoint = new Vector3()
@@ -308,8 +270,12 @@ const cutPoint = new Vector3()
  */
 function CloseUpClip({ active, player }: { active: boolean; player: RefObject<PlayerState> }) {
   const { gl, scene, camera } = useThree()
+  const wasActive = useRef(false)
   useEffect(() => { gl.localClippingEnabled = true }, [gl])
   useFrame(() => {
+    // Clear the preview planes once on exit. Walking never needs a scene traversal.
+    if (!active && !wasActive.current) return
+    wasActive.current = active
     const p = player.current
     if (active && p) {
       toPlayer.set(p.x, heightAt(p.x, p.z) + 1, p.z).sub(camera.position)
@@ -363,51 +329,17 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
   const lastTeleport = useRef(teleportCount)
   const previousView = useRef(view)
 
-  useEffect(() => {
-    const element = gl.domElement
-    let drag: { x: number; y: number } | null = null
-    const menu = (event: Event) => event.preventDefault()
-    const down = (event: PointerEvent) => {
-      if (event.button !== 2) return
-      drag = { x: event.clientX, y: event.clientY }
-      element.setPointerCapture(event.pointerId)
-      element.style.cursor = 'grabbing'
-    }
-    const move = (event: PointerEvent) => {
-      if (!drag || !orbit.current) return
-      orbit.current.yaw -= (event.clientX - drag.x) * 0.006
-      orbit.current.pitch = MathUtils.clamp(orbit.current.pitch + (event.clientY - drag.y) * 0.004, -0.45, 0.7)
-      drag = { x: event.clientX, y: event.clientY }
-    }
-    const up = (event: PointerEvent) => {
-      if (event.button !== 2 || !drag) return
-      drag = null
-      element.style.cursor = ''
-    }
-    const wheel = (event: WheelEvent) => {
-      if (!orbit.current) return
-      event.preventDefault()
-      orbit.current.zoom = MathUtils.clamp(orbit.current.zoom * Math.exp(event.deltaY * 0.0012), 0.45, 2.6)
-    }
-    element.addEventListener('contextmenu', menu)
-    element.addEventListener('pointerdown', down)
-    element.addEventListener('pointermove', move)
-    element.addEventListener('pointerup', up)
-    element.addEventListener('wheel', wheel, { passive: false })
-    return () => {
-      element.removeEventListener('contextmenu', menu)
-      element.removeEventListener('pointerdown', down)
-      element.removeEventListener('pointermove', move)
-      element.removeEventListener('pointerup', up)
-      element.removeEventListener('wheel', wheel)
-    }
-  }, [gl, orbit])
+  const lastMouseTurn = useOrbitInput(gl.domElement, orbit, true, -0.45, 0.7, 0.45, 2.6, true, mapMouseTurn)
+  useLayoutEffect(() => { lastMouseTurn.current = -Infinity }, [view, focus, teleportCount, lastMouseTurn])
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05)
     const player = state.current
     const o = orbit.current ?? { yaw: 0, pitch: 0, zoom: 1 }
     const perspective = camera as PerspectiveCamera
+    const compact = size.width <= 760
+    const sideOffset = compact ? 0 : drawerWidth
+    const verticalOffset = compact && (view === 'avatar' || view === 'guide' || drawerWidth) ? size.height * 0.24 : 0
     let speed = 3
     let distance = 17
     let elevation = 0.72
@@ -415,9 +347,11 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
     if (view === 'intro') {
       lookTarget.set(0, -5, -4)
       // Leave space for the headline and actions as the coastline rotates into view.
-      distance = MathUtils.clamp(165 * size.height / size.width, 104, 124)
-      elevation = 0.42
-      yaw = clock.elapsedTime / 16
+      distance = compact
+        ? MathUtils.clamp(MathUtils.clamp(105 * size.height / size.width, 104, 252) * o.zoom, 60, 270)
+        : MathUtils.clamp(165 * size.height / size.width, 104, 124)
+      elevation = 0.42 + o.pitch * 0.35
+      yaw = clock.elapsedTime / 16 + o.yaw
       speed = 1.2
     } else if (view === 'guide') {
       const gate = placeById.gate
@@ -465,22 +399,25 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
 
     // Ease the orbit itself (target, angle, height, distance) so moving between places glides
     // around the island in an arc instead of cutting straight through it.
-    const r = (rig.current ??= { x: lookTarget.x, y: lookTarget.y, z: lookTarget.z, yaw, elevation, distance, offset: drawerWidth })
+    const r = (rig.current ??= { x: lookTarget.x, y: lookTarget.y, z: lookTarget.z, yaw, elevation, distance, offset: sideOffset })
     const v = velocity.current
     const travel = Math.hypot(lookTarget.x - r.x, lookTarget.z - r.z)
     const time = 1 / speed + Math.min(travel / 45, 0.7)
     r.x = damp(r.x, lookTarget.x, v, 0, time, dt)
     r.y = damp(r.y, lookTarget.y, v, 1, time, dt)
     r.z = damp(r.z, lookTarget.z, v, 2, time, dt)
-    r.yaw = damp(r.yaw, r.yaw + Math.atan2(Math.sin(yaw - r.yaw), Math.cos(yaw - r.yaw)), v, 3, time, dt)
-    r.elevation = damp(r.elevation, elevation, v, 4, time, dt)
+    // Manual turns settle quickly even while the follow camera is catching up to the player.
+    const turning = (view === 'play' || view === 'overview') && performance.now() - lastMouseTurn.current < 300
+    const turnTime = turning ? 0.065 : time
+    r.yaw = damp(r.yaw, r.yaw + Math.atan2(Math.sin(yaw - r.yaw), Math.cos(yaw - r.yaw)), v, 3, turnTime, dt)
+    r.elevation = damp(r.elevation, elevation, v, 4, turnTime, dt)
     r.distance = damp(r.distance, distance, v, 5, time, dt)
-    r.offset = Math.abs(r.offset - drawerWidth) < 0.5 ? drawerWidth : damp(r.offset, drawerWidth, v, 6, 0.25, dt)
+    r.offset = Math.abs(r.offset - sideOffset) < 0.5 ? sideOffset : damp(r.offset, sideOffset, v, 6, 0.25, dt)
 
-    const key = `${size.width}x${size.height}:${r.offset.toFixed(1)}`
+    const key = `${size.width}x${size.height}:${r.offset.toFixed(1)}:${verticalOffset}`
     if (key !== offsetKey.current) {
       offsetKey.current = key
-      if (r.offset > 0) perspective.setViewOffset(size.width, size.height, -r.offset / 2, 0, size.width, size.height)
+      if (r.offset > 0 || verticalOffset) perspective.setViewOffset(size.width, size.height, -r.offset / 2, verticalOffset, size.width, size.height)
       else perspective.clearViewOffset()
       perspective.updateProjectionMatrix()
     }
@@ -492,7 +429,7 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
     camera.lookAt(r.x, r.y, r.z)
 
     if (onSettled && lookTarget.distanceTo(desired.set(r.x, r.y, r.z)) < 0.8 && Math.abs(r.distance - distance) < 1.2 &&
-      Math.cos(yaw - r.yaw) > 0.995 && Math.abs(r.elevation - elevation) < 0.06 && Math.abs(r.offset - drawerWidth) < 8) {
+      Math.cos(yaw - r.yaw) > 0.995 && Math.abs(r.elevation - elevation) < 0.06 && Math.abs(r.offset - sideOffset) < 8) {
       onSettled()
     }
   })
@@ -553,7 +490,7 @@ export default function World({
     <Canvas
       frameloop="never"
       shadows={{ type: PCFShadowMap }}
-      camera={{ fov: 40, position: [0, 40, 90], near: 0.5, far: 320 }}
+      camera={{ fov: 40, position: [0, 40, 90], near: 0.5, far: 500 }}
       dpr={tier === 0 ? [1, 1.75] : tier === 1 ? 1 : 0.75}
       gl={{ antialias: true, alpha: true }}
       fallback={fallback}
@@ -570,7 +507,7 @@ export default function World({
         shadow-bias={-0.0005} shadow-normalBias={0.05}
       />
       <directionalLight position={[16, 10, -14]} intensity={0.6} color="#d8ecff" />
-      <QualityGuard tier={tier} onTier={forced === null ? setTier : () => undefined} />
+      <MapQuality reduce={forced === null && tier < 2 ? () => setTier(tier + 1) : undefined} />
       <IslandTerrain onWalk={walk} detail={tier < 2} />
       {tier < 2 && <Clouds />}
       {places.map((place) => (

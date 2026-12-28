@@ -9,8 +9,9 @@ import { snapshot } from '../../server/project-snapshot.mjs'
 export type ProjectMap = MapDef & { world: WorldId }
 export type ProjectSnapshot = { version: 1; title: string; map: ProjectMap; workspace: object | null }
 export type Draft = ProjectSnapshot & { id: string; updatedAt?: number }
-export type IslandSnapshot = { version: 2; title: string; map: IslandProjectMap }
-export type IslandDraft = IslandSnapshot & { id: string; brief?: BuildBrief; editor?: object; updatedAt?: number; space?: string; importedSpace?: boolean }
+export type IslandSnapshot = { version: 2; title: string; map: IslandProjectMap; cover?: string; goals?: string[] }
+export type BuildChallengeDraft = { instructions: string; goals?: string[]; shareId?: string; invites?: string[]; reviewKey?: string }
+export type IslandDraft = IslandSnapshot & { id: string; brief?: BuildBrief; challenge?: BuildChallengeDraft; submissionId?: string; editor?: object; updatedAt?: number; space?: string; importedSpace?: boolean }
 export type GridSharedProject = ProjectSnapshot & { id: string; listed: boolean }
 export type IslandSharedProject = IslandSnapshot & { id: string; listed: boolean }
 export type SharedProject = GridSharedProject | IslandSharedProject
@@ -52,7 +53,7 @@ export function createDraft(source?: ProjectSnapshot) {
   })
 }
 
-export const createIslandDraft = (title: string, map: IslandProjectMap, options?: Pick<IslandDraft, 'space' | 'importedSpace' | 'brief'>) =>
+export const createIslandDraft = (title: string, map: IslandProjectMap, options?: Pick<IslandDraft, 'space' | 'importedSpace' | 'brief' | 'challenge'>) =>
   addDraft({ version: 2 as const, title, map, ...options })
 
 export function updateDraft(id: string, changes: Partial<Pick<Draft, 'title' | 'map' | 'workspace'>>) {
@@ -62,7 +63,7 @@ export function updateDraft(id: string, changes: Partial<Pick<Draft, 'title' | '
   localStorage.setItem(draftKey, JSON.stringify(drafts.map((entry) => entry === draft ? { ...draft, ...changes, updatedAt: Date.now() } : entry)))
 }
 
-export function updateIslandDraft(id: string, changes: Partial<Pick<IslandDraft, 'title' | 'map' | 'editor'>>) {
+export function updateIslandDraft(id: string, changes: Partial<Pick<IslandDraft, 'title' | 'map' | 'editor' | 'challenge' | 'cover' | 'submissionId'>>) {
   const drafts = getDrafts()
   const draft = drafts.find((entry): entry is IslandDraft => entry.id === id && entry.version === 2)
   if (!draft) throw new Error('Island project not found.')
@@ -78,7 +79,8 @@ export function duplicateDraft(id: string) {
   if (!source) throw new Error('Project not found.')
   const title = `${source.title.slice(0, 48)} (copy)`
   if (source.version === 1) return addDraft<ProjectSnapshot>(structuredClone({ version: 1, title, map: source.map, workspace: source.workspace }))
-  return addDraft(structuredClone({ version: 2 as const, title, map: source.map, space: source.space }))
+  const challenge = source.challenge && { instructions: source.challenge.instructions, goals: source.challenge.goals }
+  return addDraft(structuredClone({ version: 2 as const, title, map: source.map, space: source.space, challenge, cover: source.cover }))
 }
 
 export function restoreCloudDraft(draft: Draft | IslandDraft) {
@@ -92,7 +94,7 @@ export function restoreCloudDraft(draft: Draft | IslandDraft) {
   return draft
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`/api/projects${path}`, options)
   if (response.status === 404) throw new Error('Project not found.')
   if (response.status === 413) throw new Error('This project is too large to share.')

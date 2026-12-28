@@ -1,8 +1,27 @@
 import type { IslandObject, IslandProjectMap } from '../expeditions/islandProject'
-import { islandProblem, islandTemplate, newObject, playableIsland } from '../expeditions/islandProject'
-import { alongBridge, distance, siteFootprint, groupMembers, interactionPoint, makeGround, riverPoints, walkRoute, roadGround } from '../expeditions/maps'
+import { islandProblem, islandTemplate, newObject, objectLabels, playableIsland } from '../expeditions/islandProject'
+import { alongBridge, clearCoveredTrees, distance, siteFootprint, groupMembers, makeGround, riverPoints, roadRouter } from '../expeditions/maps'
 
-export type BuildBrief = { title: string; description: string; checklist: string[] }
+export type BuildBrief = { title: string; description: string; checklist: string[]; exampleId?: string }
+
+export function exampleChecklist(map: IslandProjectMap) {
+  const counts = new Map<string, number>()
+  for (const piece of clearCoveredTrees(map.objects, map.roads)) {
+    for (const { kind } of piece.group ? groupMembers(piece) : [piece]) {
+      const label = objectLabels[kind]
+      counts.set(label, (counts.get(label) ?? 0) + 1)
+    }
+  }
+  const landscape: [string, number][] = [
+    ['Land', map.land.length > 1 ? map.land.length : 0],
+    ['Path', map.roads?.length ?? 0],
+    ['River', map.rivers?.length ?? 0],
+    ['Bridge', map.bridges.length],
+  ]
+  return [...counts, ...landscape].filter(([, count]) => count > 0).map(([label, count]) => `${count} × ${label}`)
+}
+
+export const buildInvitePath = (id: string) => '/arena/build#example=' + id
 type Goal = [IslandObject['kind'], number, string]
 export const starters: Record<string, Goal[]> = {
   'Garden retreat': [['tree', 2, 'Classic tree'], ['bench', 1, 'Bench'], ['flowers', 1, 'Wildflowers']],
@@ -69,6 +88,7 @@ const previousBriefs = [
 ]
 
 export function currentBrief(brief: BuildBrief) {
+  if (brief.exampleId) return brief
   const pancake = briefs[0]
   if (brief.title === pancake.title && brief.description === 'Pip promised pancakes for breakfast, but the flour jar is empty! Can you get him to the store before his friends wake up?' &&
       (brief.checklist[2] === 'Plant 3 trees beside the road.' ||
@@ -170,6 +190,7 @@ const missions: Mission[] = [
 export const briefs: BuildBrief[] = missions.map(({ title, description, checklist }) => ({ title, description, checklist }))
 
 export function missionFor(brief: BuildBrief) {
+  if (brief.exampleId) return undefined
   return missions[briefs.findIndex(entry => JSON.stringify(entry) === JSON.stringify(brief))]
 }
 
@@ -199,7 +220,7 @@ export function readBrief(hash: string): BuildBrief | undefined {
 }
 
 export function isStarter(brief: BuildBrief) {
-  return !!missionFor(brief) || !!storyFor(brief) || legacyBriefs.some(entry => JSON.stringify(entry) === JSON.stringify(brief))
+  return !brief.exampleId && (!!missionFor(brief) || !!storyFor(brief) || legacyBriefs.some(entry => JSON.stringify(entry) === JSON.stringify(brief)))
 }
 
 const localArrival = (site: IslandObject, point: IslandObject | IslandProjectMap['spawn']) => {
@@ -212,11 +233,13 @@ function* missionRoutes(map: IslandProjectMap, cottages: IslandObject[], shops: 
   if (!cottages.length || !shops.length || !map.roads?.length) return
   const world = playableIsland('', map)
   const ground = makeGround(world, [])
+  const routeOnRoad = roadRouter(map.roads, ground, world.crossings)
   const roadLines = map.roads.map(piece => ({ line: riverPoints(piece, 28, 0.6), width: piece.width }))
   const road = roadLines.flatMap(piece => piece.line).filter(ground)
-  const dryGround = makeGround({ ...world, sites: [], crossings: [] }, [])
-  const islandGround = makeGround({ ...world, sites: [], crossings: [], rivers: [] }, [])
-  const riverBanks = (map.rivers ?? []).map(river => makeGround({ ...world, sites: [], crossings: [], rivers: [river] }, []))
+  const terrain = { ...world, sites: [], crossings: [], roads: [] }
+  const dryGround = makeGround(terrain, [])
+  const islandGround = makeGround({ ...terrain, rivers: [] }, [])
+  const riverBanks = (map.rivers ?? []).map(river => makeGround({ ...terrain, rivers: [river] }, []))
   const bridges = world.crossings.filter(bridge => {
     if (!dryGround(bridge.from) || !dryGround(bridge.to)) return false
     const approaches = (bank: IslandProjectMap['spawn'], piece: (typeof roadLines)[number]) =>
@@ -232,19 +255,18 @@ function* missionRoutes(map: IslandProjectMap, cottages: IslandObject[], shops: 
     for (const shop of shops) {
       const ends = buildingStops(shop)
       let connection: { home: IslandProjectMap['spawn']; market: IslandProjectMap['spawn'];
-        path: IslandProjectMap['spawn'][]; surface: typeof ground } | undefined
+        path: IslandProjectMap['spawn'][] } | undefined
       for (const home of starts) {
-        const surface = roadGround(map.roads, home, ground, world.crossings)
         for (const market of ends) {
-          const path = walkRoute(home, market, surface)
+          const path = routeOnRoad(home, market)
           if (!path) continue
-          connection = { home, market, path, surface }
+          connection = { home, market, path }
           break
         }
         if (connection) break
       }
       if (!connection) continue
-      const { home, market, path, surface } = connection
+      const { home, market, path } = connection
       const length = path.reduce((total, point, index) => total + distance(point, index ? path[index - 1] : home), 0)
       const crossedBridges = new Set<number>()
       const crossedRivers = new Set<number>()
@@ -271,13 +293,13 @@ function* missionRoutes(map: IslandProjectMap, cottages: IslandObject[], shops: 
         traveled += span
       }
       const crossings = Math.min(crossedBridges.size, crossedRivers.size)
-      yield { cottage, shop, home, market, path, length, surface, stopsNear, crossings, firstCrossing, lastCrossing }
+      yield { cottage, shop, home, market, path, length, routeOnRoad, stopsNear, crossings, firstCrossing, lastCrossing }
     }
   }
 }
 
 export function missionRoadProgress(mission: Mission, map: IslandProjectMap) {
-  const land = makeGround({ ...playableIsland('', map), sites: [] }, [])
+  const land = makeGround({ ...playableIsland('', map), sites: [], roads: [] }, [])
   const cottages = map.objects.filter(item => item.kind === mission.start && land(item))
   const shops = map.objects.filter(item => item.kind === mission.destination && land(item))
   let length = 0
@@ -299,7 +321,7 @@ function judgeMission(mission: Mission, map: IslandProjectMap, placed: IslandObj
   let previewMap: IslandProjectMap | undefined
   let bonus = [false, false]
 
-  for (const { cottage, shop, home, market, path, length, surface, stopsNear, crossings, firstCrossing, lastCrossing } of missionRoutes(map, cottages, shops)) {
+  for (const { cottage, shop, home, market, path, length, routeOnRoad, stopsNear, crossings, firstCrossing, lastCrossing } of missionRoutes(map, cottages, shops)) {
     longest = Math.max(longest, length)
     mostCrossings = Math.max(mostCrossings, crossings)
     if (length < mission.minimumLength) continue
@@ -332,11 +354,15 @@ function judgeMission(mission: Mission, map: IslandProjectMap, placed: IslandObj
     mostDecorations = Math.max(mostDecorations, sides.length)
     const cappedCount = (counts: number[]) => counts.reduce((total, count) => total + Math.min(count, 3), 0)
     if (cappedCount([left, right]) > cappedCount(bestSides)) bestSides = [left, right]
-    const neighbor = neighbors.find(item => roadside(item).gap <= 3 &&
-      distance(item, home) >= 4 && distance(item, market) >= 4 &&
-      stopsNear(item, 3).some(point => roadside(point).gap <= 1 &&
-        distance(point, home) >= 3 && distance(point, market) >= 3 && walkRoute(home, point, surface)))
-    if (!neighbor) continue
+    const neighborStop = neighbors.flatMap(item => {
+      if (roadside(item).gap > 3 || distance(item, home) < 4 || distance(item, market) < 4) return []
+      const meeting = stopsNear(item, 3).find(point => roadside(point).gap <= 1 &&
+        distance(point, home) >= 3 && distance(point, market) >= 3 &&
+        routeOnRoad(home, point) && routeOnRoad(point, market))
+      return meeting ? [{ neighbor: item, meeting }] : []
+    })[0]
+    if (!neighborStop) continue
+    const { neighbor, meeting } = neighborStop
     neighborReady = true
     if (mission.waystation) {
       const landmark = placed.find(item => {
@@ -349,8 +375,7 @@ function judgeMission(mission: Mission, map: IslandProjectMap, placed: IslandObj
     }
     if (crossings < (mission.crossings ?? 0)) continue
     if (mission.returnHome ? left < 3 || right < 3 : sides.length < (mission.requiredDecorations ?? 0)) continue
-    const meeting = stopsNear(neighbor, 3).find(point => roadside(point).gap <= 1 &&
-      distance(point, home) >= 3 && distance(point, market) >= 3 && walkRoute(home, point, surface))!
+    if (mission.returnHome && !routeOnRoad(market, home)) continue
     const keeper = {
       ...newObject('keeper', { x: (shop.x + market.x) / 2, z: (shop.z + market.z) / 2 }, 'mission-shopkeeper', 'gardener'),
       name: mission.host, action: 'Talk', text: mission.arrival, result: mission.reward, followRoad: true,
@@ -358,10 +383,10 @@ function judgeMission(mission: Mission, map: IslandProjectMap, placed: IslandObj
     }
     const candidate: IslandProjectMap = {
       ...map, intro: mission.description, ending: mission.ending, spawn: home, startInMap: false,
-      objects: [...map.objects.map(item => item === cottage && mission.returnHome ? {
+      objects: [...map.objects.map(item => item.id === cottage.id && mission.returnHome ? {
         ...item, name: "Pip's cottage", text: 'Pip sets the bag of flour down at home.',
         result: 'Back home', arrival: localArrival(item, home), followRoad: true,
-      } : item === neighbor ? { ...item, arrival: localArrival(item, meeting), followRoad: true } : item), keeper],
+      } : item.id === neighbor.id ? { ...item, arrival: localArrival(item, meeting), followRoad: true } : item), keeper],
       rules: [
         { id: 'preview-market', kind: 'unlock', target: keeper.id, after: [neighbor.id] },
         ...(mission.returnHome ? [{ id: 'preview-return', kind: 'unlock' as const, target: cottage.id, after: [keeper.id] }] : []),
@@ -403,8 +428,8 @@ function judgeMission(mission: Mission, map: IslandProjectMap, placed: IslandObj
 export function assess(brief: BuildBrief, map: IslandProjectMap) {
   const world = playableIsland(brief.title, map)
   const problem = islandProblem(world)
-  const ground = makeGround({ ...world, sites: [] }, [])
-  const placed = map.objects
+  const ground = makeGround({ ...world, sites: [], roads: [] }, [])
+  const placed = world.sites
     .flatMap(object => object.group ? groupMembers(object) : [object])
     .filter(object => ground(object))
   const mission = missionFor(brief)
@@ -414,6 +439,9 @@ export function assess(brief: BuildBrief, map: IslandProjectMap) {
     const positions = new Set(placed.filter(item => item.kind === kind).map(item => [item.x, item.z].join(',')))
     return { done: positions.size >= (typeof requirement === 'number' ? requirement : 1), text: brief.checklist[index] }
   })
-  return { checks, stars: 0, bonus: undefined, hint: undefined, previewMap: undefined, problem: problem || (!placed.length ? 'Add an object on land to get started.' : ''),
+  const missing = brief.exampleId
+    ? (!exampleChecklist(map).length ? 'Add a piece to the island before submitting.' : '')
+    : (!placed.length ? 'Add an object on land to get started.' : '')
+  return { checks, stars: 0, bonus: undefined, hint: undefined, previewMap: undefined, problem: problem || missing,
     passed: !!checks && checks.every(check => check.done) && !problem }
 }

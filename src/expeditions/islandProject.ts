@@ -1,7 +1,7 @@
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
 import type { Point } from '../world/terrain'
-import { buildingKinds, defaultGroup, expeditions, interactive, interactionPoint, isGroupKind, makeGround, reachOf, seatKinds, walkRoute, daySky } from './maps'
+import { buildingKinds, clearCoveredTrees, defaultGroup, expeditions, interactive, interactionPoint, isGroupKind, makeGround, reachOf, seatKinds, walkRoute, daySky } from './maps'
 import type { Character, Crossing, Expedition, ExpeditionId, Island, River, Site } from './maps'
 import { isBusinessRoom } from './businessRooms'
 
@@ -17,6 +17,7 @@ export type IslandProjectMap = {
   intro: string
   ending: string
   spawn: Point
+  spawnTurn?: number
   player: Character
   startInMap?: boolean
   land: LandPiece[]
@@ -115,9 +116,10 @@ export function islandTemplate(id: IslandTemplateId): IslandProjectMap {
   })
 }
 
-export function playableIsland(title: string, source: IslandProjectMap): Expedition {
+export function playableIsland(title: string, source: IslandProjectMap, options?: Pick<Expedition, 'ambientParticles'>): Expedition {
   const theme = expeditions[source.theme]
-  const usable = new Set(source.objects.filter(interactive).map(({ id }) => id))
+  const objects = clearCoveredTrees(source.objects, source.roads)
+  const usable = new Set(objects.filter(interactive).map(({ id }) => id))
   const prerequisites = (id: string) => source.rules.filter((rule) => rule.kind === 'unlock' && rule.target === id)
     .flatMap(({ after }) => after.filter((item) => usable.has(item) && item !== id))
   const goals = source.rules.flatMap(({ kind, after }) => {
@@ -127,11 +129,11 @@ export function playableIsland(title: string, source: IslandProjectMap): Expedit
   })
   return {
     ...theme, palette: source.theme === 'cloudgarden' ? { ...theme.palette, ...daySky } : theme.palette,
-    name: title, introduction: source.intro, spawn: source.spawn, islands: source.land, finale: source.ending,
-    startInMap: source.startInMap,
+    name: title, introduction: source.intro, spawn: source.spawn, spawnTurn: source.spawnTurn, islands: source.land, finale: source.ending,
+    startInMap: source.startInMap, ambientParticles: options?.ambientParticles,
     rivers: source.rivers ?? [], roads: source.roads ?? [],
     crossings: source.bridges.map((bridge) => ({ ...bridge, requires: prerequisites(bridge.id) })),
-    sites: source.objects.map((object) => ({ ...object, requires: prerequisites(object.id) })), goals,
+    sites: objects.map((object) => ({ ...object, requires: prerequisites(object.id) })), goals,
     seats: source.rules.filter(({ kind, target }) => kind === 'sit' && source.objects.some(({ id, kind }) => id === target && seatKinds[kind]))
       .map(({ target }) => target),
     jump: source.rules.some(({ kind }) => kind === 'jump'),

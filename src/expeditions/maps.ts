@@ -12,6 +12,8 @@ export type Site = Point & {
   character?: Character
   /** Several of the same thing laid out together; only for group kinds. */
   group?: Group
+  /** Group members visible in the current layout. The saved group keeps its full count. */
+  visibleMembers?: Site[]
   /** Which way a building faces, in degrees. */
   turn?: number
   /** Legacy radius used by ponds and by lake projects saved before width/depth were added. */
@@ -182,7 +184,8 @@ function groupHash(...values: number[]) {
 
 const groupCache = new WeakMap<object, Site[]>()
 /** Every piece a group places, as ordinary scenery in world coordinates (turned with the group). */
-export function groupMembers(site: Pick<Site, 'id' | 'kind' | 'x' | 'z' | 'turn' | 'colour' | 'group' | 'name'>): Site[] {
+export function groupMembers(site: Pick<Site, 'id' | 'kind' | 'x' | 'z' | 'turn' | 'colour' | 'group' | 'name' | 'visibleMembers'>): Site[] {
+  if (site.visibleMembers) return site.visibleMembers
   const cached = groupCache.get(site)
   if (cached) return cached
   const members = layOutGroup(site)
@@ -267,6 +270,7 @@ export type Expedition = {
   invitation: string
   accent: string
   spawn: Point
+  spawnTurn?: number
   /** `dome` swaps the flat sea for a blue sky all round; `puffs` recolours the clouds under Cloudgarden islands. */
   palette: { sky: string; fog: string; ground: string; edge: string; stone: string; trail: string; light: string; dome?: boolean; puffs?: [string, string] }
   islands: Island[]
@@ -282,7 +286,11 @@ export type Expedition = {
   /** Whether the explorer can jump; yes when left out. */
   jump?: boolean
   startInMap?: boolean
+  ambientParticles?: boolean
 }
+
+export const defaultSpawnTurn = 180
+export const spawnHeading = (map: Expedition) => -(map.spawnTurn ?? defaultSpawnTurn) * Math.PI / 180
 
 /** Pieces you can sit on, in the piece's own turned frame: the seat top, how far forward of the middle the sitter is
  * (so their back clears the backrest), and whether to lie along it instead (hammocks). */
@@ -488,15 +496,49 @@ export function riverPoints({ from, to, points }: River, steps = 28, bend = 1): 
   })
 }
 
+/** One spot every gap along a line, with the line's direction. */
+export function alongLine(points: Point[], gap: number, start: number, overLand: (p: Point) => boolean) {
+  const out: (Point & { angle: number; k: number })[] = []
+  let travelled = 0
+  let next = start
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    const step = Math.hypot(b.x - a.x, b.z - a.z)
+    const angle = Math.atan2(b.x - a.x, b.z - a.z)
+    while (next < travelled + step) {
+      const t = (next - travelled) / step
+      const point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }
+      if (overLand(point)) out.push({ ...point, angle, k: out.length })
+      next += gap
+    }
+    travelled += step
+  }
+  return out
+}
+
+export const roadLampBaseRadius = 0.07
+
+export function roadLampPositions(road: River, overLand: (point: Point) => boolean, points?: Point[]) {
+  if ((road.style ?? 'avenue') !== 'avenue') return []
+  const offset = road.width / 2 + 0.7
+  return alongLine(points ?? riverPoints(road, 28, 0.6), 6, 3, () => true).map(({ x, z, angle, k }) => {
+    const side = k % 2 ? -1 : 1
+    return { x: x + Math.cos(angle) * offset * side, z: z - Math.sin(angle) * offset * side }
+  }).filter(overLand)
+}
+
 type RiverLine = { line: Point[]; half: number }
 const riverLine = (river: River): RiverLine => ({ line: riverPoints(river), half: river.width / 2 })
-function inRiver(lines: readonly RiverLine[], { x, z }: Point) {
+function inRiver(lines: readonly RiverLine[], { x, z }: Point, roundEnds = true) {
   return lines.some(({ line, half }) => line.some((a, i) => {
     const b = line[i + 1]
     if (!b) return false
     const dx = b.x - a.x
     const dz = b.z - a.z
-    const along = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+    const projection = ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)
+    if (!roundEnds && (projection < -1e-8 || projection > 1 + 1e-8)) return false
+    const along = Math.max(0, Math.min(1, projection))
     return Math.hypot(x - a.x - dx * along, z - a.z - dz * along) <= half
   }))
 }
@@ -569,6 +611,9 @@ function solidRects(site: Site, scale: number): LocalRect[] {
       return [{ x: -0.9, z: 0, w: 0.3, d: 0.35 }, { x: 0.9, z: 0, w: 0.3, d: 0.35 }]
     case 'posts':
       return [-1.2, 0, 1.2].map((x) => ({ x, z: 0, w: 0.28, d: 0.28 }))
+    case 'lamppost': return [{ x: 0, z: 0, w: 0.44, d: 0.44 }]
+    case 'groundlamp': return [{ x: 0, z: 0, w: 0.36, d: 0.36 }]
+    case 'torch': return [{ x: 0, z: 0, w: 0.22, d: 0.22 }]
     case 'bench': return [{ x: 0, z: 0, w: 1.8, d: 0.45 }]
     case 'table': return [{ x: 0, z: 0, w: 1.3, d: 1.3 }]
     case 'stool': return [{ x: 0, z: 0, w: 0.65, d: 0.65 }]
@@ -640,6 +685,35 @@ const surfaces: Readonly<Record<string, [number, number, number][]>> = {
   padel: [[21.2, 11.4, 0.03]],
 }
 
+const treeKinds = new Set<Site['kind']>(['tree', 'pine', 'palm', 'willow', 'cherry'])
+
+/** Whether a tree trunk overlaps a road or building in the current layout. */
+export function treeClearance(sites: Site[], roads: River[] = []) {
+  const pad = 0.55
+  const lanes = roads.map(road => ({ line: riverPoints(road, 28, 0.6), half: road.width / 2 + pad +
+    (road.style === 'asphalt' ? 0 : road.style === 'deck' ? 0.075 : 0.25) }))
+  const buildings = sites.filter(({ kind }) => buildingKinds.has(kind) && !['bench', 'hedge', 'flowerbed'].includes(kind)).map(site => {
+    const scale = siteScale(site)
+    const surface = isBusinessRoom(site.kind) ? [[6, 5.2]] : surfaces[site.kind]
+    if (surface) return (point: Point) => surface.some(([width, depth]) =>
+      insideFrame(site, point, width * scale + 2 * pad, depth * scale + 2 * pad))
+    return siteCollision(site, pad) ?? ((point: Point) => distance(site, point) < siteFootprint(site) / 2 + pad)
+  })
+  return (point: Point) => inRiver(lanes, point) || buildings.some(covers => covers(point))
+}
+
+export function clearCoveredTrees(sites: Site[], roads?: River[]) {
+  if (!sites.some(({ kind }) => kind === 'trees' || treeKinds.has(kind))) return sites
+  const covered = treeClearance(sites, roads)
+  return sites.flatMap(site => {
+    if (treeKinds.has(site.kind)) return covered(site) ? [] : [site]
+    if (site.kind !== 'trees' || !site.group) return [site]
+    const members = groupMembers(site)
+    const visibleMembers = members.filter(member => !covered(member))
+    return visibleMembers.length === members.length ? [site] : [{ ...site, visibleMembers }]
+  })
+}
+
 /** How high someone stands at a point: up on an arched bridge, on top of a court, otherwise on the ground. */
 export function standingHeight(map: Expedition, point: Point) {
   let floor = 0
@@ -657,41 +731,58 @@ export function standingHeight(map: Expedition, point: Point) {
   return floor
 }
 
+export const overLandOf = (map: Pick<Expedition, 'islands'>, margin = 0) => (point: Point) => map.islands.some((island) => {
+  const dx = (point.x - island.x) / island.rx
+  const dz = (point.z - island.z) / island.rz
+  return Math.hypot(dx, dz) <= shoreline(island, Math.atan2(dz, dx)) - margin
+})
+
 export function makeGround(map: Expedition, found: readonly string[]) {
   const bridges = map.crossings.filter((bridge) => complete(bridge.requires, found))
-  const collisions = siteCollisions(map.sites, 0.36)
+  const clearance = 0.36
+  const collisions = siteCollisions(map.sites, clearance)
+  const overLand = overLandOf(map)
+  const onWalkableLand = overLandOf(map, 0.015)
+  const roadLamps = (map.roads ?? []).flatMap(road => roadLampPositions(road, overLand))
+  const lampClearance = roadLampBaseRadius + clearance
   const rivers = (map.rivers ?? []).map(riverLine)
   const water = map.sites.filter(({ kind }) => kind === 'pond' || kind === 'lake')
   const pools = map.sites.filter(({ kind }) => waterRects[kind])
   const pontoons = map.sites.filter(({ kind }) => kind === 'pontoon')
-  return (point: Point) => (map.islands.some((island) => {
-    const { x, z } = point
-    const dx = (x - island.x) / island.rx
-    const dz = (z - island.z) / island.rz
-    return Math.hypot(dx, dz) <= shoreline(island, Math.atan2(dz, dx)) - 0.015
-  }) && !inRiver(rivers, point)
+  return (point: Point) => ((onWalkableLand(point) && !inRiver(rivers, point)
     && !water.some((pond) => pond.kind === 'lake'
       ? lakeContains(pond, point)
       : Math.hypot(point.x - pond.x, point.z - pond.z) <= (pond.size ?? radiusKinds[pond.kind]))
     && !pools.some((pool) => waterRects[pool.kind].some(({ x, z, w, d }) => insideFrame(pool, point, w, d, x, z))))
-    && !collisions.some((blocks) => blocks(point))
     || bridges.some((bridge) => alongBridge(bridge, point) !== null)
-    || pontoons.some((pontoon) => insideFrame(pontoon, point, pontoonSize.w, pontoonSize.d))
+    || pontoons.some((pontoon) => insideFrame(pontoon, point, pontoonSize.w, pontoonSize.d)))
+    && !collisions.some((blocks) => blocks(point))
+    && !roadLamps.some(lamp => distance(lamp, point) < lampClearance)
 }
 
-// Sample the same ground used by manual movement so click-to-walk respects closed crossings.
-/** Allow a short step from the explorer to the pavement at the start. */
-export function roadGround(roads: River[], start: Point, ground: (point: Point) => boolean, crossings: Crossing[] = []) {
-  const lanes = roads.map(road => ({ line: riverPoints(road, 28, 0.6), half: road.width / 2 + 0.65 }))
-  return (point: Point) => ground(point) && (distance(point, start) <= 2 ||
-    inRiver(lanes, point) ||
-    crossings.some(bridge => alongBridge(bridge, point) !== null))
+export function roadRouter(roads: River[], ground: (point: Point) => boolean, crossings: Crossing[] = []) {
+  const lanes = roads.map(road => ({ line: riverPoints(road, 28, 0.6), half: road.width / 2 }))
+  const centers = lanes.map(lane => ({ ...lane, half: Math.min(lane.half, 0.4) }))
+  const onBridge = (point: Point) => crossings.some(bridge => alongBridge(bridge, point) !== null)
+  const onRoad = (point: Point) => inRiver(lanes, point, false) || onBridge(point)
+  return (from: Point, to: Point) => {
+    if (!onRoad(to) || !ground(to)) return null
+    const nearCenter = (point: Point) => ground(point) && (inRiver(centers, point, false) || onBridge(point))
+    if (nearCenter(from) && nearCenter(to)) {
+      const path = walkRoute(from, to, nearCenter, 0.5)
+      if (path) return path
+    }
+
+    // A player starting off-road can step onto it. Roadside stops already on the pavement need no allowance.
+    const entering = !onRoad(from)
+    return walkRoute(from, to, point => ground(point) && (onRoad(point) || (entering && distance(point, from) <= 2)), 0.5)
+  }
 }
 
-export function walkRoute(from: Point, to: Point, ground: (p: Point) => boolean): Point[] | null {
+export function walkRoute(from: Point, to: Point, ground: (p: Point) => boolean, spacing = 1): Point[] | null {
   if (!ground(to)) return null
   const clear = (a: Point, b: Point) => {
-    const steps = Math.ceil(distance(a, b) * 4)
+    const steps = Math.ceil(distance(a, b) * (4 / spacing))
     for (let i = 1; i < steps; i++) {
       if (!ground({ x: a.x + (b.x - a.x) * i / steps, z: a.z + (b.z - a.z) * i / steps })) return false
     }
@@ -699,12 +790,12 @@ export function walkRoute(from: Point, to: Point, ground: (p: Point) => boolean)
   }
   if (clear(from, to)) return [to]
   const keyOf = ({ x, z }: Point) => x + ',' + z
-  const grid = { x: Math.round(from.x), z: Math.round(from.z) }
+  const grid = { x: Math.round(from.x / spacing) * spacing, z: Math.round(from.z / spacing) * spacing }
   const queue: { p: Point; last: number }[] = [{ p: from, last: -1 }]
   const seen = new Set([keyOf(from)])
   for (let i = 0; i < queue.length; i++) {
     const { p } = queue[i]
-    if (distance(p, to) < 2 && clear(p, to)) {
+    if (distance(p, to) < 2 * spacing && clear(p, to)) {
       const path = [to]
       for (let j = i; j > 0; j = queue[j].last) path.unshift(queue[j].p)
       const waypoints: Point[] = []
@@ -718,7 +809,7 @@ export function walkRoute(from: Point, to: Point, ground: (p: Point) => boolean)
     }
     const start = i === 0 ? grid : p
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-      const next = { x: start.x + dx, z: start.z + dz }
+      const next = { x: start.x + dx * spacing, z: start.z + dz * spacing }
       const key = keyOf(next)
       if (seen.has(key) || !ground(next) || !clear(p, next)) continue
       seen.add(key)

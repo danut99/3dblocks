@@ -68,6 +68,7 @@ export function islandProjectMap(map) {
   if (!record(map) || !themes.has(map.theme) || !characters.has(map.player) ||
       !text(map.intro) || !text(map.ending, 100) || !point(map.spawn)) return null
   if (map.startInMap !== undefined && typeof map.startInMap !== 'boolean') return null
+  if (map.spawnTurn !== undefined && !ranged(map.spawnTurn, 0, 360)) return null
   const rivers = map.rivers ?? []
   const roads = map.roads ?? []
   if (!list(map.land, 32) || !list(map.bridges, 64) || !list(rivers, 32) || !list(roads, 32) || !list(map.objects, 96) || !list(map.rules, 96)) return null
@@ -91,7 +92,7 @@ export function islandProjectMap(map) {
       list(rule.after, 2) && rule.after.length > 0 && rule.after.every((id) => triggers.has(id) && id !== rule.target)))) return null
   return {
     theme: map.theme, player: map.player, intro: map.intro, ending: map.ending, spawn: copyPoint(map.spawn),
-    startInMap: map.startInMap,
+    startInMap: map.startInMap, ...(map.spawnTurn !== undefined && { spawnTurn: map.spawnTurn }),
     land: map.land.map(({ id, x, z, rx, rz, shape, terrain, style, amount, variation, track, outline }) => ({ id, x, z, rx, rz, shape, terrain, style, amount, variation, outline, ...(track ? { track } : {}) })),
     bridges: map.bridges.map(({ id, name, from, to, style }) => ({ id, name, from: copyPoint(from), to: copyPoint(to), style })),
     rivers: rivers.map(({ id, name, from, to, width, points }) => ({ id, name, from: copyPoint(from), to: copyPoint(to), width, points: points?.map(copyPoint) })),

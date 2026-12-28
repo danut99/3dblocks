@@ -37,6 +37,8 @@ Bricolage Grotesque (display), DM Sans (body) and JetBrains Mono (labels).
 
 ## Accounts and playtest tracking
 
+Run `npm run dev:mock-auth` and open `http://127.0.0.1:5289` to try sign-in with a local test account. Click **Sign in with Google**, then open **Account**. Reload to check the session persists, then choose **Sign out** and check that the sign-in button returns. You can also start from a locked Arena puzzle to check that sign-in returns you to the puzzle. The mock uses a fake account and empty cloud lists. Testing real Google OAuth or cloud saves requires a Supabase project.
+
 Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the development and production build environments. See `.env.example`.
 
 Run [the account and events migration](supabase/migrations/202612270005_keep_accounts_and_guest_events.sql) in the Supabase SQL Editor. The same file sets up a new project or upgrades a project with the earlier schema. On upgrade it preserves Auth accounts, character names, playtest events, cloud projects, share links and challenge solves. It renames the old feature tables and removes the separate playtest player table after migrating character names. It replaces the older account migration files in this repo. Then apply [the custom Friend Challenges migration](supabase/migrations/202612270006_custom_friend_challenges.sql) to enable custom boards and stored replay programs. Apply [the Friend Challenge maps migration](supabase/migrations/202612270007_friend_challenge_maps.sql) next for the four map templates and the expanded coding toolbox. Then apply [the Friend Challenge details migration](supabase/migrations/202612270008_friend_challenge_details.sql) for custom goals, block limits and character messages.

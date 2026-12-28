@@ -34,8 +34,8 @@ const tips: Record<Stop, [string, string, string?]> = {
   portal: ['Snap in one block to open Coding Foundations. Your first challenge is to get your explorer to the flag.', 'Drag the Portal block into the gap to light up the arch.'],
 }
 
-export default function IslandTour({ tour, model, flag, walk, advance, edit, snap, changePaint, next, activity, leave }: {
-  tour: Tour; model: IslandModel; flag: RefObject<HTMLButtonElement | null>; walk: () => void
+export default function IslandTour({ tour, model, practice, flag, walk, advance, edit, snap, changePaint, next, activity, leave }: {
+  tour: Tour; model: IslandModel; practice: boolean; flag: RefObject<HTMLButtonElement | null>; walk: () => void
   advance: (phase: Tour['phase']) => void; edit: (fields: BlockFields) => void; snap: (fields: BlockFields) => void
   changePaint: ChangeField; next: () => void; activity: (cta: Cta) => void; leave: () => void
 }) {
@@ -79,12 +79,12 @@ export default function IslandTour({ tour, model, flag, walk, advance, edit, sna
         <button type="button" className="toy-btn yellow" onClick={walk}>
           <Footprints size={19} aria-hidden="true" /> {entering ? 'Walk through the portal' : 'Follow the golden trail'}
         </button>
-        <span>Or walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys</span>
+        <span className="tour-keyboard">Or walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys</span>
       </div>
     ) : <div className="tour-controls">
       <Footprints size={20} />
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to walk</span>
-      <span>Click the ground or the <button type="button" onClick={walk}><Flag size={15} fill="#f2b632" /> flag</button></span>
+      <span className="tour-keyboard"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to walk</span>
+      <span>Choose the <button type="button" onClick={walk}><Flag size={15} fill="#f2b632" /> flag</button> to follow the trail</span>
     </div>}
   </>
   return <section className={'gate-guide tour-stop' + (phase === 'build' ? ' gate-drag' : '')} aria-labelledby="tour-title">
@@ -117,7 +117,7 @@ export default function IslandTour({ tour, model, flag, walk, advance, edit, sna
       <div className="tour-options">
         {place.ctas?.filter(cta => cta.action !== 'blocks' && cta.action !== 'meadow').map(cta =>
           <button type="button" key={cta.label} onClick={() => activity(cta)}>{cta.label}</button>)}
-        {site === 'lab' && <button type="button" onClick={leave}><Compass size={15} /> Explore freely</button>}
+        {site === 'lab' && !practice && <button type="button" onClick={leave}><Compass size={15} /> Explore freely</button>}
       </div>
     </>}
   </section>

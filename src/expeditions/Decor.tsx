@@ -1,4 +1,5 @@
-import { useMemo, useRef } from 'react'
+import { useContext, useMemo, useRef } from 'react'
+import { batchBoxes } from '../world/StaticBoxes'
 import type { ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry, Object3D, Quaternion, Shape, SphereGeometry, TubeGeometry, Vector2, Vector3 } from 'three'
@@ -16,6 +17,7 @@ const darkWood = '#7a5133'
 const ink = '#1b211d'
 
 export function Box({ at, size, color, rotation }: { at: XYZ; size: XYZ; color: string; rotation?: XYZ }) {
+  if (useContext(batchBoxes)) return <group position={at} scale={size} rotation={rotation} userData={{ boxColor: color }} />
   return <mesh position={at} rotation={rotation}><boxGeometry args={size} /><meshStandardMaterial color={color} roughness={0.85} /></mesh>
 }
 export function Ball({ at, size, color, detail = 0 }: { at: XYZ; size: XYZ; color: string; detail?: number }) {

@@ -37,7 +37,12 @@ export function snapshot(value) {
   if (!title || title.length > 60) return null
   if (value.version === 2) {
     const map = islandProjectMap(value.map)
-    return map && { version: 2, title, listed: value.listed, map }
+    const cover = typeof value.cover === 'string' && value.cover.length <= 36000 &&
+      /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value.cover) ? { cover: value.cover } : {}
+    const goals = Array.isArray(value.goals) && value.goals.length > 0 && value.goals.length <= 12 &&
+      value.goals.every(goal => typeof goal === 'string' && goal.trim() && goal.length <= 120)
+      ? { goals: value.goals.map(goal => goal.trim()) } : {}
+    return map && { version: 2, title, listed: value.listed, map, ...cover, ...goals }
   }
   if (value.version !== 1) return null
   const map = value.map

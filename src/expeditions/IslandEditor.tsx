@@ -4,13 +4,15 @@ import { createPortal } from 'react-dom'
 import * as Blockly from 'blockly/core'
 import { ClipboardCheck, ArrowLeft, Users, Building2, ChevronLeft, Crosshair, Flag, Flower2, Footprints, Shuffle, Maximize2, Minimize2, Mountain, PanelLeftOpen, Play, Plus, Puzzle, Recycle, Redo2, Scan,
   RotateCcw, RotateCw, Search, SlidersHorizontal, Sprout, Tent, Trash2, TreeDeciduous, TreePine, Trophy, Undo2, WandSparkles, Waves, Workflow, X, ZoomIn, ZoomOut } from 'lucide-react'
-import { assess, buildScoreKey, currentBrief, isStarter, missionFor, missionRoadProgress } from '../playground/buildBriefs'
+import { assess, buildInvitePath, buildScoreKey, currentBrief, isStarter, missionFor, missionRoadProgress } from '../playground/buildBriefs'
 import { LinkBox } from '../playground/BuildChallenges'
+import BuildChallengeAuthor from '../playground/BuildChallengeAuthor'
+import BuildSubmissionForm from '../playground/BuildSubmissionForm'
 import { shareProject } from '../playground/projects'
 import ProjectShare from '../playground/ProjectShare'
 import { navigate } from '../router'
-import { updateIslandDraft } from '../playground/projects'
-import type { IslandDraft } from '../playground/projects'
+import { getDrafts, updateIslandDraft } from '../playground/projects'
+import type { IslandDraft, IslandSnapshot } from '../playground/projects'
 import { fieldsideShelterUpdate, retiredFieldsidePlanterIds } from '../spaces/fieldside'
 import { CompostBin } from '../landing/compost'
 import type { CompostState } from '../landing/compost'
@@ -33,6 +35,7 @@ type Props = {
   editor?: object
   fieldside: boolean
   capture: RefObject<(() => IslandProjectMap) | null>
+  captureCover: RefObject<(() => string | undefined) | null>
   onChange: (map: IslandProjectMap, editor: object) => void
 }
 
@@ -300,11 +303,15 @@ const ruleNames: Record<IslandRule['kind'], string> = { unlock: 'Unlock rule', f
 const clampWorld = (value: number) => Math.max(-200, Math.min(200, value))
 const islandOf = (workspace: Blockly.Workspace) => workspace.getBlocksByType(landBlock, true)[0] ?? null
 
-function BlockWorkspace({ title, map, editor, fieldside, capture, onChange }: Props) {
+function BlockWorkspace({ title, map, editor, fieldside, capture, captureCover, onChange }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const binRef = useRef<HTMLButtonElement>(null)
   const ws = useRef<Blockly.WorkspaceSvg | null>(null)
   const controls = useRef<PreviewControls | null>(null)
+  useEffect(() => {
+    captureCover.current = () => controls.current?.cover()
+    return () => { captureCover.current = null }
+  }, [captureCover])
   const initial = useRef({ map, editor })
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -326,7 +333,7 @@ function BlockWorkspace({ title, map, editor, fieldside, capture, onChange }: Pr
   const [query, setQuery] = useState('')
   const [compost, setCompost] = useState<CompostState>('idle')
   const [rail, setRail] = useState<Record<string, HTMLElement>>({})
-  const sceneMap = useMemo(() => playableIsland(title, map), [title, map])
+  const sceneMap = useMemo(() => playableIsland(title, map, { ambientParticles: !fieldside }), [title, map, fieldside])
   // The drawer never takes the room the map needs.
   const limit = Math.max(320, Math.min(860, viewport - 28 - (cardOpen ? cardWidth + 28 : 0) - 340))
   const drawerWidth = clampDrawer(wide ? Math.max(layout.width, 720) : layout.width, limit)
@@ -652,6 +659,8 @@ function BlockWorkspace({ title, map, editor, fieldside, capture, onChange }: Pr
       onChange={(event) => selected.setFieldValue(event.target.value, 'PLAYER')}>
       {Object.entries(characterLooks).map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
     </select></Field>
+    <Size label="Starting direction" value={Number(selected.getFieldValue('TURN'))} min={0} max={360} step={15} unit="°"
+      onCommit={(degrees) => selected.setFieldValue(degrees, 'TURN')} />
     <label className="island-check"><input type="checkbox" checked={!!map.startInMap}
       onChange={(event) => saveData({ ...blockDetails<IslandProjectMap>(selected), startInMap: event.target.checked || undefined })} /> Open the map for visitors</label>
     <EditText label="Story introduction" value={map.intro} onChange={(intro) => saveData({ ...blockDetails<IslandProjectMap>(selected), intro })} multiline />
@@ -715,7 +724,7 @@ function BlockWorkspace({ title, map, editor, fieldside, capture, onChange }: Pr
     <div className={'island-shell' + (layout.open ? ' drawer-open' : '')} style={spaces}>
       <div className="island-stage-view">
         <div className={'island-preview-frame' + (placing ? ' placing' : '')}>
-          <IslandPreview map={sceneMap} selected={selectedPoint} selectedId={selected?.id ?? 'island'} selectedEnd={selectedEnd} followers={followers} placing={!!placing} editingIslandOutline={editingOutline} controls={controls}
+          <IslandPreview map={sceneMap} look={characterLooks[map.player].look} selected={selectedPoint} selectedId={selected?.id ?? 'island'} selectedEnd={selectedEnd} followers={followers} placing={!!placing} editingIslandOutline={editingOutline} controls={controls}
             onPlace={place} onDragEnd={finishDrag} onOutlineChange={(id, outline) => saveBlockDetails(id, { outline })}
             onPathChange={(id, points) => saveBlockDetails(id, { points })} onSelect={select} />
         </div>
@@ -849,10 +858,14 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
   const [map, setMap] = useState(draft.map)
   const editor = useRef(draft.editor)
   const capture = useRef<(() => IslandProjectMap) | null>(null)
+  const captureCover = useRef<(() => string | undefined) | null>(null)
   const [play, setPlay] = useState(false)
   const [autoPreview, setAutoPreview] = useState(false)
   const [previewRun, setPreviewRun] = useState(0)
   const [share, setShare] = useState(false)
+  const [challenge, setChallenge] = useState(draft.challenge)
+  const [authorSnapshot, setAuthorSnapshot] = useState<IslandSnapshot>()
+  const [submissionOpen, setSubmissionOpen] = useState(false)
   const [message, setMessage] = useState('')
   const brief = draft.brief && currentBrief(draft.brief)
   const review = useRef<HTMLDialogElement>(null)
@@ -869,8 +882,14 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
   const [sending, setSending] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [saveError, setSaveError] = useState(false)
-  const projectTitle = title.trim() || 'Untitled island'
-  const preview = useMemo(() => playableIsland(projectTitle, result?.previewMap ?? map), [projectTitle, map, result?.previewMap])
+  const defaultTitle = challenge ? 'Untitled challenge' : 'Untitled island'
+  const projectTitle = title.trim() || defaultTitle
+  const backPath = challenge || brief?.exampleId
+    ? (brief?.exampleId ? buildInvitePath(brief.exampleId) : '/arena/build')
+    : draft.space ? '/spaces' : '/atelier'
+  const backLabel = challenge || brief?.exampleId ? 'Build Challenges' : draft.space ? 'Space Studio' : 'My Projects'
+  const fieldside = draft.space === 'club'
+  const preview = useMemo(() => playableIsland(projectTitle, result?.previewMap ?? map, { ambientParticles: !fieldside }), [projectTitle, map, result?.previewMap, fieldside])
   const theme = expeditions[map.theme]
 
   useEffect(() => { if (!play) document.title = 'Blokvale — ' + projectTitle }, [projectTitle, play])
@@ -944,7 +963,7 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
   return (
     <main className={brief ? "lp-app island-editor build-editor" : "lp-app island-editor"}>
       <div className="lp-stage" />
-      <BlockWorkspace title={projectTitle} map={map} editor={editor.current} fieldside={draft.space === 'club'} capture={capture} onChange={(next, state) => {
+      <BlockWorkspace title={projectTitle} map={map} editor={editor.current} fieldside={fieldside} capture={capture} captureCover={captureCover} onChange={(next, state) => {
         editor.current = state
         setMap(next)
         setMessage('')
@@ -955,16 +974,16 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
           <a className="toy-btn brand-pill" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }} title="Back to the island">
             <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>Blokvale<b>.</b>
           </a>
-          <a className="toy-btn yellow" href={draft.space ? '/spaces' : '/atelier'} onClick={(event) => {
+          <a className="toy-btn yellow" href={backPath} onClick={(event) => {
             event.preventDefault()
-            navigate(draft.space ? '/spaces' : '/atelier')
-          }}><ArrowLeft size={16} /> {draft.space ? 'Space Studio' : 'My Projects'}</a>
+            navigate(backPath)
+          }}><ArrowLeft size={16} /> {backLabel}</a>
         </div>
         <div className={'quest island-quest' + (status ? ' warn' : '')}>
           <div className="quest-level" style={{ background: theme.accent }}><span className="pg-world-emoji">🏝️</span><small>MAKE</small></div>
           <div className="quest-body">
-            <input className="island-title" aria-label="Project name" value={title} maxLength={60}
-              onChange={(event) => { setTitle(event.target.value); save({ title: event.target.value.trim() || 'Untitled island' }) }} />
+            <input className="island-title" aria-label={challenge ? 'Challenge name' : 'Project name'} value={title} maxLength={60}
+              onChange={(event) => { setTitle(event.target.value); save({ title: event.target.value.trim() || defaultTitle }) }} />
             {mission && roadProgress && <div className="build-road-progress">
               <strong>Road length {roadProgress.length} / {mission.minimumLength}</strong>
               <meter aria-label="Walkable road length" min={0} max={mission.minimumLength} value={Math.min(roadProgress.length, mission.minimumLength)} />
@@ -973,25 +992,40 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
                 roadProgress.length >= mission.minimumLength ? 'Road is long enough.' :
                 'Add ' + (mission.minimumLength - roadProgress.length) + ' more. Move the ' + mission.destinationLabel + ' farther away or give the road a bend.'}</p>
             </div>}
-            {(!trackRoad || status) && <p className="quest-hint" role="status">{status || brief?.checklist.join(' ') || 'Saved automatically · click anything on the map to edit it'}</p>}
+            {(!trackRoad || status) && <p className="quest-hint" role="status">{status || (challenge
+              ? 'Build your example, then set what your friend should build in Build goals.'
+              : brief?.exampleId ? 'Build your own version, then send it to the creator.' : brief?.checklist.join(' ') || 'Saved automatically · click anything on the map to edit it')}</p>}
           </div>
         </div>
         <div className="hud-right">
           {brief && <button className="toy-btn yellow" aria-label="Brief & submit" title="Brief & submit" onClick={() => {
             if (!sending) setResult(undefined)
+            setSubmissionOpen(true)
             review.current?.showModal()
           }}><ClipboardCheck size={16} /> Brief & submit</button>}
-          <button type="button" className="toy-btn lime" onClick={() => start('play')}><Play size={16} /> {mission ? 'Preview with controls' : draft.space ? 'Visit space' : 'Play test'}</button>
-          {!brief && <button type="button" className="toy-btn" onClick={() => start('share')}>Share</button>}
+          <button type="button" className={challenge ? 'toy-btn' : 'toy-btn lime'} onClick={() => start('play')}><Play size={16} /> {challenge ? 'Try example' : mission ? 'Preview with controls' : draft.space ? 'Visit space' : 'Play test'}</button>
+          {challenge && <button type="button" className="toy-btn lime" onClick={() => setAuthorSnapshot({
+            version: 2, title: projectTitle, map: capture.current?.() ?? map, cover: captureCover.current?.(),
+          })}><ClipboardCheck size={16} /> Build goals</button>}
+          {!brief && !challenge && <button type="button" className="toy-btn" onClick={() => start('share')}>Share</button>}
         </div>
       </header>
-      {brief && <dialog className="arena-sign-in-dialog build-review" ref={review} aria-labelledby="brief-name">
+      {brief && <dialog className="arena-sign-in-dialog build-review" ref={review} aria-labelledby="brief-name" onClose={() => setSubmissionOpen(false)}>
         <h2 id="brief-name">{brief.title}</h2>
         <p>{brief.description}</p>
+        {brief.exampleId && <a className="toy-btn small" href={buildInvitePath(brief.exampleId)} target="_blank" rel="noopener">See example</a>}
         <ul>{brief.checklist.map((item, index) => {
           const check = result?.checks?.[index]
           return <li key={index}>{check ? (check.done ? 'Done · ' : 'Needed · ') + check.text : item}</li>
         })}</ul>
+        {brief.exampleId ? <>
+          {submissionOpen && <BuildSubmissionForm draft={getDrafts().find((item): item is IslandDraft => item.id === draft.id && item.version === 2) ?? draft}
+            invite={brief.exampleId} snapshot={() => {
+              const current = capture.current?.() ?? map
+              return { value: { version: 2, title: projectTitle, map: current }, problem: assess(brief, current).problem }
+            }} />}
+          <button type="button" className="toy-btn small" onClick={() => review.current?.close()}>Back to build</button>
+        </> : <>
         <div role="status">
           {result && <strong>{result.problem || (result.stars ? '\u2605'.repeat(result.stars) + '\u2606'.repeat(3 - result.stars) + ' Route ready!' : result.passed ? 'Challenge complete! Choose Play test to explore your story.' :
             result.hint || (result.checks ? 'Add the items marked Needed anywhere on land. Then submit again.' :
@@ -1007,8 +1041,11 @@ export default function IslandEditor({ draft }: { draft: IslandDraft }) {
             <button disabled={sending} className="toy-btn small lime" onClick={submitBuild}>{sending ? 'Sharing...' : 'Submit build'}</button>}
         </div>
         {!result && <p>{!isStarter(brief) ? 'Submitting creates an unlisted project link for creator review.' : mission ? 'Submit to check the route and start the automatic preview.' : 'Submit for instant feedback. Your island stays private.'}</p>}
+        </>}
       </dialog>}
       {share && <ProjectShare onClose={() => setShare(false)} snapshot={() => ({ version: 2, title: projectTitle, map })} />}
+      {challenge && authorSnapshot && <BuildChallengeAuthor id={draft.id} snapshot={authorSnapshot}
+        challenge={challenge} onSave={setChallenge} onClose={() => setAuthorSnapshot(undefined)} />}
     </main>
   )
 }

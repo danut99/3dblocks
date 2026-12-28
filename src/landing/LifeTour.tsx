@@ -18,8 +18,9 @@ export type LifeTourState = {
   fields?: BlockFields
 }
 
-export default function LifeTour({ tour, edit, snap, next }: {
+export default function LifeTour({ tour, practice, edit, snap, next }: {
   tour: LifeTourState
+  practice: boolean
   edit: (fields: BlockFields) => void
   snap: (fields: BlockFields) => void
   next: () => void
@@ -33,9 +34,9 @@ export default function LifeTour({ tour, edit, snap, next }: {
     <div className="gate-speaker"><Sprout size={18} /> Pip · Island life</div>
     <h2 id="life-title" ref={heading} tabIndex={-1}>{step.title}</h2>
     {tour.applied ? <>
-      <p className="live-result" role="status"><Check size={18} /> Saved to your island</p>
+      <p className="live-result" role="status"><Check size={18} /> {practice ? 'Applied on the practice island' : 'Saved to your island'}</p>
       <button type="button" className="toy-btn lime" onClick={next}>
-        {following ? 'Next · ' + following.title : 'Explore my island'} <ArrowRight size={17} />
+        {following ? 'Next · ' + following.title : practice ? 'Finish practice' : 'Explore my island'} <ArrowRight size={17} />
       </button>
     </> : <>
       <p>{step.prompt}</p>
