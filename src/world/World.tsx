@@ -328,9 +328,11 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
   const offsetKey = useRef('')
   const lastTeleport = useRef(teleportCount)
   const previousView = useRef(view)
+  const introSpin = useRef(0)
 
-  const lastMouseTurn = useOrbitInput(gl.domElement, orbit, true, -0.45, 0.7, 0.45, 2.6, true, mapMouseTurn)
-  useLayoutEffect(() => { lastMouseTurn.current = -Infinity }, [view, focus, teleportCount, lastMouseTurn])
+  const intro = view === 'intro'
+  const lastTurn = useOrbitInput(gl.domElement, orbit, true, -0.45, 0.7, 0.45, 2.6, true, mapMouseTurn, intro)
+  useLayoutEffect(() => { lastTurn.current = -Infinity }, [view, focus, teleportCount, lastTurn])
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -344,14 +346,15 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
     let distance = 17
     let elevation = 0.72
     let yaw = o.yaw
-    if (view === 'intro') {
+    if (intro) {
       lookTarget.set(0, -5, -4)
       // Leave space for the headline and actions as the coastline rotates into view.
       distance = compact
         ? MathUtils.clamp(MathUtils.clamp(105 * size.height / size.width, 104, 252) * o.zoom, 60, 270)
         : MathUtils.clamp(165 * size.height / size.width, 104, 124)
       elevation = 0.42 + o.pitch * 0.35
-      yaw = clock.elapsedTime / 16 + o.yaw
+      if (lastTurn.current === -Infinity) introSpin.current = clock.elapsedTime / 16
+      yaw = introSpin.current + o.yaw
       speed = 1.2
     } else if (view === 'guide') {
       const gate = placeById.gate
@@ -407,7 +410,7 @@ function CameraRig({ state, focus, drawerWidth, view, orbit, teleportCount, inpu
     r.y = damp(r.y, lookTarget.y, v, 1, time, dt)
     r.z = damp(r.z, lookTarget.z, v, 2, time, dt)
     // Manual turns settle quickly even while the follow camera is catching up to the player.
-    const turning = (view === 'play' || view === 'overview') && performance.now() - lastMouseTurn.current < 300
+    const turning = (intro || view === 'play' || view === 'overview') && performance.now() - lastTurn.current < 300
     const turnTime = turning ? 0.065 : time
     r.yaw = damp(r.yaw, r.yaw + Math.atan2(Math.sin(yaw - r.yaw), Math.cos(yaw - r.yaw)), v, 3, turnTime, dt)
     r.elevation = damp(r.elevation, elevation, v, 4, turnTime, dt)

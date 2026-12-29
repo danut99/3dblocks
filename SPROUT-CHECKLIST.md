@@ -272,6 +272,9 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **11l. Keep the Python close button reachable after a failed run.** Check that the result card leaves the Python panel usable on desktop.
   - 29 December 2026 — Aligned the Python panel with the desktop details panel. In Chrome at 1366 × 768 and 1024 × 768, opened Python, ran the Broken Bridge starter and verified that the close button remained clickable. Closed the panel with the failure result still on screen.
 
+- [x] **11m. Rotate the homepage island with a left-button drag.** Keep the chosen angle and allow visitors to use the homepage links.
+  - 29 December 2026 — Let pointer input reach the island behind the intro and paused its automatic rotation after a manual turn. Verified the idle orbit, left drag in both directions, camera tilt, angle after release, right drag and the Play Arena link in desktop Chrome at 1366 × 768. Verified swipe rotation and pinch zoom in Chrome touch emulation at 390 × 844. The production build passed.
+
 ## First playtest
 
 - [ ] **12a. Track anonymous playtest milestones.** Count sessions and runs across the gate, Workshop and coding lesson flows.

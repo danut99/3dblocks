@@ -12,18 +12,19 @@ export const mapMouseTurn = { yaw: 0.0035, pitch: 0.0025 }
 export function useOrbitInput(
   canvas: HTMLCanvasElement, orbit: RefObject<Orbit> | undefined, rotate: boolean,
   minPitch: number, maxPitch: number, minZoom: number, maxZoom: number, touchEnabled = true,
-  mouseTurn = defaultTurn,
+  mouseTurn = defaultTurn, primaryDrag = false,
 ) {
-  const lastMouseTurn = useRef(-Infinity)
+  const lastTurn = useRef(-Infinity)
   useEffect(() => {
     if (!orbit) return
     const touches = new Map<number, Point>()
-    let mouse: (Point & { id: number }) | null = null
+    let mouse: (Point & { id: number; primary: boolean }) | null = null
     let gesture = false
     const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
     const turn = (from: Point, to: Point, speed = defaultTurn) => {
       orbit.current.yaw -= (to.x - from.x) * speed.yaw
       orbit.current.pitch = MathUtils.clamp(orbit.current.pitch + (to.y - from.y) * speed.pitch, minPitch, maxPitch)
+      lastTurn.current = performance.now()
     }
     const zoom = (factor: number) => {
       orbit.current.zoom = MathUtils.clamp(orbit.current.zoom * factor, minZoom, maxZoom)
@@ -36,8 +37,8 @@ export function useOrbitInput(
         if (!touchEnabled) return
         touches.set(pointerId, { x, y })
         if (touches.size > 1) gesture = true
-      } else if (rotate && event.button === 2) {
-        mouse = { id: pointerId, x, y }
+      } else if (rotate && (event.button === 2 || (primaryDrag && event.button === 0))) {
+        mouse = { id: pointerId, x, y, primary: event.button === 0 }
         canvas.setPointerCapture(pointerId)
         canvas.style.cursor = 'grabbing'
       }
@@ -54,9 +55,11 @@ export function useOrbitInput(
         gesture = true
         touches.set(pointerId, next)
       } else if (mouse?.id === pointerId) {
+        if (mouse.primary && !gesture && distance(mouse, next) < 5) return
+        if (mouse.primary) gesture = true
         turn(mouse, next, mouseTurn)
-        lastMouseTurn.current = performance.now()
-        mouse = { id: pointerId, x, y }
+        mouse.x = x
+        mouse.y = y
       }
     }
     const clearMouse = () => {
@@ -101,6 +104,6 @@ export function useOrbitInput(
       window.removeEventListener('blur', blur)
       blur()
     }
-  }, [canvas, orbit, rotate, minPitch, maxPitch, minZoom, maxZoom, touchEnabled, mouseTurn])
-  return lastMouseTurn
+  }, [canvas, orbit, rotate, minPitch, maxPitch, minZoom, maxZoom, touchEnabled, mouseTurn, primaryDrag])
+  return lastTurn
 }
