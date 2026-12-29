@@ -159,8 +159,9 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 27 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, set a goal and a four-block limit, placed a character, confirmed that Run was disabled above the limit, and read the message during playtest, signed-out play and creator replay. Local PostgreSQL verified the saved details, invalid placements, block limits on creation and solving, and loop counting. Apply the details migration and verify a live share and replay on hosted Supabase.
   - 19 March 2026 — Added an open-board layout, template restore, undo, direct start rotation, and block-limit presets. In desktop Chrome at 1366 × 768, cleared the obstacles, rotated the start, undid the edits, and shared a challenge with a custom goal and the six-block preset through the mock backend. Hosted verification is pending.
 
-- [x] **4j. Let players make a challenge in return.** Offer Make one back alongside Send my solve after completing a shared Friend Challenge. Take signed-out players to sign-in and then to the challenge editor.
+- [x] **4j. Let players make a challenge in return.** Offer Make one back alongside Send my solve after completing a shared Friend Challenge. Let guests build and playtest, then keep the playtested draft through sign-in when they choose to share.
   - 28 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, solved a shared challenge as a guest, sent the solution, opened Make one back and returned to the editor after mock Google sign-in. Hosted Google sign-in still needs verification.
+  - 29 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, solved and sent a shared challenge as a guest, opened Make one back, edited a Sky Foundry board and passed a playtest before sign-in. Create share link opened mock Google sign-in and restored the board, title, goal, block limit and solution. Published the restored challenge and verified the temporary draft was cleared. Verify with hosted Google sign-in after deploy.
 
 ## Improve the main experience
 
@@ -265,6 +266,12 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **11j. Make Google sign-in testable on localhost.** Start a local mock account and exercise sign-in, session persistence, sign-out and the return to a gated puzzle.
   - 28 December 2026 — Added `npm run dev:mock-auth` on `127.0.0.1:5289`. In desktop Chrome at 1366 × 768, verified the Account menu, reload after sign-in and sign-out, and the return to the Two-Block Runway coding workspace. The production build passed. Hosted Google sign-in still needs its own check.
 
+- [x] **11k. Show Arena block-limit feedback independently.** Check the block budget for the current program and keep the finish goal tied to the run outcome.
+  - 29 December 2026 — In desktop Chrome, ran the two-block Broken Bridge starter and verified that only the finish condition failed. A fourth block cleared the budget check and disabled Run. Restoring the starter brought the budget check back, and a three-block solve checked both conditions.
+
+- [x] **11l. Keep the Python close button reachable after a failed run.** Check that the result card leaves the Python panel usable on desktop.
+  - 29 December 2026 — Aligned the Python panel with the desktop details panel. In Chrome at 1366 × 768 and 1024 × 768, opened Python, ran the Broken Bridge starter and verified that the close button remained clickable. Closed the panel with the failure result still on screen.
+
 ## First playtest
 
 - [ ] **12a. Track anonymous playtest milestones.** Count sessions and runs across the gate, Workshop and coding lesson flows.
@@ -275,5 +282,7 @@ Work down the list in priority order unless a task calls for a different focus. 
 
 - [ ] **12b. Record puzzle play in Supabase.** Track opens, runs and solves for Arena puzzles, warm-ups and shared Friend Challenges, including account-free sessions.
   - 28 December 2026 — Added the private puzzle events table and guest-capable recording function. Local PostgreSQL verified guest writes, signed-in attribution, validation and private reads. Desktop Chrome at 1366 × 768 verified a failed warm-up run and successful solves across all three puzzle sources without submitting a solution. Creator playtests and solution replays produced zero events. Apply the migration and verify real events after deployment.
+  - 29 December 2026 — Solved the deployed Broken Bridge in signed-out desktop Chrome at 1366 × 768. Hosted Supabase returned HTTP 204 for the open, failed starter run, second run and successful solve in the same session. The solve used three blocks.
+  - 29 December 2026 — Reopened after a report of missing playtest records. Added keepalive for puzzle event requests and a temporary session ID when session storage is blocked. A local check through the Supabase client verified open, run and solve requests with keepalive and the same session ID. In desktop Chrome at 1366 × 768 with a test collector, solved Broken Bridge and navigated away as the solve request started. The collector returned HTTP 204 after navigation. Added a SQL Editor query to inspect guest rows. Deploy the transport update and verify new guest records in the hosted table.
 
 Give five new desktop players a fresh session and say “Make something on this island yours.” Stay quiet for the first minute. Record the first click, time to the first visible change and whether each player can explain what caused it. Then ask them to find a coding lesson. The next day, check whether they can find their own work again.

@@ -150,22 +150,37 @@ const mapThemes = { meadow: themes.meadow, ...arenaThemes }
 const emptyProgram: BridgeCommand[] = []
 const blockLimits = [6, 12, 24] as const
 type BoardDesign = { board: string[]; guides: ChallengeGuide[] }
+const handoffKey = 'blokvale.friend-challenge.handoff'
 
-function ChallengeBuilder({ owner }: { owner: string }) {
-  const [title, setTitle] = useState('')
-  const [instructions, setInstructions] = useState('')
-  const [limit, setLimit] = useState(String(customBridgeLimit))
+function readChallengeHandoff() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(handoffKey) ?? 'null') as Record<string, unknown> | null
+    if (!saved) return
+    const { id, title, world, board, proof } = saved
+    if (typeof id !== 'string' || !uuid.test(id) || typeof title !== 'string' || title.length > 60
+      || !isChallengeWorld(world) || !isBridgeBoard(board, true) || !isBridgeProgram(proof)) return
+    const details = readChallengeDetails(saved, board)
+    if (details) return { id, title, world, board, proof, ...details }
+  } catch { return }
+}
+
+function ChallengeBuilder({ owner, checkingAccount }: { owner?: string; checkingAccount: boolean }) {
+  const [handoff] = useState(readChallengeHandoff)
+  const [title, setTitle] = useState(handoff?.title ?? '')
+  const [instructions, setInstructions] = useState(handoff?.instructions ?? '')
+  const [limit, setLimit] = useState(String(handoff?.block_limit ?? customBridgeLimit))
   const [selectedGuide, setSelectedGuide] = useState<{ x: number; y: number }>()
   const [boardStatus, setBoardStatus] = useState('')
-  const [world, setWorld] = useState<ChallengeWorld>('meadow')
-  const [designs, setDesigns] = useState<Partial<Record<ChallengeWorld, BoardDesign[]>>>({})
+  const [world, setWorld] = useState<ChallengeWorld>(handoff?.world ?? 'meadow')
+  const [designs, setDesigns] = useState<Partial<Record<ChallengeWorld, BoardDesign[]>>>(() => handoff
+    ? { [handoff.world]: [{ board: handoff.board, guides: handoff.guides }] } : {})
   const [tool, setTool] = useState<BuilderTool>('~')
-  const [proof, setProof] = useState<BridgeCommand[] | null>(null)
+  const [proof, setProof] = useState<BridgeCommand[] | null>(handoff?.proof ?? null)
   const [testing, setTesting] = useState(false)
   const [published, setPublished] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [id, setId] = useState(() => crypto.randomUUID())
+  const [id, setId] = useState(() => handoff?.id ?? crypto.randomUUID())
   const pending = useRef(false)
   const history = designs[world] ?? []
   const template = challengeMaps[world].board
@@ -258,6 +273,7 @@ function ChallengeBuilder({ owner }: { owner: string }) {
       setError('Sharing is unavailable. Try again when you’re connected.')
       return
     }
+    if (!owner) return
     pending.current = true
     setBusy(true)
     setError('')
@@ -276,6 +292,7 @@ function ChallengeBuilder({ owner }: { owner: string }) {
       }
       if (error) throw error
       setPublished(true)
+      try { sessionStorage.removeItem(handoffKey) } catch { /* The challenge is already published. */ }
     } catch { setError('Could not create the share link. Try again.') }
     finally { pending.current = false; setBusy(false) }
   }
@@ -381,10 +398,16 @@ function ChallengeBuilder({ owner }: { owner: string }) {
           </fieldset>}
           <div className="friend-publish">
             <p role="status" id="friend-publish-status">{issue || (proof
-              ? 'Playtest passed. Anyone with your link can play and send you their solve.'
+              ? checkingAccount ? 'Checking your account…' : cloud && !owner
+                ? 'Playtest passed. Sign in with Google to create your share link.'
+                : 'Playtest passed. Anyone with your link can play and send you their solve.'
               : 'Solve your challenge within the block limit to unlock the share link.')}</p>
-            <button type="submit" className="toy-btn small lime" aria-describedby="friend-publish-status"
-              disabled={!!issue || busy}>{busy ? 'Creating link…' : proof ? 'Create share link' : 'Playtest to share'}</button>
+            {proof && cloud && !owner && !checkingAccount && !issue
+              ? <ArenaSignIn label="Create share link" returnTo={arenaCreateChallengePath} beforeSignIn={() => {
+                sessionStorage.setItem(handoffKey, JSON.stringify({ id, title, world, board, proof, ...details }))
+              }} />
+              : <button type="submit" className="toy-btn small lime" aria-describedby="friend-publish-status"
+                disabled={!!issue || busy || (!!proof && checkingAccount)}>{busy ? 'Creating link…' : proof ? 'Create share link' : 'Playtest to share'}</button>}
             {proof && <button type="button" className="toy-btn small" disabled={busy} onClick={() => setTesting(true)}>Playtest again</button>}
           </div>
           {error && <p role="alert">{error}</p>}
@@ -396,13 +419,8 @@ function ChallengeBuilder({ owner }: { owner: string }) {
 
 function CreateChallenge() {
   const session = useChallengeSession()
-  if (session && !session.user.is_anonymous) return <ChallengeBuilder key={session.user.id} owner={session.user.id} />
-  return <Page title="Create a challenge">
-    {cloud && session === undefined ? <p role="status">Checking your account…</p> : <>
-      <p>Sign in to create and share your own challenge.</p>
-      <ArenaSignIn returnTo={arenaCreateChallengePath} />
-    </>}
-  </Page>
+  const owner = session && !session.user.is_anonymous ? session.user.id : undefined
+  return <ChallengeBuilder owner={owner} checkingAccount={!!cloud && session === undefined} />
 }
 
 function SendSolve({ id, program, submission }: { id: string; program: Program; submission: string }) {

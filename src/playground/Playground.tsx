@@ -606,7 +606,8 @@ export default function Playground(props: Props) {
   }
 
   const goalItems = skybridge ? ['Reach the beacon'] : goalText(goals)
-  if (lesson.limit) goalItems.push(`Use at most ${lesson.limit} blocks`)
+  const blockLimitGoal = lesson.limit ? `Use at most ${lesson.limit} blocks` : null
+  if (blockLimitGoal) goalItems.push(blockLimitGoal)
   const inspectedName = inspected && (arenaTileLabels[cells[key(inspected.x, inspected.y)]] ?? 'Walkway')
 
   const remix = () => {
@@ -754,14 +755,15 @@ export default function Playground(props: Props) {
               }
             }}>Add move forward</button>
           </>}
-          <ul className="pg-goals">{goalItems.map((goal) => (
-            <li key={goal}>
-              <span className={`pg-goal-marker${result?.success ? ' complete' : ''}`} role="img" aria-label={result?.success ? 'Complete' : 'Incomplete'}>
-                {result?.success && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+          <ul className="pg-goals">{goalItems.map((goal) => {
+            const complete = goal === blockLimitGoal ? blockCount > 0 && !overLimit : !!result?.success
+            return <li key={goal}>
+              <span className={`pg-goal-marker${complete ? ' complete' : ''}`} role="img" aria-label={complete ? 'Complete' : 'Incomplete'}>
+                {complete && <Check size={13} strokeWidth={3} aria-hidden="true" />}
               </span>
               {goal}
             </li>
-          ))}</ul>
+          })}</ul>
           {isArena && <p className="pg-inspect" aria-live="polite">{inspectedName || 'Select a tile to inspect it.'}</p>}
           {brokenBridge && !readOnly && <button type="button" className="toy-btn small" disabled={running || !fontsReady}
             onClick={() => {

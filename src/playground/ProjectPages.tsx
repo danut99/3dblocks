@@ -467,9 +467,9 @@ function ArenaPuzzles({ registered, bests }: { registered?: boolean; bests: Map<
         <div>
           <h2 id="share-title">Play with friends</h2>
           <p className="pg-wide-copy">Got a puzzle link from a friend? Open it to play and send back your solution. You can play without an account.</p>
-          <p className="pg-wide-copy">Sign in to build your own puzzle, share it with friends and replay their solutions.</p>
-          <p className="pg-short-copy">Open a friend’s link to play. Sign in to make your own puzzle.</p>
-          {registered === false ? <ArenaSignIn /> : <p role="status">Checking your account…</p>}
+          <p className="pg-wide-copy">Build and playtest your own puzzle. Sign in when you’re ready to share it.</p>
+          <p className="pg-short-copy">Play or build a puzzle as a guest. Sign in to share.</p>
+          <a className="toy-btn lime small" href={arenaCreateChallengePath}><Plus size={16} /> Create a challenge</a>
         </div>
         <img src={friendCover} alt="" width={1800} height={600} loading="lazy" />
       </div>}

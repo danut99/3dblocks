@@ -51,6 +51,23 @@ Enable **Allow anonymous sign-ins** in Supabase Auth to associate playtest event
 
 My Projects saves editable drafts in the browser and offers an explicit cloud save for signed-in accounts. `blokvale_projects` holds private saves. `blokvale_project_shares` holds snapshots playable by link. Friend Challenges uses `blokvale_challenges` for puzzle links and `blokvale_challenge_solves` for private creator results. `blokvale_lesson_progress` stores a registered account's best stars for each lesson. Guests keep lesson progress in their browser.
 
+### Arena and Friend Challenge events
+
+In the deployed project's Supabase SQL Editor, check `public.blokvale_puzzle_events` for puzzle opens, runs and solves. A signed-out visitor has a `session_id` and can have a null `player_id`. An Indie Hackers comment supplies no in-game identity. `blokvale_challenge_solves` gets a row only when someone uses **Send my solve** on a shared challenge.
+
+```sql
+select recorded_at, puzzle_source, puzzle_id, event_name, block_count,
+       session_id, player_id
+from public.blokvale_puzzle_events
+where recorded_at >= now() - interval '7 days'
+order by recorded_at desc, id desc
+limit 100;
+```
+
+Broken Bridge is `warmup` / `friend-bridge`. Shared Friend Challenges use `friend` and the UUID from the link. Timestamps are stored as `timestamptz`.
+
+### Main island and lesson events
+
 Use the Supabase SQL Editor to compare distinct playtest sessions by milestone and see total runs per lesson.
 
 ```sql

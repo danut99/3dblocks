@@ -119,7 +119,7 @@
 .pg-lesson-rating svg.on { color: #8a5f00; fill: var(--yellow); }
 
 @media (max-width: 1100px) {
-  .pg-lesson, .pg-lesson-toggle { top: 160px; }
+  .pg-lesson, .pg-lesson-toggle, .pg-python { top: 160px; }
 }
 @media (max-width: 760px) {
   .pg-app .lp-drawer { height: 42dvh; }
@@ -155,8 +155,8 @@
 }
 @keyframes count-pop { from { transform: scale(1.5) rotate(-8deg); } }
 
-.pg-python {
-  position: absolute; z-index: 34; left: calc(var(--drawer) + 14px); bottom: 112px; width: min(380px, calc(100vw - var(--drawer) - 380px));
+:where(.pg-python) {
+  position: absolute; z-index: 34; left: calc(var(--drawer) + 14px); top: 92px; width: min(380px, calc(100vw - var(--drawer) - 380px));
   max-height: calc(100dvh - 330px); display: flex; flex-direction: column; overflow: hidden;
   border: 2.5px solid var(--ink); border-radius: 18px; background: #1b2236; box-shadow: 0 6px 0 var(--ink); animation: card-in .3s ease;
 }
@@ -241,8 +241,8 @@
 .pg-locked-note { margin: 0 0 14px; color: #5b614f; font-size: 13px; font-weight: 700; }
 .pg-soon { display: inline-flex; align-items: center; gap: 5px; }
 
-@media (max-width: 1100px) {
-  .pg-python { left: 14px; width: min(380px, calc(100vw - 28px)); }
+@media (max-width: 950px) {
+  .pg-python { z-index: 39; left: 14px; width: min(380px, calc(100vw - 28px)); }
 }
 @media (max-width: 960px) {
   .pg-world-screen { grid-template: 'cover' 'picker' 'lessons' 'map' / minmax(0, 1fr); gap: 16px; padding-top: 16px; }

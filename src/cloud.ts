@@ -3,7 +3,17 @@ import { createClient } from '@supabase/supabase-js'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
-export const cloud = url && key ? createClient(url, key, { auth: { flowType: 'pkce' } }) : null
+const puzzleEventPath = '/rest/v1/rpc/blokvale_record_puzzle_event'
+
+const cloudFetch: typeof fetch = (input, options) => {
+  const target = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  // Keep the small event request alive if the player leaves immediately after a run.
+  return fetch(input, target.endsWith(puzzleEventPath) ? { ...options, keepalive: true } : options)
+}
+
+export const cloud = url && key ? createClient(url, key, {
+  auth: { flowType: 'pkce' }, global: { fetch: cloudFetch },
+}) : null
 
 export async function getPlaytestUser() {
   const client = cloud

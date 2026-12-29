@@ -32,10 +32,15 @@ function playtestSession() {
     || /^127(?:\.\d{1,3}){3}$/.test(hostname)
   if (isLoopback) return
   if (!sessionId) {
-    try {
-      sessionId = sessionStorage.getItem('blokvale.playtest') ?? crypto.randomUUID()
-      sessionStorage.setItem('blokvale.playtest', sessionId)
-    } catch { return }
+    try { sessionId = sessionStorage.getItem('blokvale.playtest') ?? undefined }
+    catch { /* The in-memory session still works when storage is blocked. */ }
+    if (!sessionId) {
+      sessionId = globalThis.crypto?.randomUUID?.()
+      if (sessionId) {
+        try { sessionStorage.setItem('blokvale.playtest', sessionId) }
+        catch { /* Keep using the in-memory session. */ }
+      }
+    }
   }
   return sessionId
 }
