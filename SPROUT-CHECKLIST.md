@@ -126,6 +126,10 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 27 December 2026 — In desktop Chrome at 1366 × 768 with a mock account, checked failed attempts and solved Gap Hopper, Two-Block Runway and both maps of Look Before You Leap. Verified the next-puzzle links, the guest gate, zoom in all three tested worlds and camera rotation controls in Mirror Observatory.
   - 28 December 2026 — Enabled rotation in Sky Foundry and Prism Caverns, including the Friend Challenge warm-ups. In desktop Chrome at 1366 × 768, verified that right-drag changed the camera angle in all four Arena worlds and both warm-ups. Verified touch rotation in Cargo Crossing at 390 × 844 in Chrome emulation.
 
+- [x] **3k. Give Blokvale an abstract logo.** Use the same mark in the homepage header and browser tab.
+  - 31 December 2026 — Added a navy and chartreuse mark made of two interlocking shapes. The production build passed. Desktop Chrome at 1366 × 768 verified the header image, the link back to the homepage and the favicon URL and response.
+  - 31 December 2026 — Used the logo as the B in both homepage wordmarks and aligned it with the lettering. Checked the desktop layout and homepage link in Chrome at 1366 × 768 and 1024 × 768, and checked the layout at 390 × 844.
+
 ### 4. Prepare sharing for testers
 
 - [ ] **4a. Explain visibility before sharing.** Keep drafts private by default and explain that anyone with a shared link can open it before the player creates the link.
@@ -134,6 +138,7 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 25 December 2026 — Routed new shares to unlisted snapshots and removed the Showcase submit action from the share dialog. The Supabase share table exposes lookup by link only to visitors. Verify on the deployed site after applying the migration.
 - [ ] **4c. Support reporting and removal.** Confirm a visitor can report a project and a moderator can remove it from public access.
 - [ ] **4d. Save projects privately to a Google account.** Let players save a browser project to their account and reopen it on another device.
+  - 31 December 2026 — Shortened the homepage button to Sign in with a Google icon and matched its height and styling to Menu and sound. Checked the three buttons in Chrome at 1366 × 768, 1024 × 768 and 390 × 844. Mock Google sign-in and sign-out passed. Hosted verification remains pending.
   - 25 December 2026 — Verified save and restore in desktop Chrome with a mock backend and owner isolation in local PostgreSQL. Apply the hosted migration, enable Google sign-in and verify with two accounts and browsers.
   - 27 December 2026 — Added homepage Google sign-in and an Account menu with My Projects and Sign out. In desktop Chrome with mock Google OAuth, verified sign-in returned to the homepage, the account menu appeared and sign-out restored the button. Checked the button at 1366, 1024 and 390 px widths. Verify with the hosted Google provider after deploying.
 
@@ -162,6 +167,9 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **4j. Let players make a challenge in return.** Offer Make one back alongside Send my solve after completing a shared Friend Challenge. Let guests build and playtest, then keep the playtested draft through sign-in when they choose to share.
   - 28 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, solved a shared challenge as a guest, sent the solution, opened Make one back and returned to the editor after mock Google sign-in. Hosted Google sign-in still needs verification.
   - 29 December 2026 — In desktop Chrome at 1366 × 768 with a mock backend, solved and sent a shared challenge as a guest, opened Make one back, edited a Sky Foundry board and passed a playtest before sign-in. Create share link opened mock Google sign-in and restored the board, title, goal, block limit and solution. Published the restored challenge and verified the temporary draft was cleared. Verify with hosted Google sign-in after deploy.
+
+- [ ] **4k. Publish the privacy policy and terms.** Make both pages available without sign-in, link to them from the homepage and check the direct URLs for Google sign-in branding.
+  - 31 December 2026 — Added both pages and homepage links. The production build passed. In desktop Chromium at 1366 × 768 and at a narrower viewport, checked both homepage destinations, signed-out direct URLs, refresh, cross-links, contact link and return home. Cloudflare deployment and verification on blokvale.com are pending.
 
 ## Improve the main experience
 

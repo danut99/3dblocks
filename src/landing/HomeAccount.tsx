@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { FolderOpen, LogIn, LogOut, UserRound } from 'lucide-react'
+import { FolderOpen, LogOut, UserRound } from 'lucide-react'
 import { cloud, signInWithGoogle } from '../cloud'
 import { navigate } from '../router'
 
@@ -47,8 +47,8 @@ export default function HomeAccount() {
     </>
   ) : (
     <>
-      <button type="button" className="toy-btn" disabled={busy} aria-label="Sign in with Google" onClick={() => void changeSignIn()}>
-        <LogIn size={17} /> Sign in with Google
+      <button type="button" className="toy-btn home-google-sign-in" disabled={busy} aria-label="Sign in with Google" onClick={() => void changeSignIn()}>
+        <img src="/google-g.png" alt="" width={18} height={18} /> Sign in
       </button>
       {error && <p className="home-account-message home-account-error" role="alert">{error}</p>}
     </>

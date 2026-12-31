@@ -872,7 +872,7 @@ export default function LandingBuilder() {
 
       <header className="hud-top">
         <div className="hud-left">
-          <a className="toy-btn brand-pill" href="/" onClick={(event) => {
+          <a className="toy-btn brand-pill" href="/" aria-label="Blokvale" onClick={(event) => {
             event.preventDefault()
             walkTo.current = null
             if (tutorial) updateGuide(null)
@@ -882,7 +882,8 @@ export default function LandingBuilder() {
             setMapOpen(false)
             openDrawer(false)
           }}>
-            <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>Blokvale<b>.</b>
+            <img className="brand-mark" src="/blokvale-logo.png" alt="" width={30} height={30} />
+            <span aria-hidden="true">lokvale</span>
           </a>
         </div>
         {playing && (
@@ -1015,7 +1016,10 @@ export default function LandingBuilder() {
 
       {view === 'intro' && (
         <main className="intro">
-          <h1 className="intro-title">Welcome to <span>Blokvale.</span></h1>
+          <h1 className="intro-title" aria-label="Blokvale">
+            <img className="brand-mark" src="/blokvale-logo.png" alt="" width={80} height={80} />
+            <span aria-hidden="true">lokvale</span>
+          </h1>
           <p className="intro-lead">
             <span className="intro-lead-wide">A playful place to learn coding, build 3D worlds and let your imagination grow.</span>
             <span className="intro-lead-short">Explore, build and learn to code.</span>
@@ -1037,6 +1041,10 @@ export default function LandingBuilder() {
             <span aria-hidden="true">·</span>
             <a href="/atelier/new" onClick={(event) => { event.preventDefault(); navigate('/atelier/new') }}><Compass size={19} /> Create your own island</a>
           </nav>
+          <footer className="intro-legal">
+            <a href="/privacy">Privacy Policy</a>
+            <a href="/terms">Terms of Service</a>
+          </footer>
         </main>
       )}
 
