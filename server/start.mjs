@@ -11,8 +11,14 @@ const index = resolve(dist, 'index.html')
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
 }
 await stat(index)
+
+const statFile = (file) => stat(file).catch((error) => {
+  if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
+  return null
+})
 
 const server = createServer(async (request, response) => {
   try {
@@ -22,8 +28,12 @@ const server = createServer(async (request, response) => {
     const target = resolve(dist, `.${path}`)
     const name = relative(dist, target)
     if (name === '..' || name.startsWith(`..${sep}`) || isAbsolute(name)) { response.writeHead(404).end(); return }
-    const file = extname(target) ? target : index
-    const info = await stat(file).catch((error) => { if (error.code !== 'ENOENT') throw error; return null })
+    let file = extname(target) ? target : target === dist ? index : target + '.html'
+    let info = await statFile(file)
+    if (!info && !extname(target)) {
+      file = index
+      info = await statFile(file)
+    }
     if (!info?.isFile()) { response.writeHead(404).end(); return }
     response.writeHead(200, {
       'Content-Type': types[extname(file)] ?? 'application/octet-stream',

@@ -9,6 +9,7 @@ import {
 import { CompostBin } from '../landing/compost'
 import type { CompostState } from '../landing/compost'
 import { navigate } from '../router'
+import { searchPath } from '../seo'
 import { savePlaytestCharacterName, trackPlaytest, trackPuzzle } from '../playtest'
 import { defaultLook } from '../world/Avatar'
 import type { Look } from '../world/Avatar'
@@ -222,7 +223,9 @@ export default function Playground(props: Props) {
   }, [draftId])
 
   useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
-  useEffect(() => { document.title = `Blokvale — ${screenTitle}` }, [screenTitle])
+  useEffect(() => {
+    if (!searchPath(location.pathname)) document.title = `Blokvale — ${screenTitle}`
+  }, [screenTitle])
   useEffect(() => {
     if (!isCourse) return
     localStorage.setItem(lessonKey, lessonId)

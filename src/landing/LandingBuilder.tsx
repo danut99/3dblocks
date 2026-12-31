@@ -21,6 +21,7 @@ import LifeTour, { lifeSteps } from './LifeTour'
 import type { LifeTourState } from './LifeTour'
 import type { CompostState } from './compost'
 import { navigate } from '../router'
+import { searchPages } from '../seo'
 import { savePlaytestCharacterName, trackMainIslandBuilding, trackPlaytest } from '../playtest'
 import { defaultLook } from '../world/Avatar'
 import AvatarCreator from '../world/AvatarCreator'
@@ -193,7 +194,6 @@ export default function LandingBuilder() {
   }, [checklist, model.life.used])
 
   useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
-  useEffect(() => { document.title = 'Blokvale — Learn to code by building a world' }, [])
   useEffect(() => {
     if (listOpen) placesDialog.current?.showModal()
   }, [listOpen])
@@ -1021,8 +1021,8 @@ export default function LandingBuilder() {
             <span aria-hidden="true">lokvale</span>
           </h1>
           <p className="intro-lead">
-            <span className="intro-lead-wide">A playful place to learn coding, build 3D worlds and let your imagination grow.</span>
-            <span className="intro-lead-short">Explore, build and learn to code.</span>
+            <span className="intro-lead-wide">{searchPages['/'].intro}</span>
+            <span className="intro-lead-short">Build and code in a 3D game.</span>
           </p>
           <button type="button" className="toy-btn yellow huge" onClick={start}
             aria-describedby={builtCount === 0 ? 'intro-hint' : undefined}>

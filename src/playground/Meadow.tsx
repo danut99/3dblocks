@@ -2,6 +2,7 @@ import { lazy, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ArrowLeft, ArrowRight, Lock, Star } from 'lucide-react'
 import { navigate } from '../router'
+import { searchPages } from '../seo'
 import { sfx } from '../world/sfx'
 import CourseMap from './CourseMap'
 import LessonSignIn from './LessonSignIn'
@@ -13,19 +14,38 @@ import { themes } from './themes'
 import './playground.css'
 
 const Playground = lazy(() => import('./Playground'))
-const curriculumTitle = 'Coding Foundations'
+const curriculumTitle = searchPages['/meadow'].heading
 
 export default function Meadow({ lessonId }: { lessonId?: string }) {
   const { stars, registered, loading, error, record } = useLessonProgress()
-  const lesson = lessonId && isLessonUnlocked(lessonId, stars, registered) ? lessonId : undefined
+  const lesson = lessons.find(({ id }) => id === lessonId)
 
   useEffect(() => {
     if (!loading && lessonId && !lesson) navigate('/meadow', true)
   }, [lessonId, lesson, loading])
 
   if (loading) return <div className="lp-loading" role="status">Loading lessons...</div>
-  return lesson ? <Playground activity="course" lessonId={lesson} lessonProgress={stars} onLessonProgress={record} lessonProgressError={error} registered={registered} />
-    : <CourseOverview stars={stars} error={error} registered={registered} />
+  if (!lesson) return <CourseOverview stars={stars} error={error} registered={registered} />
+  if (isLessonUnlocked(lesson.id, stars, registered)) {
+    return <Playground activity="course" lessonId={lesson.id} lessonProgress={stars} onLessonProgress={record} lessonProgressError={error} registered={registered} />
+  }
+  const signInRequired = requiresLessonAccount(lesson.id, registered)
+  return <div className="lp-app">
+    <main className="reader project-page">
+      <nav className="reader-bar"><a className="toy-btn small" href="/meadow" onClick={event => {
+        event.preventDefault()
+        navigate('/meadow')
+      }}><ArrowLeft size={15} /> Coding Foundations</a></nav>
+      <div className="project-content">
+        <p className="card-eyebrow">{lesson.course.title} · {lesson.concept}</p>
+        <h1>{lesson.title}</h1>
+        {lesson.intro.map(line => <p key={line}>{line}</p>)}
+        <p>{signInRequired ? 'Sign in and complete the earlier lessons to unlock this one.' : 'Complete the previous lesson to unlock this one.'}</p>
+        {signInRequired && <LessonSignIn primary />}
+        {error && <p role="status">{error}</p>}
+      </div>
+    </main>
+  </div>
 }
 
 function CourseOverview({ stars, error, registered }: { stars: Record<string, number>; error: string; registered: boolean }) {
@@ -42,8 +62,6 @@ function CourseOverview({ stars, error, registered }: { stars: Record<string, nu
   const [mapCourse, setMapCourse] = useState(lastLesson.course.id)
   const mapSelected = courses.find((entry) => entry.id === mapCourse) ?? lastLesson.course
   const mapWorldNumber = courses.indexOf(mapSelected) + 1
-
-  useEffect(() => { document.title = `Blokvale — ${curriculumTitle}` }, [])
 
   const openLesson = (id: string) => {
     sfx.click()
@@ -64,7 +82,7 @@ function CourseOverview({ stars, error, registered }: { stars: Record<string, nu
             <div className="pg-course-cover-copy">
               <p className="pg-course-meta">Beginner · {courses.length} worlds · {lessons.length} lessons</p>
               <h1 id="pg-curriculum-title">{curriculumTitle}</h1>
-              <p className="pg-course-description">Guide your explorer through seven worlds, from your first blocks to reading Python.</p>
+              <p className="pg-course-description">{searchPages['/meadow'].intro}</p>
               {!registered && <>
                 <p className="pg-course-description pg-wide-copy">
                   {trialComplete ? 'You finished the first two lessons! Sign in to keep your stars and start Apple Snack.' : 'Play the first two lessons as a guest. Sign in to continue from lesson 3.'}

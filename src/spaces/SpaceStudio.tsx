@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ArrowRight, FolderOpen, Sprout } from 'lucide-react'
 import { navigate } from '../router'
 import IslandThumb from '../expeditions/IslandThumb'
@@ -16,8 +16,6 @@ export default function SpaceStudio() {
   const drafts = getDrafts()
   const [legacy] = useState(legacySpaces)
   const [error, setError] = useState('')
-
-  useEffect(() => { document.title = 'Blokvale — Space Studio' }, [])
 
   function start(id: SpaceTemplate, restore = false) {
     try {

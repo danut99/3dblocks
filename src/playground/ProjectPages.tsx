@@ -2,6 +2,7 @@ import { Component, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Compass, Lock, Trophy, Users, Copy, Flame, FolderOpen, Grid2X2, Plus, RotateCcw, Sprout, Trash2, Wind } from 'lucide-react'
 import { navigate } from '../router'
+import { searchPages, searchPath } from '../seo'
 import { cloud } from '../cloud'
 import { IslandPlay } from '../expeditions/Expedition'
 import { characterLooks, islandTemplate, islandTemplates, isIslandTemplate, playableIsland } from '../expeditions/islandProject'
@@ -35,7 +36,9 @@ const BuildChallengeInbox = lazy(() => import('./BuildChallengeInbox'))
 function ProjectPage({ title, children, scene }: {
   title: string; children: ReactNode; scene?: { background: string; preview: ReactNode }
 }) {
-  useEffect(() => { document.title = `Blokvale — ${title}` }, [title])
+  useEffect(() => {
+    if (!searchPath(location.pathname)) document.title = `Blokvale — ${title}`
+  }, [title])
   return (
     <div className="lp-app">
       <main className={`reader project-page${scene ? ' puzzle-entry-page' : ''}`} style={scene && { background: scene.background }}>
@@ -299,6 +302,7 @@ function ArenaChallengeEntry({ challenge, checkingAccount }: { challenge: ArenaC
   }}>
       <span className="card-eyebrow"><Lock size={15} /> {theme.name} · {challenge.concept}</span>
       <h1>{challenge.title}</h1>
+      <p>{challenge.intro[0]}</p>
       {checkingAccount ? <p role="status">Checking your account…</p> : <>
         <p>Sign in to play this puzzle and unlock the rest of Play Arena.</p>
         <ArenaSignIn returnTo={challenge.id} />
@@ -322,7 +326,6 @@ function ArenaHome({ section, registered }: { section: keyof typeof arenaSection
       document.getElementById('share')?.scrollIntoView()
     }
   }, [puzzles])
-  useEffect(() => { document.title = 'Blokvale — Play Arena · ' + name }, [name])
 
   return <div className="lp-app">
     <main className="reader pg-courses" aria-labelledby="arena-title">
@@ -335,9 +338,9 @@ function ArenaHome({ section, registered }: { section: keyof typeof arenaSection
           <div className="arena-cover-art" aria-hidden="true" />
           <div className="pg-course-cover-copy">
             <p className="pg-course-meta">{puzzles ? `${Object.keys(arenaPuzzleThemes).length} worlds · ${arenaChallenges.length} puzzles + 2 warm-ups` : name}</p>
-            <h1 id="arena-title">Play Arena</h1>
+            <h1 id="arena-title">{searchPages['/arena'].heading}</h1>
             <p className="pg-course-description">{puzzles
-              ? 'Build bridges, jump through portals and light crystals with code.'
+              ? searchPages['/arena'].intro
               : 'Choose a brief, build an island and submit it for feedback.'}</p>
             <div className="pg-course-cover-actions">
               {puzzles && <>

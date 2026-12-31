@@ -29,7 +29,6 @@ function mapStyle(map: ExpeditionMap): CSSProperties {
 }
 
 export function ExpeditionChart() {
-  useEffect(() => { document.title = 'Blokvale — Expeditions' }, [])
   return (
     <div className="lp-app">
       <main className="expedition-chart">
@@ -174,7 +173,6 @@ export function IslandPlay({ map, project }: {
   const secretFound = map.sites.filter((site) => site.kind === 'secret').every((site) => found.includes(site.id))
   const nextMap = expeditions[map.next]
 
-  useEffect(() => { document.title = 'Blokvale — ' + map.name }, [map.name])
   useEffect(() => {
     if (project) return
     try { localStorage.setItem('sprout.expedition.' + map.id, JSON.stringify(found)); setSaveError(false) }

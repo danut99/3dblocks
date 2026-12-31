@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import './legal.css'
 
 const contact = 'hello.rivse@gmail.com'
@@ -6,12 +5,6 @@ const titles = { privacy: 'Privacy Policy', terms: 'Terms of Service' }
 
 export default function LegalPage({ page }: { page: keyof typeof titles }) {
   const title = titles[page]
-  useEffect(() => {
-    const previous = document.title
-    document.title = `${title} | Blokvale`
-    return () => { document.title = previous }
-  }, [title])
-
   return (
     <div className="legal-page">
       <header className="legal-header"><a href="/">← Back to Blokvale</a></header>

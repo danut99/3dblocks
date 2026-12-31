@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useLayoutEffect } from 'react'
 import LandingBuilder from './landing/LandingBuilder'
 import { expeditionIds } from './expeditions/maps'
 import { arenaChallenges } from './playground/arena'
 import { usePath } from './router'
+import { canonicalUrl, searchHead, searchPages, searchPath } from './seo'
 
 const FriendChallenges = lazy(() => import('./playground/FriendChallenges'))
 const LegalPage = lazy(() => import('./legal/LegalPage'))
@@ -17,6 +18,15 @@ const ExpeditionChart = lazy(() => import('./expeditions/Expedition').then(({ Ex
 
 export default function Root() {
   const path = usePath().replace(/\/+$/, '')
+  const search = searchPath(path)
+  useLayoutEffect(() => {
+    const currentCanonical = document.head.querySelector<HTMLLinkElement>('link[data-search][rel="canonical"]')
+    if (search && currentCanonical?.href === canonicalUrl(search)) return
+
+    document.head.querySelectorAll('[data-search]').forEach(node => node.remove())
+    document.title = search ? searchPages[search].title : 'Blokvale'
+    if (search) document.head.insertAdjacentHTML('beforeend', searchHead(search))
+  }, [search])
   const legalPage = path === '/privacy' ? 'privacy' : path === '/terms' ? 'terms' : null
   const atelier = /^\/atelier(?:\/([\w-]+)(\/reviews)?)?$/.exec(path)
   const friend = /^\/(?:arena\/friends|challenges)(?:\/([\w-]+)(?:\/solutions\/([\w-]+))?)?$/.exec(path)
