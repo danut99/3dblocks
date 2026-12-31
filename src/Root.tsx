@@ -1,5 +1,6 @@
 import { lazy, Suspense, useLayoutEffect } from 'react'
 import LandingBuilder from './landing/LandingBuilder'
+import Preloader from './Preloader'
 import { expeditionIds } from './expeditions/maps'
 import { arenaChallenges } from './playground/arena'
 import { usePath } from './router'
@@ -40,7 +41,7 @@ export default function Root() {
   const meadow = path === '/meadow' || path === '/meadow/courses' || path === '/playground' || meadowLesson
   if (!legalPage && !friend && !meadow && !atelier && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase' && path !== '/spaces') return <LandingBuilder />
   return (
-    <Suspense fallback={<div className="lp-loading">Growing the playground…</div>}>
+    <Suspense fallback={<Preloader />}>
       {legalPage && <LegalPage page={legalPage} />}
       {friend?.[1] && <FriendChallenges key={path} challengeId={friend[1]} solveId={friend[2]} />}
       {meadow && <Meadow key={path} lessonId={meadowLesson?.[1]} />}

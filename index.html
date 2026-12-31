@@ -7,9 +7,20 @@
     <link rel="icon" type="image/png" href="/blokvale-logo.png" />
     <title>Blokvale</title>
     <!-- search-head -->
+    <link rel="stylesheet" href="/src/preloader.css" />
+    <noscript><style>#root { display: none; }</style></noscript>
   </head>
   <body>
-    <div id="root"><!-- search-content --></div>
+    <div id="root">
+      <div class="app-preloader" role="status">
+        <img src="/blokvale-logo.png" alt="" width="72" height="72" />
+        <span>Loading Blokvale…</span>
+        <span class="app-preloader-track" aria-hidden="true"></span>
+      </div>
+    </div>
+    <noscript>
+      <!-- search-content -->
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,10 +1,11 @@
 import { lazy, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ArrowLeft, ArrowRight, Lock, Star } from 'lucide-react'
+import Preloader from '../Preloader'
 import { navigate } from '../router'
 import { searchPages } from '../seo'
 import { sfx } from '../world/sfx'
-import CourseMap from './CourseMap'
+import CourseMap, { CourseWorldArt } from './CourseMap'
 import LessonSignIn from './LessonSignIn'
 import { courseRank, guestLessonCount, isLessonUnlocked, lessonKey, requiresLessonAccount } from './courseProgress'
 import { useLessonProgress } from './useLessonProgress'
@@ -15,35 +16,64 @@ import './playground.css'
 
 const Playground = lazy(() => import('./Playground'))
 const curriculumTitle = searchPages['/meadow'].heading
+const nextUnfinishedLesson = (stars: Record<string, number>, registered: boolean) =>
+  lessons.find(({ id }) => !stars[id] && isLessonUnlocked(id, stars, registered))
 
 export default function Meadow({ lessonId }: { lessonId?: string }) {
   const { stars, registered, loading, error, record } = useLessonProgress()
-  const lesson = lessons.find(({ id }) => id === lessonId)
+  const lessonIndex = lessons.findIndex(({ id }) => id === lessonId)
+  const lesson = lessons[lessonIndex]
 
   useEffect(() => {
     if (!loading && lessonId && !lesson) navigate('/meadow', true)
   }, [lessonId, lesson, loading])
 
-  if (loading) return <div className="lp-loading" role="status">Loading lessons...</div>
+  if (loading) return <Preloader />
   if (!lesson) return <CourseOverview stars={stars} error={error} registered={registered} />
   if (isLessonUnlocked(lesson.id, stars, registered)) {
     return <Playground activity="course" lessonId={lesson.id} lessonProgress={stars} onLessonProgress={record} lessonProgressError={error} registered={registered} />
   }
   const signInRequired = requiresLessonAccount(lesson.id, registered)
+  const next = nextUnfinishedLesson(stars, registered)
+  const previous = lessons[lessonIndex - 1]
+  const theme = themes[lesson.course.world]
   return <div className="lp-app">
-    <main className="reader project-page">
-      <nav className="reader-bar"><a className="toy-btn small" href="/meadow" onClick={event => {
-        event.preventDefault()
-        navigate('/meadow')
-      }}><ArrowLeft size={15} /> Coding Foundations</a></nav>
-      <div className="project-content">
-        <p className="card-eyebrow">{lesson.course.title} · {lesson.concept}</p>
-        <h1>{lesson.title}</h1>
-        {lesson.intro.map(line => <p key={line}>{line}</p>)}
-        <p>{signInRequired ? 'Sign in and complete the earlier lessons to unlock this one.' : 'Complete the previous lesson to unlock this one.'}</p>
-        {signInRequired && <LessonSignIn primary />}
-        {error && <p role="status">{error}</p>}
-      </div>
+    <main className="reader pg-lesson-preview" aria-labelledby="locked-lesson-title">
+      <nav className="reader-bar" aria-label="Course navigation">
+        <a className="toy-btn small" href="/meadow"><ArrowLeft size={15} /> Coding Foundations</a>
+      </nav>
+      <article className="pg-lesson-preview-card">
+        <div className="pg-lesson-preview-copy">
+          <p className="pg-course-meta">{theme.name} · Lesson {lessonIndex + 1} of {lessons.length}</p>
+          <h1 id="locked-lesson-title">{lesson.title}</h1>
+          <p className="pg-lesson-preview-concept">{lesson.concept}</p>
+          <div className="pg-lesson-preview-description">
+            {lesson.intro.map(line => <p key={line}>{line}</p>)}
+          </div>
+          <section className="pg-lesson-unlock" aria-labelledby="lesson-unlock-title">
+            <Lock className="pg-lesson-unlock-icon" size={18} aria-hidden="true" />
+            <div>
+              <h2 id="lesson-unlock-title">Lesson locked</h2>
+              {signInRequired ? (
+                <p>{next ? 'The first two lessons are playable as a guest. Sign in to continue from lesson 3.'
+                  : 'Sign in to keep your stars and continue from lesson 3.'}</p>
+              ) : (
+                <p>Finish <strong>{previous.title}</strong> to unlock this lesson.</p>
+              )}
+              <div className="pg-lesson-unlock-actions">
+                {next && <a className="toy-btn lime" href={`/meadow/lessons/${next.id}`}>
+                  Play {next.title} <ArrowRight size={17} aria-hidden="true" />
+                </a>}
+                {signInRequired && <LessonSignIn primary={!next} />}
+              </div>
+              {error && <p role="status">{error}</p>}
+            </div>
+          </section>
+        </div>
+        <div className="pg-lesson-preview-art" style={{ background: theme.sky }} aria-hidden="true">
+          <CourseWorldArt index={courses.indexOf(lesson.course)} />
+        </div>
+      </article>
     </main>
   </div>
 }
@@ -54,7 +84,7 @@ function CourseOverview({ stars, error, registered }: { stars: Record<string, nu
   const totalStars = Object.values(stars).reduce((sum, value) => sum + value, 0)
   const completedLessons = lessons.filter(({ id }) => (stars[id] ?? 0) > 0).length
   const trialComplete = !registered && lessons.slice(0, guestLessonCount).every(({ id }) => stars[id] > 0)
-  const resumeLesson = lessons.find(({ id }) => !stars[id] && unlockedLesson(id)) ?? lessons[0]
+  const resumeLesson = nextUnfinishedLesson(stars, registered) ?? lessons[0]
   const [lastLesson] = useState(() => {
     const saved = localStorage.getItem(lessonKey)
     return lessons.find(({ id }) => id === saved && unlockedLesson(id)) ?? resumeLesson

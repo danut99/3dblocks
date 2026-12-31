@@ -219,16 +219,16 @@ Every course takes place in its **own world**, with its own look, gear for your 
 | 4 | 🌙 Night Forest | **Events**: when … happens | lantern | `when I bump into something`, `when I collect something`, glowing fireflies and mushrooms |
 | 5 | 🌾 Harvest Farm | **Variables**: counting & memory | straw hat | `set` / `change count`, `harvest`, `say count`, a live **count** box on screen |
 | 6 | 🏔️ Snowy Peaks | **Functions**: your own blocks | scarf | `define step up` + call it, **slippery ice** that slides you |
-| 7 | 🚀 Space Station | **Blocks → Python** | space helmet | a live **Python panel** (`main.py`) that highlights the running line |
+| 7 | 🚀 Space Station | **Blocks → JavaScript** | space helmet | a live **JavaScript panel** (`main.js`) that highlights the running line |
 
 The **Worlds** button opens **Coding Foundations**, with the course map and the selected world's lessons. On small screens, a world picker sits above the lessons.
 Finishing a world shows a **“World complete”** screen with the next world as a teaser (“New world unlocked”).
 
 ### Modes
 
-- **Code**: drag blocks from the always-open flyout and snap them under **“when ▶ Run is pressed”**, then press **Run**.
+- **Code**: drag blocks from the always-open flyout and snap them under **“on ▶ Run”**, then press **Run**.
   - The coder walks, turns, jumps, slides, waits, plants, harvests, scans, bumps and talks.
-  - The block being run is highlighted, and so is the matching line in the Python panel.
+  - The block being run is highlighted, and so is the matching line in the JavaScript panel.
   - Controls: Stop, Reset, and speed (1×, 2×, ½×).
 - **Build** (Atelier projects): pick a world, then place that world’s items (apples, shells, plant spots, batteries, crates, lasers, fireflies, mushrooms, carrots, gifts, ice, snowmen, stars, asteroids) plus a flag and the start tile.
 
@@ -266,7 +266,7 @@ Each lesson only shows the blocks it teaches.
 | Night Forest | Bump and turn · Firefly garden |
 | Farm | Exactly three (3 maps) · Market report (3 maps) |
 | Snowy Peaks | Teach a new move · Slippery slope |
-| Space | Hello, Python · for loops · Rover brain |
+| Space | Hello, JavaScript · for loops · Rover brain |
 
 Each lesson has:
 - a card with *what you’ll learn*, the goals and a hint;
@@ -333,11 +333,11 @@ src/
     sfx.ts              synthesized sound effects + mute
 
   playground/           Interactive courses
-    Playground.tsx      UI: lesson card, controls, results, world-complete, Python panel, count box, build tools
+    Playground.tsx      UI: lesson card, controls, results, world-complete, JavaScript panel, count box, build tools
     Scene.tsx           3D grid island per world: scenery, items, lasers, explorer animation + scan cone
     themes.ts           the 7 worlds: sky, colours, lighting, gear
     CourseMap.tsx       the archipelago course map
-    codeBlocks.ts       Blockly blocks, per-lesson toolbox, workspace → program, program → Python
+    codeBlocks.ts       Blockly blocks, per-lesson toolbox, workspace → program, program → JavaScript
     interpreter.ts      pure step-by-step interpreter (events, ice, lasers, handlers, functions, loop guard)
     levels.ts           worlds, courses, lessons, ASCII maps, star rules
     playground.css      Playground-specific styles
@@ -391,5 +391,5 @@ On Blokvale Island, **Reset** asks before clearing the island blocks. Choose **K
 - Very slow devices step down quality levels but never fall back to the plain page automatically.
 - The phone layout (bottom-sheet drawers, tap to walk) exists but hasn't been fully tested on real devices.
 - Suggested next steps:
-  - More lessons per world, and typing real Python in the Space world.
+  - More lessons per world, and typing JavaScript in the Space world.
   - Accounts, progress sync, private groups, and public community discussions.

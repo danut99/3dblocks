@@ -42,9 +42,9 @@ export const searchPages: Record<string, SearchPage> = {
   },
   '/meadow': {
     title: 'Block Coding Lessons for Beginners | Blokvale',
-    description: 'Learn block coding in interactive 3D lessons. Guide your explorer through seven worlds, practice loops and logic, and see how blocks translate into Python.',
+    description: 'Learn block coding in interactive 3D lessons. Guide your explorer through seven worlds, practice loops and logic, and see how blocks translate into JavaScript.',
     heading: 'Coding Foundations',
-    intro: 'Learn block coding across seven 3D worlds, from your first code blocks to reading Python.',
+    intro: 'Learn block coding across seven 3D worlds, from your first code blocks to reading JavaScript.',
     links: [
       ['/', 'Back to the island'],
       ...courseLinks,

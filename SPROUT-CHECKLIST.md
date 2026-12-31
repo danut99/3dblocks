@@ -130,6 +130,9 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 31 December 2026 — Added a navy and chartreuse mark made of two interlocking shapes. The production build passed. Desktop Chrome at 1366 × 768 verified the header image, the link back to the homepage and the favicon URL and response.
   - 31 December 2026 — Used the logo as the B in both homepage wordmarks and aligned it with the lettering. Checked the desktop layout and homepage link in Chrome at 1366 × 768 and 1024 × 768, and checked the layout at 390 × 844.
 
+- [x] **3l. Give locked lessons a clear next step.** Show the lesson topic, the unlock requirement and a direct way to play the next available lesson or sign in.
+  - 1 January 2027 — Added a lesson card with world artwork, an unlock explanation and a direct link to the next playable lesson. In desktop Chromium at 1366 × 768, followed the link from Turn the corner to Hello, explorer, completed it and opened Turn the corner. At 390 × 844, checked the Apple snack preview for overflow and verified mock Google sign-in after the guest trial. The production build and first-lesson checks passed.
+
 ### 4. Prepare sharing for testers
 
 - [ ] **4a. Explain visibility before sharing.** Keep drafts private by default and explain that anyone with a shared link can open it before the player creates the link.
@@ -226,7 +229,8 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **7a. Give feedback about what happened.** Run the first lesson with one move. Acknowledge the step and encourage the player to count the remaining squares while the board stays visible.
   - 27 December 2026 — Added the keyboard sequence beside the first lesson instructions and an observation after one successful move. In desktop Chrome at 1366 × 768, used Enter, Up and Enter to snap in the move block, pressed Space on Run and saw the remaining-squares question with the board still visible.
 - [ ] **7b. Separate lesson constraints from optional scores.** Keep limits where they teach a concept. Celebrate a working solution before offering a fewer-block challenge.
-- [ ] **7c. Help players discover Python.** After the first solve, offer to show how the three movement blocks correspond to three `move()` calls.
+- [ ] **7c. Help players discover JavaScript.** After the first solve, offer to show how the three movement blocks correspond to three `move();` calls.
+  - 1 January 2027 — The JavaScript preview is available from the program drawer. The prompt after the first solve remains open.
 - [x] **7d. Run every move in the first Meadow lesson.** Judge success by where the explorer finishes and explain when they overshoot the flag.
   - 25 December 2026 — In desktop Chrome at 1366 × 768, opened the lesson from the homepage and verified that four moves walked past the flag and failed, while three moves finished on it and passed.
 
@@ -247,6 +251,9 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 31 December 2026 — Added search copy, canonical URLs, social previews, homepage structured data, robots.txt and sitemap.xml. The production build and local HTTP checks passed for all three pages, both course aliases and both crawler files. Desktop Chromium at 1366 × 768 verified the homepage links into Arena and Coding Foundations and the page-title changes. Verify the live URLs and sitemap after deployment.
   - 31 December 2026 — Expanded the sitemap and crawlable HTML to 49 built-in pages, including all 20 Coding Foundations lessons, 13 Arena puzzles, two warm-ups, both expeditions and the legal pages. Locked lessons now show a public description at their own URL and keep the existing sign-in and progress requirements. The production build, first-lesson test, and HTTP checks for every canonical URL, seven aliases and robots.txt passed. Desktop Chromium at 1366 × 768 verified the locked lesson preview and back link, playable first lesson, gated Arena puzzle, Expeditions and Space Studio. Verify the live sitemap after deployment.
   - 1 January 2027 — Switched the canonical origin and repository links to https://blokvale.com. The production build passed. Verified all 49 sitemap URLs, canonical and social tags in 56 generated HTML files, homepage structured data and the sitemap URL in robots.txt. The live site still serves the earlier build. Verify the live sitemap and robots.txt after deployment.
+- [x] **9d. Show the app loading screen on refresh.** Keep static page content available when JavaScript is disabled.
+  - 1 January 2027 — Moved the static content into the JavaScript-disabled fallback. In desktop Chrome at 1366 × 768, delayed the app script during a hard refresh of Meadow, verified that only the loading screen appeared, then opened the first lesson. Checked the course alias with JavaScript disabled and verified the fallback and canonical tags in all 56 generated pages. The production build and first lesson test passed. Verify the live refresh after deployment.
+  - 1 January 2027 — Added a branded preloader with the Blokvale logo and an animated bar. In desktop Chrome at 1366 × 768, delayed the startup script and the Meadow bundle separately, verified the preloader in both phases, checked reduced motion and opened the first lesson. The JavaScript-disabled course alias, production build and first lesson test passed. Verify the live refresh after deployment.
 
 ### 10. Add reasons to revisit an island
 
@@ -281,11 +288,15 @@ Work down the list in priority order unless a task calls for a different focus. 
 - [x] **11k. Show Arena block-limit feedback independently.** Check the block budget for the current program and keep the finish goal tied to the run outcome.
   - 29 December 2026 — In desktop Chrome, ran the two-block Broken Bridge starter and verified that only the finish condition failed. A fourth block cleared the budget check and disabled Run. Restoring the starter brought the budget check back, and a three-block solve checked both conditions.
 
-- [x] **11l. Keep the Python close button reachable after a failed run.** Check that the result card leaves the Python panel usable on desktop.
+- [x] **11l. Keep the code preview close button reachable after a failed run.** Check that the result card leaves the preview usable on desktop.
   - 29 December 2026 — Aligned the Python panel with the desktop details panel. In Chrome at 1366 × 768 and 1024 × 768, opened Python, ran the Broken Bridge starter and verified that the close button remained clickable. Closed the panel with the failure result still on screen.
+  - 1 January 2027 — Added a high-contrast close button and positioned the JavaScript panel below the HUD. In desktop Chrome, verified the preview and close button at 1366 and 1024 px and closed the panel at 1024 px with the first lesson failure result still visible.
 
 - [x] **11m. Rotate the homepage island with a left-button drag.** Keep the chosen angle and allow visitors to use the homepage links.
   - 29 December 2026 — Let pointer input reach the island behind the intro and paused its automatic rotation after a manual turn. Verified the idle orbit, left drag in both directions, camera tilt, angle after release, right drag and the Play Arena link in desktop Chrome at 1366 × 768. Verified swipe rotation and pinch zoom in Chrome touch emulation at 390 × 844. The production build passed.
+
+- [x] **11n. Show JavaScript and keep the program drawer readable on narrow screens.**
+  - 1 January 2027 — Switched the preview to `main.js` and updated Space Station lesson copy. Verified line highlighting in desktop Chrome and checked generated loops, conditions, counters, functions and events with test game commands. Moved the loose-block warning outside the workspace and confirmed at 900, 390 and 320 px in Chrome that the full start label and JavaScript button fit and the preview opens and closes. Verify the deployed build after publishing.
 
 ## First playtest
 

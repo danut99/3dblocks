@@ -96,7 +96,7 @@ export const courses: Course[] = [
     lessons: [
       {
         id: 'hello', title: 'Hello, explorer', concept: 'Instructions',
-        intro: ['Every program starts with “when ▶ Run is pressed”. Snap blocks under it and they run in order.', 'Your explorer needs three steps to reach the flag.'],
+        intro: ['Every program starts with the “on ▶ Run” block. Snap blocks under it and they run in order.', 'Your explorer needs three steps to reach the flag.'],
         goals: { flag: true }, finishProgram: true, blocks: ['move'], par: 3,
         hint: 'Snap three “move forward” blocks under the yellow start block, then press Run.',
         map: parseMap(['.T...T.', '.......', '...F...', '.......', 'R.....R', '...^...', '.......']),
@@ -258,19 +258,19 @@ export const courses: Course[] = [
     ],
   },
   {
-    id: 'python', world: 'space', title: 'Blocks → Python', color: '#2c3a6b', learn: 'Real code', emoji: '🚀',
-    summary: 'Every block program is real code. Watch your blocks turn into Python line by line — the same language used by scientists and game makers.',
+    id: 'python', world: 'space', title: 'Blocks → JavaScript', color: '#2c3a6b', learn: 'Real code', emoji: '🚀',
+    summary: 'See how your blocks translate into JavaScript, the language used to make websites interactive.',
     lessons: [
       {
-        id: 'hellopy', title: 'Hello, Python', concept: 'Blocks are code',
-        intro: ['Open the Python panel: each block becomes one line of code.', 'Collect the stars and dock at the beacon. Watch the highlighted line as your rover runs.'],
+        id: 'hellopy', title: 'Hello, JavaScript', concept: 'Blocks are code',
+        intro: ['Open the JavaScript preview to see your movement blocks as function calls.', 'Collect the stars and dock at the beacon. Watch the highlighted line as your rover runs.'],
         goals: { flag: true, collect: true }, blocks: ['move', 'turn'], par: 6,
         hint: 'move, move, turn right, move, move, move.',
         map: parseMap(['.......', '..O....', '.......', '..*.*F.', '..*....', '..^....', '.......']),
       },
       {
-        id: 'forloop', title: 'for loops', concept: 'repeat → for i in range()',
-        intro: ['In Python, “repeat 5 times” is written “for i in range(5):”.', 'The indented lines are the inside of the loop.'],
+        id: 'forloop', title: 'for loops', concept: 'repeat → for loop',
+        intro: ['In JavaScript, “repeat 5 times” becomes “for (let i = 0; i < 5; i++)”.', 'The code inside the braces runs on each turn through the loop.'],
         goals: { flag: true, collect: true }, blocks: ['move', 'turn', 'repeat'], par: 2, limit: 3,
         hint: 'repeat 6 times → move forward.',
         map: parseMap(['...F...', '..O*O..', '..O.O..', '..O*O..', '..O.O..', '..O*O..', '..O^O..']),

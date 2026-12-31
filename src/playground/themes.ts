@@ -64,7 +64,7 @@ export const themes: Record<WorldId, Theme<WorldId>> = {
     gear: 'scarf', clouds: true,
   },
   space: {
-    id: 'space', name: 'Space Station', tagline: 'Where blocks become real Python.',
+    id: 'space', name: 'Space Station', tagline: 'Where blocks become JavaScript.',
     sky: 'radial-gradient(ellipse at 50% 30%, #2a2f6b 0%, #141838 55%, #070a1c 100%)', fog: '#0b0f26',
     hemi: ['#b9c4ff', '#2b2350', 1.1], sun: ['#e8ecff', 2.4],
     ground: '#454c72', rim: '#363c5e', cliff: ['#2c3150', '#20243e'], tiles: ['#5a6390', '#505885'], plate: '#2c3150', water: '#090c1f',

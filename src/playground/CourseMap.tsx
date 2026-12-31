@@ -8,6 +8,11 @@ const stops = [
   [11, 64], [23, 33], [37, 65], [50, 26], [63, 61], [76, 28], [89, 61],
 ]
 
+export function CourseWorldArt({ index }: { index: number }) {
+  return <span className="pg-map-world-art" aria-hidden="true"
+    style={{ '--sprite-x': `${(index % 4) * 100 / 3}%`, '--sprite-y': index < 4 ? '0%' : '100%' } as CSSProperties} />
+}
+
 export default function CourseMap({ selected, current, stars, unlocked, onSelect }: {
   selected: string; current: string; stars: Record<string, number>; unlocked: (course: Course) => boolean; onSelect: (id: string) => void
 }) {
@@ -32,10 +37,9 @@ export default function CourseMap({ selected, current, stars, unlocked, onSelect
             <button type="button" key={course.id} className="pg-map-world" aria-pressed={active}
               aria-current={current === course.id ? 'step' : undefined}
               aria-label={`${name}, ${open ? `${got} of ${total} stars` : 'locked'}`}
-              style={{ '--world-x': `${x}%`, '--world-y': `${y}%`,
-                '--sprite-x': `${(index % 4) * 100 / 3}%`, '--sprite-y': index < 4 ? '0%' : '100%' } as CSSProperties}
+              style={{ '--world-x': `${x}%`, '--world-y': `${y}%` } as CSSProperties}
               onClick={() => onSelect(course.id)}>
-              <span className="pg-map-world-art" aria-hidden="true" />
+              <CourseWorldArt index={index} />
               <span className="pg-map-world-label">
                 <strong>{name}</strong>
                 <small>{open ? <><Star size={12} /> {got}/{total}</> : <><Lock size={11} /> Locked</>}</small>

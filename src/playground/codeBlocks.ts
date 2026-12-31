@@ -42,7 +42,7 @@ export function registerCodeBlocks() {
   const statement = { previousStatement: null, nextStatement: null }
   const cond = { type: 'field_dropdown', name: 'COND', options: conditionMenu }
   Blockly.common.defineBlocksWithJsonArray([
-    { type: 'pg_start', message0: 'when ▶ Run is pressed %1 %2', args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }], style: 'events_blocks', tooltip: 'Your program starts here.' },
+    { type: 'pg_start', message0: 'on ▶ Run %1 %2', args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }], style: 'events_blocks', tooltip: 'Your program starts here.' },
     { type: 'pg_move', message0: 'move forward', ...statement, style: 'motion_blocks', tooltip: 'Walk one tile in the direction you face.' },
     { type: 'pg_turn', message0: 'turn %1', args0: [{ type: 'field_dropdown', name: 'DIR', options: [['right ↻', 'right'], ['left ↺', 'left']] }], ...statement, style: 'motion_blocks', tooltip: 'Turn on the spot — you don’t move.' },
     { type: 'pg_jump', message0: 'jump over', ...statement, style: 'motion_blocks', tooltip: 'Leap two tiles, over a rock, crate or water.' },
@@ -196,64 +196,74 @@ export function toProgram(workspace: Blockly.Workspace): Program {
 export const looseBlocks = (workspace: Blockly.Workspace) =>
   workspace.getTopBlocks(false).filter((block) => !hats.includes(block.type) && !block.isInsertionMarker()).length
 
-/* ---------- Blocks → Python ---------- */
+/* ---------- Blocks → JavaScript ---------- */
 
-const py = (name: string) => name.replace(/\W+/g, '_').toLowerCase()
-const pyCondition: Record<Condition, string> = {
-  path_ahead: 'path_ahead()', blocked_ahead: 'blocked_ahead()', rock_ahead: 'rock_ahead()', crate_ahead: 'crate_ahead()',
-  laser_ahead: 'laser_ahead()', apple_ahead: 'item_ahead()', path_left: 'path_left()', path_right: 'path_right()', carrot_here: 'carrot_here()',
-  gap_ahead: 'gap_ahead()',
-  switch_here: 'switch_here()', mirror_ahead: 'mirror_ahead()',
+const jsName = (name: string) => name.replace(/[ _]+([a-z])/g, (_, letter: string) => letter.toUpperCase())
+const jsCondition: Record<Condition, string> = {
+  path_ahead: 'pathAhead()', blocked_ahead: 'blockedAhead()', rock_ahead: 'rockAhead()', crate_ahead: 'crateAhead()',
+  laser_ahead: 'laserAhead()', apple_ahead: 'itemAhead()', path_left: 'pathLeft()', path_right: 'pathRight()', carrot_here: 'carrotHere()',
+  gap_ahead: 'gapAhead()', switch_here: 'switchHere()', mirror_ahead: 'mirrorAhead()',
 }
 
-export type PythonLine = { text: string; id?: string; kind?: 'comment' | 'keyword' }
+type JavaScriptLine = { text: string; id?: string; kind?: 'comment' | 'keyword' }
 
-/** Translates a program into beginner-friendly Python, remembering which block made each line. */
-export function toPython(program: Program): PythonLine[] {
-  const lines: PythonLine[] = []
-  const emit = (depth: number, text: string, id?: string, kind?: PythonLine['kind']) => lines.push({ text: '    '.repeat(depth) + text, id, kind })
+/** Translates a program into JavaScript, keeping block IDs for the live highlight. */
+export function toJavaScript(program: Program): JavaScriptLine[] {
+  const lines: JavaScriptLine[] = []
+  let usesCount = false
+  const emit = (depth: number, text: string, id?: string, kind?: JavaScriptLine['kind']) => lines.push({ text: '  '.repeat(depth) + text, id, kind })
+  const emitCount = (depth: number, text: string, id: string) => {
+    usesCount = true
+    emit(depth, text, id)
+  }
+  const scope = (depth: number, opening: string, id: string, nodes: Node[], closing = '}') => {
+    emit(depth, opening, id, 'keyword')
+    block(nodes, depth + 1)
+    emit(depth, closing)
+  }
   const block = (nodes: Node[], depth: number) => {
-    if (!nodes.length) { emit(depth, 'pass'); return }
     for (const node of nodes) {
       switch (node.op) {
-        case 'move': emit(depth, 'move()', node.id); break
-        case 'jump': emit(depth, 'jump()', node.id); break
-        case 'wait': emit(depth, 'wait()', node.id); break
-        case 'plant': emit(depth, 'plant()', node.id); break
-        case 'harvest': emit(depth, 'harvest()', node.id); break
-        case 'bridge': emit(depth, 'deploy_bridge()', node.id); break
-        case 'warp': emit(depth, 'warp()', node.id); break
-        case 'beam': emit(depth, 'fire_beam()', node.id); break
-        case 'flipSwitch': emit(depth, 'flip_switch()', node.id); break
-        case 'rotateMirror': emit(depth, 'rotate_mirror()', node.id); break
-        case 'turn': emit(depth, `turn_${node.dir}()`, node.id); break
-        case 'say': emit(depth, `say(${JSON.stringify(node.text)})`, node.id); break
-        case 'sayCount': emit(depth, 'say(count)', node.id); break
-        case 'set': emit(depth, `count = ${node.value}`, node.id); break
-        case 'change': emit(depth, node.by >= 0 ? `count += ${node.by}` : `count -= ${-node.by}`, node.id); break
-        case 'call': emit(depth, `${py(node.name)}()`, node.id); break
-        case 'repeat': emit(depth, `for i in range(${node.times}):`, node.id, 'keyword'); block(node.body, depth + 1); break
-        case 'until': emit(depth, node.cond === 'at_flag' ? 'while not at_flag():' : 'while items_left():', node.id, 'keyword'); block(node.body, depth + 1); break
-        case 'untilCount': emit(depth, `while count != ${node.value}:`, node.id, 'keyword'); block(node.body, depth + 1); break
-        case 'ifCount': emit(depth, `if count == ${node.value}:`, node.id, 'keyword'); block(node.then, depth + 1); break
+        case 'move': case 'jump': case 'wait': case 'plant': case 'harvest': case 'warp': case 'flipSwitch': case 'rotateMirror':
+          emit(depth, `${node.op}();`, node.id); break
+        case 'bridge': emit(depth, 'deployBridge();', node.id); break
+        case 'beam': emit(depth, 'fireBeam();', node.id); break
+        case 'turn': emit(depth, node.dir === 'left' ? 'turnLeft();' : 'turnRight();', node.id); break
+        case 'say': emit(depth, `say(${JSON.stringify(node.text)});`, node.id); break
+        case 'sayCount': emitCount(depth, 'say(count);', node.id); break
+        case 'set': emitCount(depth, `count = ${node.value};`, node.id); break
+        case 'change': emitCount(depth, node.by >= 0 ? `count += ${node.by};` : `count -= ${-node.by};`, node.id); break
+        case 'call': emit(depth, `${jsName(node.name)}();`, node.id); break
+        case 'repeat': scope(depth, `for (let i = 0; i < ${node.times}; i++) {`, node.id, node.body); break
+        case 'until': scope(depth, node.cond === 'at_flag' ? 'while (!atFlag()) {' : 'while (itemsLeft()) {', node.id, node.body); break
+        case 'untilCount':
+          usesCount = true
+          scope(depth, `while (count !== ${node.value}) {`, node.id, node.body)
+          break
+        case 'ifCount':
+          usesCount = true
+          scope(depth, `if (count === ${node.value}) {`, node.id, node.then)
+          break
         case 'if':
-          emit(depth, `if ${pyCondition[node.cond]}:`, node.id, 'keyword')
-          block(node.then, depth + 1)
-          if (node.otherwise) { emit(depth, 'else:', undefined, 'keyword'); block(node.otherwise, depth + 1) }
+          scope(depth, `if (${jsCondition[node.cond]}) {`, node.id, node.then, node.otherwise ? '} else {' : '}')
+          if (node.otherwise) {
+            block(node.otherwise, depth + 1)
+            emit(depth, '}')
+          }
           break
       }
     }
   }
-  emit(0, '# Blokvale Python', undefined, 'comment')
+  emit(0, '// Blokvale JavaScript', undefined, 'comment')
   for (const [name, fn] of Object.entries(program.functions)) {
-    emit(0, `def ${py(name)}():`, fn.id, 'keyword')
-    block(fn.body, 1)
+    scope(0, `function ${jsName(name)}() {`, fn.id, fn.body)
     emit(0, '')
   }
-  if (program.onBump) { emit(0, '@on_bump', undefined, 'comment'); emit(0, 'def bumped():', program.onBump.id, 'keyword'); block(program.onBump.body, 1); emit(0, '') }
-  if (program.onCollect) { emit(0, '@on_collect', undefined, 'comment'); emit(0, 'def collected():', program.onCollect.id, 'keyword'); block(program.onCollect.body, 1); emit(0, '') }
-  emit(0, '# when ▶ Run is pressed', undefined, 'comment')
+  if (program.onBump) { scope(0, 'onBump(() => {', program.onBump.id, program.onBump.body, '});'); emit(0, '') }
+  if (program.onCollect) { scope(0, 'onCollect(() => {', program.onCollect.id, program.onCollect.body, '});'); emit(0, '') }
+  emit(0, '// When Run is pressed', undefined, 'comment')
   if (program.main.length) block(program.main, 0)
-  else emit(0, '# (snap blocks under the start block)', undefined, 'comment')
+  else emit(0, '// Snap blocks under the start block', undefined, 'comment')
+  if (usesCount) lines.splice(1, 0, { text: 'let count = 0;', kind: 'keyword' }, { text: '' })
   return lines
 }

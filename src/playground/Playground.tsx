@@ -21,7 +21,7 @@ import { characterLooks } from '../expeditions/islandProject'
 import { bridgeWorkspace } from './bridgeChallenge'
 import type { BridgeCommand, ChallengeDetails, ChallengeGuide, ChallengeWorld } from './bridgeChallenge'
 import type { ArenaChallenge } from './arena'
-import { codeTheme, looseBlocks, offerConditions, registerCodeBlocks, startState, toProgram, toPython, toolboxFor } from './codeBlocks'
+import { codeTheme, looseBlocks, offerConditions, registerCodeBlocks, startState, toProgram, toJavaScript, toolboxFor } from './codeBlocks'
 import LessonSignIn from './LessonSignIn'
 import { courseRank, isLessonUnlocked, lessonKey, requiresLessonAccount } from './courseProgress'
 import { countBlocks, createWorld, execute } from './interpreter'
@@ -113,6 +113,7 @@ export default function Playground(props: Props) {
   const projectWorkspace = project?.workspace
   const draftId = canEdit ? props.project.id : null
   const host = useRef<HTMLDivElement>(null)
+  const hud = useRef<HTMLElement>(null)
   const drawer = useRef<HTMLElement>(null)
   const details = useRef<HTMLElement>(null)
   const binRef = useRef<HTMLButtonElement>(null)
@@ -164,11 +165,12 @@ export default function Playground(props: Props) {
   }, [])
   const [bubble, setBubble] = useState<string | null>(null)
   const [compost, setCompost] = useState<CompostState>('idle')
+  const [hudInset, setHudInset] = useState(104)
   const [drawerWidth, setDrawerWidth] = useState(0)
   const [detailsWidth, setDetailsWidth] = useState(0)
   const [muted, setMutedState] = useState(isMuted)
   const [confetti, setConfetti] = useState(0)
-  const [pythonOpen, setPythonOpen] = useState(false)
+  const [codeOpen, setCodeOpen] = useState(false)
   // Keeps the latest cells reachable from the async runner without re-running it.
   const cellsRef = useRef(cells)
   cellsRef.current = cells
@@ -201,7 +203,7 @@ export default function Playground(props: Props) {
   const blockCount = countBlocks(program)
   const usesCount = isSandbox ? sandbox.world === 'farm' : lesson.blocks.includes('set')
   const hasLasers = Object.values(maps[testing ?? variant]?.cells ?? map.cells).some((cell) => cell === 'laser' || cell === 'laserB')
-  const python = useMemo(() => toPython(program), [program])
+  const javaScript = useMemo(() => toJavaScript(program), [program])
 
   const registered = isCourse && props.registered
   const unlockedCourse = (entry: Course) => isLessonUnlocked(entry.lessons[0]?.id ?? '', stars, registered)
@@ -231,7 +233,7 @@ export default function Playground(props: Props) {
     localStorage.setItem(lessonKey, lessonId)
     trackPlaytest('lesson_opened', lessonId)
   }, [isCourse, lessonId])
-  useEffect(() => { setPythonOpen(isCourse && course.id === 'python') }, [isCourse, course.id])
+  useEffect(() => { setCodeOpen(isCourse && course.world === 'space') }, [isCourse, course.id])
 
   // Lasers keep blinking while you plan, so you can see their rhythm.
   useEffect(() => {
@@ -318,15 +320,18 @@ export default function Playground(props: Props) {
   useEffect(() => {
     const element = drawer.current
     if (!element) return
+    const header = hud.current
     const sidePanel = isArena ? details.current : null
     const measure = () => {
       const compact = window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 540px)').matches
+      if (header) setHudInset(header.offsetTop + header.offsetHeight + 14)
       setDrawerWidth(building || compact ? 0 : element.getBoundingClientRect().width + 16)
       setDetailsWidth(sidePanel && window.innerWidth > 1100 ? sidePanel.getBoundingClientRect().width + 16 : 0)
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
+    if (header) observer.observe(header)
     if (sidePanel) observer.observe(sidePanel)
     window.addEventListener('resize', measure)
     return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
@@ -382,14 +387,14 @@ export default function Playground(props: Props) {
     if (!ws || running) return
     if ((isCourse || isArena) && window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 540px)').matches) {
       setLessonOpen(false)
-      setPythonOpen(false)
+      setCodeOpen(false)
     }
     sfx.click()
     setResult(null)
     const current = toProgram(ws)
     const blocks = countBlocks(current)
     if (!current.main.length) {
-      setResult({ success: false, title: 'Nothing to run yet', message: 'Drag blocks from the left and snap them under “when ▶ Run is pressed”.', stars: 0, blocks: 0, first: false })
+      setResult({ success: false, title: 'Nothing to run yet', message: 'Drag blocks from the left and snap them under “on ▶ Run”.', stars: 0, blocks: 0, first: false })
       return
     }
     if (lesson.limit && blocks > lesson.limit) {
@@ -620,8 +625,8 @@ export default function Playground(props: Props) {
   }
 
   return (
-    <div className={`lp-app pg-app world-${theme.id}${isCourse || isArena ? ' pg-activity' : ''}${building ? ' building' : ''}${pythonOpen ? ' python-open' : ''}`}
-      style={{ '--drawer': `${drawerWidth}px`, '--course': accent } as CSSProperties}>
+    <div className={`lp-app pg-app world-${theme.id}${isCourse || isArena ? ' pg-activity' : ''}${building ? ' building' : ''}`}
+      style={{ '--hud-inset': hudInset + 'px', '--drawer': `${drawerWidth}px`, '--course': accent } as CSSProperties}>
       <div className="lp-stage" style={{ background: theme.sky }}>
         {fontsReady && (
           <Scene guides={friend?.details?.guides} theme={theme} cells={cells} actor={actor} look={look} orbit={orbit} touchControls={isCourse || isArena} drawerWidth={drawerWidth} detailsWidth={detailsWidth} building={building}
@@ -639,7 +644,7 @@ export default function Playground(props: Props) {
       </section>}
       <div ref={bubbleRef} className={`pg-bubble${bubble ? ' on' : ''}`} aria-live="polite"><span>{bubble}</span></div>
 
-      <header className="hud-top">
+      <header ref={hud} className="hud-top">
         <div className="hud-left">
           <a className="toy-btn brand-pill" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }} title="Back to the island">
             <span className="brand-dot"><Sprout size={16} strokeWidth={2.6} /></span>Blokvale<b>.</b>
@@ -687,13 +692,13 @@ export default function Playground(props: Props) {
         <div className="drawer-head">
           <span className="drawer-title"><Puzzle size={17} /> {readOnly ? 'Project program' : 'Your program'}</span>
           <span className={`pg-count${overLimit ? ' over' : ''}`}>{blockCount}{lesson.limit ? ` / ${lesson.limit}` : ''} blocks</span>
-          <button type="button" className={`toy-btn small${pythonOpen ? ' pressed' : ''}`} onClick={() => setPythonOpen((open) => !open)} title="See your program as Python">
-            <Code2 size={14} /> Python
+          <button type="button" className={`toy-btn small pg-code-toggle${codeOpen ? ' pressed' : ''}`} onClick={() => setCodeOpen((open) => !open)} title="See your program as JavaScript" aria-pressed={codeOpen}>
+            <Code2 size={14} /> JavaScript
           </button>
         </div>
+        {loose > 0 && !running && <p className="pg-loose">Loose blocks don’t run. Snap them under a start, event or “define” block.</p>}
         <div className="lp-blockly-wrap">
           <div ref={host} className="lp-blockly pg-blockly" />
-          {loose > 0 && !running && <p className="pg-loose">Loose blocks don’t run — snap them under a start, event or “define” block.</p>}
           <div className="lp-dock" role="toolbar" aria-label="Editor tools">
             {!readOnly && <><button type="button" title="Undo" aria-label="Undo" onClick={() => workspace.current?.undo(false)}><Undo2 size={16} /></button>
               <button type="button" title="Redo" aria-label="Redo" onClick={() => workspace.current?.undo(true)}><Redo2 size={16} /></button><i /></>}
@@ -708,12 +713,12 @@ export default function Playground(props: Props) {
         </div>
       </section>
 
-      {pythonOpen && !building && (
-        <section className="pg-python" aria-label="Your program in Python">
-          <header><Code2 size={15} /> <strong>main.py</strong><span>{isCourse && course.id === 'python' ? 'This is real Python!' : 'Your blocks as Python'}</span>
-            <button type="button" className="card-close" aria-label="Close Python" onClick={() => setPythonOpen(false)}><X size={14} /></button>
+      {codeOpen && !building && (
+        <section className="pg-code" aria-label="Your program in JavaScript">
+          <header><Code2 size={15} aria-hidden="true" /> <strong>main.js</strong>
+            <button type="button" className="pg-code-close" aria-label="Close JavaScript preview" onClick={() => setCodeOpen(false)}><X size={14} /></button>
           </header>
-          <pre>{python.map((line, i) => (
+          <pre>{javaScript.map((line, i) => (
             <code key={i} className={`${line.kind ?? ''}${line.id && line.id === activeId ? ' active' : ''}`}><i>{i + 1}</i>{line.text || ' '}</code>
           ))}</pre>
         </section>
@@ -807,7 +812,7 @@ export default function Playground(props: Props) {
       <button type="button" className={'toy-btn pg-lesson-toggle' + (lessonOpen ? ' lime pg-show-blocks' : '')}
         aria-expanded={lessonOpen} aria-controls={lessonOpen ? 'pg-activity-details' : undefined}
         onClick={() => {
-          setPythonOpen(false)
+          setCodeOpen(false)
           setLessonOpen(!lessonOpen)
         }}>
         {lessonOpen ? <><Puzzle size={16} /> {readOnly ? 'View code' : 'Open blocks'}</>
