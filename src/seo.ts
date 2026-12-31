@@ -2,7 +2,7 @@ import { expeditionPath, expeditions } from './expeditions/maps'
 import { arenaChallenges } from './playground/arena'
 import { lessons } from './playground/levels'
 
-const site = 'https://blokvale.pages.dev'
+const site = 'https://blokvale.com'
 const image = site + '/blokvale-logo.png'
 
 type SearchPage = {
