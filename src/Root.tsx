@@ -3,6 +3,7 @@ import LandingBuilder from './landing/LandingBuilder'
 import Preloader from './Preloader'
 import { expeditionIds } from './expeditions/maps'
 import { arenaChallenges } from './playground/arena'
+import { firstBuildPath } from './playground/buildBriefs'
 import { usePath } from './router'
 import { canonicalUrl, searchHead, searchPages, searchPath } from './seo'
 
@@ -30,6 +31,7 @@ export default function Root() {
   }, [search])
   const legalPage = path === '/privacy' ? 'privacy' : path === '/terms' ? 'terms' : null
   const atelier = /^\/atelier(?:\/([\w-]+)(\/reviews)?)?$/.exec(path)
+  const firstBuild = path === firstBuildPath
   const friend = /^\/(?:arena\/friends|challenges)(?:\/([\w-]+)(?:\/solutions\/([\w-]+))?)?$/.exec(path)
   const shared = /^\/projects\/([\w-]+)$/.exec(path)
   const arena = friend ? null : /^\/arena(?:\/([\w-]+))?$/.exec(path)
@@ -39,14 +41,14 @@ export default function Root() {
   const chart = path === '/expeditions'
   const meadowLesson = /^\/meadow\/lessons\/([\w-]+)$/.exec(path)
   const meadow = path === '/meadow' || path === '/meadow/courses' || path === '/playground' || meadowLesson
-  if (!legalPage && !friend && !meadow && !atelier && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase' && path !== '/spaces') return <LandingBuilder />
+  if (!legalPage && !friend && !meadow && !atelier && !firstBuild && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase' && path !== '/spaces') return <LandingBuilder />
   return (
     <Suspense fallback={<Preloader />}>
       {legalPage && <LegalPage page={legalPage} />}
       {friend?.[1] && <FriendChallenges key={path} challengeId={friend[1]} solveId={friend[2]} />}
       {meadow && <Meadow key={path} lessonId={meadowLesson?.[1]} />}
       {(arena || (friend && !friend[1])) && <Arena section={arena?.[1] === 'build' ? 'build' : 'puzzles'} challenge={challenge} />}
-      {atelier && <Atelier key={path} id={atelier[1]} reviews={!!atelier[2]} />}
+      {(atelier || firstBuild) && <Atelier key={path} id={atelier?.[1]} reviews={!!atelier?.[2]} firstBuild={firstBuild} />}
       {path === '/showcase' && <Showcase />}
       {path === '/spaces' && <SpaceStudio />}
       {shared && <SharedProject key={path} id={shared[1]} />}

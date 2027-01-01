@@ -22,6 +22,7 @@ export function exampleChecklist(map: IslandProjectMap) {
 }
 
 export const buildInvitePath = (id: string) => '/arena/build#example=' + id
+export const firstBuildPath = '/arena/build/pancake-run'
 type Goal = [IslandObject['kind'], number, string]
 export const starters: Record<string, Goal[]> = {
   'Garden retreat': [['tree', 2, 'Classic tree'], ['bench', 1, 'Bench'], ['flowers', 1, 'Wildflowers']],

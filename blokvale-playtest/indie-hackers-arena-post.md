@@ -2,7 +2,7 @@
 
 In my last post I shared Blokvale, a little 3D world where you snap a block into place and watch a gate appear. One commenter suggested giving players a missing bridge to fix. That idea became **Broken Bridge**, a warm-up puzzle in Quest Arena’s Sky Foundry.
 
-**[Try Broken Bridge](https://blokvale.pages.dev/arena/friends/broken-bridge)**
+**[Try Broken Bridge](https://blokvale.com/arena/friends/broken-bridge)**
 
 Your explorer starts at the edge of a platform. The flag is two tiles ahead, with a gap in between. The starter program tells your explorer to move forward twice. Hit **Run** to see what happens, then try to reach the flag by adding just one block. There’s a clue if you get stuck.
 
@@ -19,7 +19,7 @@ Your explorer starts at the edge of a platform. The flag is two tiles ahead, wit
 - **Prism Caverns** has beams and crystals. In **Kaleidoscope**, you turn mirrors to bounce a beam around obstacles.
 - **Meadow** has **Orchard Switchbacks**, where one program has to collect every apple on two winding trails.
 
-**[Explore Quest Arena](https://blokvale.pages.dev/arena)**
+**[Explore Quest Arena](https://blokvale.com/arena)**
 
 ### Make a puzzle for a friend
 
@@ -29,7 +29,7 @@ Sign in, open **Play with friends**, and choose **Create a challenge**. Pick a b
 
 Your friend can open the link, solve the puzzle, and send back their solution without an account. When they do, you can replay their program and see how they tackled the board you made.
 
-**[Play with friends](https://blokvale.pages.dev/arena#share)**
+**[Play with friends](https://blokvale.com/arena#share)**
 
 If you have two minutes, I’d love for you to try **Broken Bridge**. **After the first run, did you know what to change, or did you reach for the clue?** A one-line comment is plenty.
 
@@ -125,7 +125,7 @@ It’s too early to say what most people do with a shared link. Someone in this 
 
 ### haker99
 
-> Tried Broken Bridge and built a quick challenge of my own. That’s about all I had time for right now, though I really like how smooth the build flow is. Here s my level if anyone wants a shot: https://blokvale.pages.dev/arena/friends/67e04433-1d51-405c-a9da-bf9e72e6c226
+> Tried Broken Bridge and built a quick challenge of my own. That’s about all I had time for right now, though I really like how smooth the build flow is. Here s my level if anyone wants a shot: https://blokvale.com/arena/friends/67e04433-1d51-405c-a9da-bf9e72e6c226
 >
 > hint f puzzle: Why did the explorer refuse to deploy a bridge? Because 1 move to jump beats 2 moves to build, and the block budget is already judging them.
 

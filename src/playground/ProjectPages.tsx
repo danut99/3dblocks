@@ -15,7 +15,9 @@ import type { Actor } from './Scene'
 import { FriendDashboard } from './FriendChallenges'
 import ArenaSignIn, { arenaCreateChallengePath, arenaReturnKey } from './ArenaSignIn'
 import { bridgePuzzles } from './bridgeChallenge'
+import { briefs, firstBuildPath } from './buildBriefs'
 import friendCover from './assets/play-with-friends-panorama.webp'
+import pancakeBanner from './assets/pancake-run.jpg'
 import CloudProjects from './CloudProjects'
 import { getJamProject } from './IslandJam'
 import { arenaBestKey, arenaChallenges, canPlayArenaChallenge } from './arena'
@@ -25,7 +27,7 @@ import skyPreview from './assets/arena-sky.webp'
 import mirrorPreview from './assets/arena-mirror.webp'
 import crystalPreview from './assets/arena-crystal.webp'
 import meadowPreview from './assets/arena-meadow.webp'
-import { createDraft, createIslandDraft, deleteDraft, duplicateDraft, getDrafts, getSharedProject, getShowcase } from './projects'
+import { createDraft, createIslandDraft, deleteDraft, duplicateDraft, getDrafts, getSharedProject, getShowcase, openBuildDraft } from './projects'
 import type { IslandSharedProject, SharedProject, ShowcaseEntry } from './projects'
 import { arenaPuzzleThemes, themes } from './themes'
 import '../expeditions/islandEditor.css'
@@ -65,7 +67,7 @@ const timeAgo = (time?: number) => {
 
 const templateIcons = { 'blank-island': Sprout, 'lantern-marsh': Flame, cloudgarden: Wind } as const
 
-export function Atelier({ id, reviews }: { id?: string; reviews?: boolean }) {
+export function Atelier({ id, reviews, firstBuild }: { id?: string; reviews?: boolean; firstBuild?: boolean }) {
   const [drafts, setDrafts] = useState(() => [...getDrafts()].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)))
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -88,13 +90,29 @@ export function Atelier({ id, reviews }: { id?: string; reviews?: boolean }) {
     catch { setError('This browser could not copy the project.') }
   }
   useEffect(() => {
+    if (firstBuild && !created.current) {
+      created.current = true
+      try {
+        const draft = openBuildDraft(briefs[0])
+        navigate('/atelier/' + draft.id, true)
+      } catch {
+        setError('This browser could not save your build. Check that browser storage is available and try again.')
+      }
+    }
     if (!reviews && isIslandTemplate(id) && !created.current) {
       created.current = true
       openNew(id, true)
     }
-  }, [id, reviews])
+  }, [firstBuild, id, reviews])
 
   const draft = drafts.find((entry) => entry.id === id)
+  if (firstBuild) return <ProjectPage title={briefs[0].title}>
+    <p role={error ? 'alert' : 'status'}>{error || 'Opening your build…'}</p>
+    {error && <div className="card-ctas">
+      <a className="toy-btn lime" href={firstBuildPath}>Try again</a>
+      <a className="toy-btn" href="/arena/build">Browse Build Challenges</a>
+    </div>}
+  </ProjectPage>
   if (reviews) return draft?.version === 2 && draft.challenge
     ? <BuildChallengeInbox title={draft.title} challenge={draft.challenge} />
     : <ProjectPage title="Submissions"><p role="alert">This challenge draft is unavailable in this browser.</p>
@@ -128,10 +146,27 @@ export function Atelier({ id, reviews }: { id?: string; reviews?: boolean }) {
       </div>
     </ProjectPage>
   )
-  if (id) return (
+  if (isIslandTemplate(id)) return (
     <ProjectPage title="Atelier">
-      <p role={error || !isIslandTemplate(id) ? 'alert' : 'status'}>{error || (isIslandTemplate(id) ? 'Opening a new island…' : 'This project is unavailable on this device.')}</p>
+      <p role={error ? 'alert' : 'status'}>{error || 'Opening a new island…'}</p>
       <button className="toy-btn" type="button" onClick={() => navigate('/atelier', true)}><FolderOpen size={16} /> My Projects</button>
+    </ProjectPage>
+  )
+  if (id) return (
+    <ProjectPage title="This project isn’t on this device">
+      <p className="project-lead">Atelier drafts are saved in the browser where you build them. Reopen this link there, or ask the creator for a share link.</p>
+      <section className="project-card atelier-recovery" aria-labelledby="atelier-recovery-title">
+        <img src={pancakeBanner} alt="" width={960} height={540} />
+        <div className="project-card-body">
+          <h2 id="atelier-recovery-title">{briefs[0].title}</h2>
+          <p>Help Pip get flour for breakfast. Build his cottage, a market stall, and a road that connects them.</p>
+          <div className="card-ctas">
+            <a className="toy-btn lime" href={firstBuildPath}>Try the build challenge <ArrowRight size={16} /></a>
+            <a className="toy-btn" href="/arena/build">Browse Build Challenges</a>
+          </div>
+        </div>
+      </section>
+      <a className="toy-btn small" href="/atelier"><FolderOpen size={16} /> My Projects</a>
     </ProjectPage>
   )
   return (

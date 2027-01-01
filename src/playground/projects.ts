@@ -1,6 +1,7 @@
 import { sandboxLesson } from './levels'
 import type { MapDef, WorldId } from './levels'
 import type { BuildBrief } from './buildBriefs'
+import { currentBrief, startBuild } from './buildBriefs'
 import type { IslandProjectMap } from '../expeditions/islandProject'
 import type { ExpeditionId } from '../expeditions/maps'
 import { cloud } from '../cloud'
@@ -55,6 +56,15 @@ export function createDraft(source?: ProjectSnapshot) {
 
 export const createIslandDraft = (title: string, map: IslandProjectMap, options?: Pick<IslandDraft, 'space' | 'importedSpace' | 'brief' | 'challenge'>) =>
   addDraft({ version: 2 as const, title, map, ...options })
+
+export function findBuildDraft(brief: BuildBrief, drafts = getDrafts()) {
+  const key = JSON.stringify(brief)
+  return drafts.find(item => item.version === 2 && item.brief && JSON.stringify(currentBrief(item.brief)) === key)
+}
+
+export function openBuildDraft(brief: BuildBrief) {
+  return findBuildDraft(brief) ?? createIslandDraft(brief.title, startBuild(brief), { brief })
+}
 
 export function updateDraft(id: string, changes: Partial<Pick<Draft, 'title' | 'map' | 'workspace'>>) {
   const drafts = getDrafts()

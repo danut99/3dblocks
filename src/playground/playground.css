@@ -312,6 +312,19 @@
 .project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 18px; list-style: none; padding: 0; margin: 24px 0; }
 .project-grid:empty { display: none; }
 .project-lead { max-width: 56ch !important; margin: 0 0 6px; font-size: 18px !important; font-weight: 600; line-height: 1.5; }
+.atelier-recovery {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  margin: 24px 0 20px;
+  overflow: hidden;
+}
+.atelier-recovery > img { display: block; width: 100%; height: 100%; min-height: 200px; object-fit: cover; }
+.atelier-recovery .project-card-body { padding: clamp(18px, 3vw, 32px); }
+@media (max-width: 650px) {
+  .atelier-recovery { grid-template-columns: 1fr; }
+  .atelier-recovery > img { height: auto; min-height: 0; aspect-ratio: 16 / 9; }
+}
 .project-card { overflow: hidden; min-width: 0; background: #fffaf0; border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: 3px 4px 0 var(--ink); transition: transform .16s ease, box-shadow .16s ease; }
 .project-grid > .project-card:hover { transform: translateY(-3px); box-shadow: 4px 7px 0 var(--ink); }
 .project-preview { position: relative; display: grid; min-height: 100px; place-items: center; overflow: hidden; border-bottom: 2.5px solid var(--ink); font-size: 46px; }

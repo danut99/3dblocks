@@ -2,7 +2,7 @@
 
 A few of you asked for a link after my last post. Here it is. **Blokvale** is a little 3D world where you learn to code by snapping blocks together and seeing what they do.
 
-**[Try the Blokvale demo](https://blokvale.pages.dev/)**
+**[Try the Blokvale demo](https://blokvale.com/)**
 
 ![The Blokvale welcome island, with options to explore, start coding lessons, or create an island](https://i.imgur.com/YZtrf2U.png)
 

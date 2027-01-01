@@ -1,13 +1,12 @@
 import { Check, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { briefs, buildInvitePath, exampleChecklist, readBrief } from './buildBriefs'
+import { briefs, buildInvitePath, buildScoreKey, exampleChecklist, firstBuildPath, readBrief } from './buildBriefs'
 import type { BuildBrief } from './buildBriefs'
-import { createIslandDraft, getDrafts, getSharedProject } from './projects'
+import { createIslandDraft, findBuildDraft, getDrafts, getSharedProject, openBuildDraft } from './projects'
 import type { IslandDraft, IslandSharedProject } from './projects'
 import { islandTemplate } from '../expeditions/islandProject'
 import type { IslandProjectMap } from '../expeditions/islandProject'
 import IslandThumb from '../expeditions/IslandThumb'
-import { buildScoreKey, currentBrief, startBuild } from './buildBriefs'
 import { navigate } from '../router'
 import pancakeBanner from './assets/pancake-run.jpg'
 import boatBanner from './assets/midnight-boat.jpg'
@@ -78,8 +77,7 @@ export default function BuildChallenges() {
   }
   function open(brief: BuildBrief) {
     try {
-      const existing = drafts.find(item => item.version === 2 && item.brief && JSON.stringify(currentBrief(item.brief)) === JSON.stringify(brief))
-      const draft = existing ?? createIslandDraft(brief.title, startBuild(brief), { brief })
+      const draft = openBuildDraft(brief)
       navigate('/atelier/' + draft.id)
     } catch { setError('Could not save your challenge. Free up browser storage and try again.') }
   }
@@ -122,7 +120,7 @@ export default function BuildChallenges() {
     </section>}
     <ul className={invite && !reference ? "project-grid" : "project-grid build-story-list"}>
       {(invite ? [invite] : briefs).map((brief, index) => {
-        const draft = drafts.find(item => item.version === 2 && item.brief && JSON.stringify(currentBrief(item.brief)) === JSON.stringify(brief))
+        const draft = findBuildDraft(brief, drafts)
         const best = draft && Number(localStorage.getItem(buildScoreKey(draft.id, brief)))
         const solved = !invite && Number.isFinite(best) && Number(best) > 0
         return <li className={invite && !reference ? "project-card" : "project-card build-story-card"} key={brief.title}>
@@ -131,7 +129,9 @@ export default function BuildChallenges() {
             {invite && !reference && <h2>{brief.title}</h2>}
             <p>{brief.description}</p>
             <div className="build-story-actions">
-              <button className="toy-btn lime" onClick={() => open(brief)}>{solved ? 'Edit build' : draft ? 'Resume build' : invite ? 'Start building' : 'Start story'}</button>
+              {!invite && brief === briefs[0]
+                ? <a className="toy-btn lime" href={firstBuildPath}>{solved ? 'Edit build' : draft ? 'Resume build' : 'Start story'}</a>
+                : <button className="toy-btn lime" onClick={() => open(brief)}>{solved ? 'Edit build' : draft ? 'Resume build' : invite ? 'Start building' : 'Start story'}</button>}
               {reference && <a className="toy-btn small" href={'/projects/' + reference.id} target="_blank" rel="noopener">Explore the example</a>}
               {solved && <div className="build-card-status">
                 <span className="build-solved"><Check size={14} aria-hidden="true" /> Solved</span>
