@@ -1,12 +1,11 @@
 import { lazy, Suspense, useLayoutEffect } from 'react'
-import LandingBuilder from './landing/LandingBuilder'
 import Preloader from './Preloader'
 import { expeditionIds } from './expeditions/maps'
 import { arenaChallenges } from './playground/arena'
-import { firstBuildPath } from './playground/buildBriefs'
-import { usePath } from './router'
+import { firstBuildPath, usePath } from './router'
 import { canonicalUrl, searchHead, searchPages, searchPath } from './seo'
 
+const LandingBuilder = lazy(() => import('./landing/LandingBuilder'))
 const FriendChallenges = lazy(() => import('./playground/FriendChallenges'))
 const LegalPage = lazy(() => import('./legal/LegalPage'))
 const Meadow = lazy(() => import('./playground/Meadow'))
@@ -41,9 +40,11 @@ export default function Root() {
   const chart = path === '/expeditions'
   const meadowLesson = /^\/meadow\/lessons\/([\w-]+)$/.exec(path)
   const meadow = path === '/meadow' || path === '/meadow/courses' || path === '/playground' || meadowLesson
-  if (!legalPage && !friend && !meadow && !atelier && !firstBuild && !shared && !arena && !jamEntry && !expedition && !chart && path !== '/showcase' && path !== '/spaces') return <LandingBuilder />
+  const landing = !legalPage && !friend && !meadow && !atelier && !firstBuild && !shared && !arena && !jamEntry &&
+    !expedition && !chart && path !== '/showcase' && path !== '/spaces'
   return (
     <Suspense fallback={<Preloader />}>
+      {landing && <LandingBuilder />}
       {legalPage && <LegalPage page={legalPage} />}
       {friend?.[1] && <FriendChallenges key={path} challengeId={friend[1]} solveId={friend[2]} />}
       {meadow && <Meadow key={path} lessonId={meadowLesson?.[1]} />}

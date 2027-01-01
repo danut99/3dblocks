@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { ArrowRight, BookOpen, Compass, Flag, Footprints, Puzzle, Sprout } from 'lucide-react'
 import { placeById, places } from '../world/places'
+import { nextStop } from './tutorial'
 import type { Cta, PlaceId } from '../world/places'
 import type { Point } from '../world/terrain'
 import type { IslandModel } from './blocks'
@@ -18,10 +19,6 @@ export type Tour = {
   phase: 'walk' | 'arrive' | 'build' | 'built' | 'enter'
   position: Point & { heading: number }
   fields?: BlockFields
-}
-
-export function nextStop(model: IslandModel): Stop | undefined {
-  for (const { id } of places) if (id !== 'gate' && !model.places[id]) return id
 }
 
 const tips: Record<Stop, [string, string, string?]> = {

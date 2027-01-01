@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import * as Blockly from 'blockly/core'
 import { Check } from 'lucide-react'
-import { paintChoices, paints, blokvaleTheme } from './blocks'
+import { paintChoices, blokvaleTheme } from './blocks'
+import { paints } from './islandModel'
 import type { PlaceOptions } from './blocks'
 
 export type ChangeField = (field: string, value: string) => void

@@ -1,0 +1,6 @@
+export * as Blockly from 'blockly/core'
+export { buildSequence, placeOfBlock, readModel, registerBlocks, blokvaleTheme, toolbox, typeOfPlace, workspaceState } from './blocks'
+export { CompostBin } from './compost'
+export { default as FirstGate } from './FirstGate'
+export { default as IslandTour } from './IslandTour'
+export { default as LifeTour } from './LifeTour'

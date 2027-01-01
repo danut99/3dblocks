@@ -3,21 +3,12 @@ import * as Blockly from 'blockly/core'
 import * as En from 'blockly/msg/en'
 import type { PlaceId } from '../world/places'
 import { placeById, places } from '../world/places'
+import { emptyIsland, type IslandModel } from './islandModel'
 
-export type CategoryId = 'learn' | 'community' | 'life'
-export type TimeOfDay = 'day' | 'sunset' | 'night'
-export type PlaceOptions = { text: string; color: string; count: number; flag: boolean }
-export type IslandModel = {
-  places: Partial<Record<PlaceId, { blockId: string; options: PlaceOptions }>>
-  life: { friends: number; butterflies: boolean; time: TimeOfDay; used: boolean }
-  loose: number
-}
+export type { IslandModel, PlaceOptions } from './islandModel'
 
 export const colors = { page: '#2f6b4f', learn: '#3f7fe0', community: '#e0603a', life: '#4f9e2c' }
 const outlines = { page: '#15301f', learn: '#1d4a99', community: '#9c3714', life: '#25600e' }
-export const paints: Record<string, string> = {
-  rainbow: '#f0703f', lime: '#8fd14f', coral: '#ff8a5b', sky: '#4f8ff0', sun: '#f2b632', lilac: '#a58bff',
-}
 const paint = (...names: string[]) => names.map((name) => [name, name])
 
 export const paintChoices = {
@@ -152,8 +143,6 @@ export function workspaceState(blocks: BlockState[]) {
   }
 }
 
-export const emptyIsland = (): IslandModel => ({ places: {}, life: { friends: 0, butterflies: false, time: 'day', used: false }, loose: 0 })
-
 export function readModel(workspace: Blockly.Workspace): IslandModel {
   const model = emptyIsland()
   model.loose = workspace.getTopBlocks(false).filter((block) => block.type !== 'is_island' && !block.isInsertionMarker()).length
@@ -188,8 +177,3 @@ export function placeOfBlock(workspace: Blockly.Workspace, id: string | null) {
   const block = id ? workspace.getBlockById(id) : null
   return block ? placeOfType(block.type) : null
 }
-
-export const goals = (model: IslandModel) => places.map((place) => ({
-  id: place.id, label: place.title, done: !!model.places[place.id], category: place.group as CategoryId,
-  hint: `Next stop: the ${place.title}. Snap its block from ${place.group === 'learn' ? 'Learn' : 'Community'} into the island.`,
-}))

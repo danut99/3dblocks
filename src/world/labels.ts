@@ -11,12 +11,17 @@ export const cream = '#fbf6e9'
 
 export type Draw = (ctx: CanvasRenderingContext2D, width: number, height: number) => void
 
-export function loadFonts() {
-  return Promise.all([
+export function loadMonoFont() {
+  return document.fonts.load(`600 24px ${fonts.mono}`).catch(() => undefined)
+}
+
+export function loadFonts({ mono = true } = {}) {
+  const uiFonts: Promise<FontFace[] | undefined>[] = [
     document.fonts.load(`800 64px ${fonts.display}`),
     document.fonts.load(`600 32px ${fonts.body}`),
-    document.fonts.load(`600 24px ${fonts.mono}`),
-  ]).catch(() => undefined)
+  ]
+  if (mono) uiFonts.push(loadMonoFont())
+  return Promise.all(uiFonts).catch(() => undefined)
 }
 
 export function canvasTexture(width: number, height: number, draw: Draw) {

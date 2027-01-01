@@ -6,7 +6,6 @@ import { blokvaleTheme, typeOfPlace } from './blocks'
 import type { Place, PlaceId } from '../world/places'
 import './firstGate.css'
 
-export const guideKey = 'sprout.firstGate.v1'
 export type Guide = {
   step: 'welcome' | 'drag' | 'name'
   name: string

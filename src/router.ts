@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 
+export const firstBuildPath = '/arena/build/pancake-run'
+
 export function navigate(path: string, replace = false) {
   if (path === window.location.pathname) return
   if (replace) window.history.replaceState(null, '', path)

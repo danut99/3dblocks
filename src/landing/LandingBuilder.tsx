@@ -2,22 +2,16 @@ import { defaultGateSign } from '../brand'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import * as Blockly from 'blockly/core'
+import type * as Blockly from 'blockly/core'
 import {
   ArrowRight, Award, BookOpen, Check, Compass, GraduationCap, Leaf, List, Lock, LocateFixed, Map as MapIcon, Menu, PanelLeftClose, Play, Puzzle,
   Recycle, Redo2, RotateCcw, Sparkle, Sprout, Square, Undo2, Users, Volume2, VolumeX, WandSparkles, X, ZoomIn, ZoomOut,
 } from 'lucide-react'
-import {
-  buildSequence, emptyIsland, goals, placeOfBlock, readModel, registerBlocks, blokvaleTheme, toolbox, typeOfPlace, workspaceState,
-} from './blocks'
-import type { CategoryId, IslandModel } from './blocks'
-import { CompostBin } from './compost'
-import FirstGate, { guideKey } from './FirstGate'
+import { emptyIsland, goals, type CategoryId, type IslandModel } from './islandModel'
+import { guideKey, nextStop, lifeSteps } from './tutorial'
 import HomeAccount from './HomeAccount'
 import type { BlockFields, Guide } from './FirstGate'
-import IslandTour, { nextStop } from './IslandTour'
 import type { Tour } from './IslandTour'
-import LifeTour, { lifeSteps } from './LifeTour'
 import type { LifeTourState } from './LifeTour'
 import type { CompostState } from './compost'
 import { navigate } from '../router'
@@ -26,7 +20,7 @@ import { savePlaytestCharacterName, trackMainIslandBuilding, trackPlaytest } fro
 import { defaultLook } from '../world/Avatar'
 import AvatarCreator from '../world/AvatarCreator'
 import type { Look } from '../world/Avatar'
-import { loadFonts } from '../world/labels'
+import { loadFonts, loadMonoFont } from '../world/labels'
 import Minimap from '../world/Minimap'
 import { facing, placeById, placeEntrance, places, spawn } from '../world/places'
 import type { Cta, Place, PlaceId } from '../world/places'
@@ -49,6 +43,8 @@ const categories: { id: CategoryId; icon: typeof Leaf }[] = [{ id: 'learn', icon
 const levels = [{ at: 0, name: 'Seed' }, { at: 2, name: 'Sprout' }, { at: 4, name: 'Bloom' }, { at: 6, name: 'Grove' }, { at: 8, name: 'Gardener' }]
 const confettiColors = ['#c5ef5a', '#ff8a5b', '#4f8ff0', '#f2b632', '#a58bff', '#fbf6e9']
 
+type WorkspaceAction = 'watch' | 'replay' | 'start' | 'finish-avatar'
+
 type Mode = 'build' | 'watch'
 type Tutorial = Guide | Tour | LifeTourState | null
 type SavedTutorial = (Omit<Guide, 'step'> & { step: Guide['step'] | 'choose' | 'built'; replay?: boolean })
@@ -59,8 +55,8 @@ function startWalk(model: IslandModel, player: PlayerState): Tour | null {
   const site = nextStop(model)
   return site ? { step: 'tour', site, phase: 'walk', position: positionOf(player) } : null
 }
-function savePractice(ws: Blockly.Workspace, tutorial: NonNullable<Tutorial>) {
-  localStorage.setItem(practiceKey, JSON.stringify({ blocks: Blockly.serialization.workspaces.save(ws), tutorial }))
+function savePractice(serialization: typeof Blockly.serialization, ws: Blockly.Workspace, tutorial: NonNullable<Tutorial>) {
+  localStorage.setItem(practiceKey, JSON.stringify({ blocks: serialization.workspaces.save(ws), tutorial }))
 }
 
 function restoreTutorial(saved: SavedTutorial, island: IslandModel, player: PlayerState): Tutorial {
@@ -122,6 +118,13 @@ function PlaceInfo({ place, onCta, onExplore }: { place: Place; onCta: (cta: Cta
 }
 
 export default function LandingBuilder() {
+  const [workspaceRequested, setWorkspaceRequested] = useState(() => (
+    [storageKey, practiceKey, guideKey].some(key => localStorage.getItem(key) !== null)
+  ))
+  const [tools, setTools] = useState<typeof import('./workspace') | null>(null)
+  const [workspaceReady, setWorkspaceReady] = useState(false)
+  const [workspaceError, setWorkspaceError] = useState(false)
+  const [workspaceAction, setWorkspaceAction] = useState<WorkspaceAction | null>(null)
   const host = useRef<HTMLDivElement>(null)
   const demoHost = useRef<HTMLDivElement>(null)
   const demoWorkspace = useRef<Blockly.WorkspaceSvg | null>(null)
@@ -193,7 +196,16 @@ export default function LandingBuilder() {
     return totals
   }, [checklist, model.life.used])
 
-  useEffect(() => { loadFonts().then(() => setFontsReady(true)) }, [])
+  useEffect(() => { loadFonts({ mono: false }).then(() => setFontsReady(true)) }, [])
+  useEffect(() => {
+    if (!workspaceRequested) return
+    let active = true
+    Promise.all([import('./workspace'), loadMonoFont()]).then(
+      ([module]) => { if (active) setTools(module) },
+      () => { if (active) setWorkspaceError(true) },
+    )
+    return () => { active = false }
+  }, [workspaceRequested])
   useEffect(() => {
     if (listOpen) placesDialog.current?.showModal()
   }, [listOpen])
@@ -218,7 +230,8 @@ export default function LandingBuilder() {
   }, [pushToast])
 
   useEffect(() => {
-    if (!fontsReady) return
+    if (!fontsReady || !tools) return
+    const { Blockly, registerBlocks, toolbox, blokvaleTheme, CompostBin, workspaceState, readModel, typeOfPlace, placeOfBlock } = tools
     registerBlocks()
     const ws = Blockly.inject(host.current!, {
       toolbox, theme: blokvaleTheme(), renderer: 'zelos', sounds: false, trashcan: false,
@@ -271,7 +284,7 @@ export default function LandingBuilder() {
         restored = restoreTutorial(replay?.tutorial ?? legacy, island, player.current)
         if (restored && ws.getBlocksByType('is_island', false).length) {
           if (legacy) {
-            savePractice(ws, restored)
+            savePractice(Blockly.serialization, ws, restored)
             localStorage.setItem(guideKey, JSON.stringify('done'))
           }
           practiceWorkspace.current = ws
@@ -310,6 +323,7 @@ export default function LandingBuilder() {
 
     const resize = new ResizeObserver(() => Blockly.svgResize(ws))
     resize.observe(host.current!)
+    setWorkspaceReady(true)
     return () => {
       cancelAnimationFrame(frame)
       window.clearTimeout(timer.current)
@@ -323,11 +337,12 @@ export default function LandingBuilder() {
       ws.dispose()
       workspace.current = null
     }
-  }, [fontsReady])
+  }, [fontsReady, tools])
 
   useEffect(() => {
     const ws = workspace.current
-    if (!ws || !blockTarget) return
+    if (!ws || !blockTarget || !tools) return
+    const { Blockly, typeOfPlace, readModel } = tools
     const box = ws.getToolbox() as Blockly.Toolbox
     const type = typeOfPlace(blockTarget)
     const built = readModel(ws).places[blockTarget]
@@ -342,20 +357,20 @@ export default function LandingBuilder() {
       if (template instanceof Blockly.BlockSvg) Blockly.getFocusManager().focusNode(template)
     }
     setBlockTarget(null)
-  }, [blockTarget, fontsReady])
+  }, [blockTarget, workspaceReady, tools])
 
   useEffect(() => {
     const element = drawer.current
-    if (!element) return
-    const measure = () => {
-      const sheet = window.matchMedia('(max-width: 760px)').matches
-      setDrawerWidth(drawerOpen && !sheet ? element.getBoundingClientRect().width + 16 : 0)
+    if (!drawerOpen || !element) {
+      setDrawerWidth(0)
+      return
     }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    window.addEventListener('resize', measure)
-    return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
+    const sheet = window.matchMedia('(max-width: 760px)')
+    const observer = new ResizeObserver(([entry]) => {
+      setDrawerWidth(sheet.matches ? 0 : entry.borderBoxSize[0].inlineSize + 16)
+    })
+    observer.observe(element, { box: 'border-box' })
+    return () => observer.disconnect()
   }, [drawerOpen])
 
   useEffect(() => {
@@ -370,23 +385,25 @@ export default function LandingBuilder() {
   const updateGuide = useCallback((next: Tutorial) => {
     const ws = practiceWorkspace.current
     if (!ws) localStorage.setItem(guideKey, JSON.stringify(next ?? 'done'))
-    else if (next) savePractice(ws, next)
-    else {
+    else if (next) {
+      if (!tools) return
+      savePractice(tools.Blockly.serialization, ws, next)
+    } else {
       ws.dispose()
       practiceWorkspace.current = null
       localStorage.removeItem(practiceKey)
       setPractice(null)
     }
     setTutorial(next)
-  }, [])
+  }, [tools])
 
   useEffect(() => {
-    if (!tour || !walking) return
+    if (!tour || !walking || !tools) return
     const ws = practiceWorkspace.current
     const checkpoint = () => {
       if (ws !== practiceWorkspace.current) return
       const next = { ...tour, position: positionOf(player.current) }
-      if (ws) savePractice(ws, next)
+      if (ws) savePractice(tools.Blockly.serialization, ws, next)
       else localStorage.setItem(guideKey, JSON.stringify(next))
     }
     const interval = window.setInterval(() => { if (player.current.moving) checkpoint() }, 1000)
@@ -395,7 +412,7 @@ export default function LandingBuilder() {
       window.clearInterval(interval)
       window.removeEventListener('pagehide', checkpoint)
     }
-  }, [tour, walking])
+  }, [tour, walking, tools])
 
   // React to what the blocks just changed: celebrate new places, unlock achievements.
   useEffect(() => {
@@ -450,7 +467,8 @@ export default function LandingBuilder() {
   }
 
   const openDrawer = (open: boolean) => {
-    if (!open) workspace.current?.hideChaff()
+    if (open) setWorkspaceRequested(true)
+    else workspace.current?.hideChaff()
     setDrawerOpen(open)
   }
 
@@ -517,7 +535,8 @@ export default function LandingBuilder() {
 
   const watch = () => {
     if (mode === 'watch') return stopWatching()
-    if (!workspace.current || !demoHost.current) return
+    if (!workspace.current || !demoHost.current || !tools) return
+    const { Blockly, readModel, buildSequence, workspaceState } = tools
     // Keep playback out of the editable workspace, including its autosave and undo history.
     workspace.current.hideChaff()
     const ws = Blockly.inject(demoHost.current, {
@@ -582,7 +601,8 @@ export default function LandingBuilder() {
 
   const reset = () => {
     const ws = workspace.current
-    if (!ws || mode === 'watch') return
+    if (!ws || mode === 'watch' || !tools) return
+    const { Blockly, workspaceState, readModel } = tools
     Blockly.serialization.workspaces.load(workspaceState([]), ws)
     ws.clearUndo()
     localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
@@ -609,7 +629,8 @@ export default function LandingBuilder() {
 
   const beginGuide = (replay: boolean) => {
     if (replay) {
-      if (!workspace.current) return
+      if (!workspace.current || !tools) return
+      const { Blockly, workspaceState, readModel } = tools
       const ws = new Blockly.Workspace()
       Blockly.serialization.workspaces.load(workspaceState([]), ws)
       practiceWorkspace.current = ws
@@ -678,10 +699,12 @@ export default function LandingBuilder() {
   }
 
   const saveTutorialBlocks = (ws: Blockly.Workspace, step?: NonNullable<Tutorial>) => {
+    if (!tools) return
+    const { Blockly, readModel } = tools
     const island = readModel(ws)
     if (ws === practiceWorkspace.current) {
       setPractice(island)
-      if (step) savePractice(ws, step)
+      if (step) savePractice(Blockly.serialization, ws, step)
     } else {
       setPlayerModel(island)
       localStorage.setItem(storageKey, JSON.stringify(Blockly.serialization.workspaces.save(ws)))
@@ -689,6 +712,8 @@ export default function LandingBuilder() {
   }
 
   const saveTourBlock = (ws: Blockly.Workspace, type: string, fields: BlockFields, reuse = false) => {
+    if (!tools) return
+    const { Blockly } = tools
     const root = ws.getBlocksByType('is_island', false)[0]
     let tail = root.getInput('PLACES')!.connection!
     let existing: Blockly.Block | undefined
@@ -716,7 +741,8 @@ export default function LandingBuilder() {
 
   const buildStop = (fields: BlockFields) => {
     const ws = practiceWorkspace.current ?? workspace.current
-    if (!tour || !ws || tour.phase !== 'build') return
+    if (!tour || !ws || !tools || tour.phase !== 'build') return
+    const { readModel, typeOfPlace } = tools
     if (!readModel(ws).places[tour.site]) {
       saveTourBlock(ws, typeOfPlace(tour.site), fields)
       if (practice) sfx.build()
@@ -726,7 +752,9 @@ export default function LandingBuilder() {
 
   // Save synchronously so a reload immediately after a snap or keystroke is safe.
   const saveGate = (name: string) => {
-    const ws = (practiceWorkspace.current ?? workspace.current)!
+    const ws = practiceWorkspace.current ?? workspace.current
+    if (!ws || !tools) return
+    const { Blockly, readModel } = tools
     const root = ws.getBlocksByType('is_island', false)[0]
     const current = readModel(ws).places.gate
     const gate = current ? ws.getBlockById(current.blockId)! : Blockly.serialization.blocks.append({ type: 'pl_gate' }, ws)
@@ -741,8 +769,18 @@ export default function LandingBuilder() {
     setView('play')
   }
 
+  const requestWorkspace = (action: WorkspaceAction) => {
+    setWorkspaceRequested(true)
+    setWorkspaceAction(action)
+  }
+
   const start = () => {
     const savedLook = loadJson<Partial<Look> | null>(lookKey, null)
+    if (!workspaceReady && workspaceRequested) {
+      requestWorkspace('start')
+      return
+    }
+    setWorkspaceRequested(true)
     trackPlaytest('exploration_started', undefined, savedLook?.name)
     sfx.click()
     player.current.heading = Math.PI
@@ -753,12 +791,25 @@ export default function LandingBuilder() {
   }
 
   const finishAvatar = () => {
+    if (!workspaceReady) {
+      requestWorkspace('finish-avatar')
+      return
+    }
     localStorage.setItem(lookKey, JSON.stringify(look))
     savePlaytestCharacterName(look.name)
     unlock('style', 'Achievement unlocked: Looking sharp')
     if (!localStorage.getItem(guideKey) && !builtCount && !model.loose && !model.life.used) beginGuide(false)
     else enterIsland()
   }
+
+  useEffect(() => {
+    if (!workspaceReady || !workspaceAction) return
+    setWorkspaceAction(null)
+    if (workspaceAction === 'watch') watch()
+    if (workspaceAction === 'replay') beginGuide(true)
+    if (workspaceAction === 'start' && view === 'intro') start()
+    if (workspaceAction === 'finish-avatar' && view === 'avatar') finishAvatar()
+  })
 
   const onNear = (id: PlaceId | null) => {
     setNear(id)
@@ -882,7 +933,7 @@ export default function LandingBuilder() {
             setMapOpen(false)
             openDrawer(false)
           }}>
-            <img className="brand-mark" src="/blokvale-logo.png" alt="" width={30} height={30} />
+            <img className="brand-mark" src="/blokvale-mark.webp" alt="" width={30} height={30} />
             <span aria-hidden="true">lokvale</span>
           </a>
         </div>
@@ -915,9 +966,9 @@ export default function LandingBuilder() {
               <HomeAccount />
               <button type="button" className="toy-btn" popoverTarget="intro-menu" aria-label="Menu"><Menu size={18} /> Menu</button>
               <div id="intro-menu" className="intro-menu" popover="auto">
-                <button type="button" onClick={watch}><Play size={17} /> Watch it build</button>
+                <button type="button" popoverTarget="intro-menu" popoverTargetAction="hide" onClick={() => requestWorkspace('watch')}><Play size={17} /> Watch it build</button>
                 <button type="button" onClick={() => navigate('/spaces')}><MapIcon size={17} /> Space Studio</button>
-                {localStorage.getItem(lookKey) && <button type="button" onClick={() => beginGuide(true)}><RotateCcw size={17} /> Replay tutorial</button>}
+                {localStorage.getItem(lookKey) && <button type="button" popoverTarget="intro-menu" popoverTargetAction="hide" onClick={() => requestWorkspace('replay')}><RotateCcw size={17} /> Replay tutorial</button>}
                 {playerModel.places.gate && !complete && <button type="button" onClick={keepBuilding}><Compass size={17} /> Resume island tour</button>}
                 {complete && <button type="button" onClick={keepBuilding}><Leaf size={17} /> Island life tour</button>}
                 <button type="button" popoverTarget="intro-menu" popoverTargetAction="hide" onClick={() => setListOpen(true)}>
@@ -1017,7 +1068,7 @@ export default function LandingBuilder() {
       {view === 'intro' && (
         <main className="intro">
           <h1 className="intro-title" aria-label="Blokvale">
-            <img className="brand-mark" src="/blokvale-logo.png" alt="" width={80} height={80} />
+            <img className="brand-mark" src="/blokvale-mark.webp" alt="" width={80} height={80} />
             <span aria-hidden="true">lokvale</span>
           </h1>
           <p className="intro-lead">
@@ -1052,16 +1103,16 @@ export default function LandingBuilder() {
         <AvatarCreator look={look} onChange={setLook} onDone={finishAvatar} />
       )}
 
-      {tour && <IslandTour tour={tour} model={model} practice={!!practice} flag={flag} walk={followTour}
+      {tools && tour && <tools.IslandTour tour={tour} model={model} practice={!!practice} flag={flag} walk={followTour}
         advance={advanceTour} edit={fields => updateGuide({ ...tour, fields })} snap={buildStop}
         changePaint={changeStop} next={keepBuilding} activity={runCta} leave={finishGuide} />}
-      {lifeTour && <LifeTour tour={lifeTour} practice={!!practice} edit={fields => updateGuide({ ...lifeTour, fields })} snap={applyLife}
+      {tools && lifeTour && <tools.LifeTour tour={lifeTour} practice={!!practice} edit={fields => updateGuide({ ...lifeTour, fields })} snap={applyLife}
         next={() => {
           if (lifeTour.index + 1 === lifeSteps.length) finishGuide()
           else updateGuide({ ...lifeTour, index: lifeTour.index + 1, applied: false, fields: undefined })
         }} />}
-      {guide && (
-        <FirstGate guide={guide} practice={!!practice} explorer={look.name} nextPlace={next && placeById[next.id]}
+      {tools && guide && (
+        <tools.FirstGate guide={guide} practice={!!practice} explorer={look.name} nextPlace={next && placeById[next.id]}
           advance={(step) => updateGuide({ ...guide, step })}
           onSnap={() => {
             saveGate(guide.name)
@@ -1099,6 +1150,13 @@ export default function LandingBuilder() {
         </div>
       )}
 
+      {workspaceError ? (
+        <div className="workspace-loading" role="alert">
+          Island blocks could not load. <button type="button" className="toy-btn small" onClick={() => location.reload()}>Reload</button>
+        </div>
+      ) : !workspaceReady && (workspaceAction || drawerOpen) ? (
+        <p className="workspace-loading" role="status">Loading island blocks…</p>
+      ) : null}
       {leaving && <div className="portal-flash" aria-hidden="true" />}
 
       {categories.map(({ id, icon: Icon }) => {

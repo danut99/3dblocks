@@ -5,16 +5,59 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#faf8ef" />
     <meta name="edtechdir-verification" content="edtechdir-27f91d2f864a7e604b67cab5330b0cfdd35e" />
-    <link rel="icon" type="image/png" href="/blokvale-logo.png" />
+    <link rel="icon" type="image/webp" href="/blokvale-mark.webp" />
     <title>Blokvale</title>
     <!-- search-head -->
-    <link rel="stylesheet" href="/src/preloader.css" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2" />
+    <style>
+      .app-preloader {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 14px;
+        background: #fbf6e9;
+        color: #1b211d;
+        font: 700 15px system-ui, sans-serif;
+      }
+
+      .app-preloader-track {
+        display: block;
+        width: 128px;
+        height: 6px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #e4e6d7;
+      }
+
+      .app-preloader-track::before {
+        display: block;
+        width: 42%;
+        height: 100%;
+        border-radius: inherit;
+        background: #93c527;
+        content: '';
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .app-preloader-track::before {
+          animation: preloader-slide 1.15s ease-in-out infinite alternate;
+        }
+      }
+
+      @keyframes preloader-slide {
+        from { transform: translateX(0); }
+        to { transform: translateX(138%); }
+      }
+    </style>
     <noscript><style>#root { display: none; }</style></noscript>
   </head>
   <body>
     <div id="root">
       <div class="app-preloader" role="status">
-        <img src="/blokvale-logo.png" alt="" width="72" height="72" />
+        <img src="/blokvale-mark.webp" alt="" width="72" height="72" />
         <span>Loading Blokvale…</span>
         <span class="app-preloader-track" aria-hidden="true"></span>
       </div>

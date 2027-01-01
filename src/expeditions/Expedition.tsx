@@ -13,6 +13,7 @@ import type { Expedition as ExpeditionMap, ExpeditionId, Site } from './maps'
 import { roadRouter, spawnHeading } from './maps'
 import { walkToSite } from './islandProject'
 import { isBusinessRoom } from './businessRooms'
+import '../landing/landing.css'
 import './expedition.css'
 
 function Link({ href, children, className = 'toy-btn small' }: { href: string; children: ReactNode; className?: string }) {

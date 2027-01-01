@@ -189,6 +189,11 @@
 .cat.buttons { background: #d98a0b; } .cat.world { background: #4f9e2c; }
 
 .lp-blockly-wrap { position: relative; flex: 1; min-height: 0; border-radius: 0 0 20px 20px; overflow: hidden; }
+.workspace-loading {
+  position: absolute; z-index: 46; bottom: 20px; left: 50%; transform: translateX(-50%);
+  padding: 10px 14px; border: 2px solid var(--ink); border-radius: 12px;
+  background: var(--cream); color: var(--ink); font-weight: 700;
+}
 .lp-demo { position: absolute; inset: 0; }
 .lp-demo[inert], .lp-demo:not([inert]) ~ * { visibility: hidden; }
 .lp-blockly { position: absolute; inset: 0; }

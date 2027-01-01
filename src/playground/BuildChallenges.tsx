@@ -1,6 +1,7 @@
 import { Check, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { briefs, buildInvitePath, buildScoreKey, exampleChecklist, firstBuildPath, readBrief } from './buildBriefs'
+import { firstBuildPath } from '../router'
+import { briefs, buildInvitePath, buildScoreKey, exampleChecklist, readBrief } from './buildBriefs'
 import type { BuildBrief } from './buildBriefs'
 import { createIslandDraft, findBuildDraft, getDrafts, getSharedProject, openBuildDraft } from './projects'
 import type { IslandDraft, IslandSharedProject } from './projects'

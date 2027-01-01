@@ -12,6 +12,7 @@ import { useLessonProgress } from './useLessonProgress'
 import { courses, lessons } from './levels'
 import type { Course } from './levels'
 import { themes } from './themes'
+import '../landing/landing.css'
 import './playground.css'
 
 const Playground = lazy(() => import('./Playground'))

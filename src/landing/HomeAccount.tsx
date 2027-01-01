@@ -48,7 +48,7 @@ export default function HomeAccount() {
   ) : (
     <>
       <button type="button" className="toy-btn home-google-sign-in" disabled={busy} aria-label="Sign in with Google" onClick={() => void changeSignIn()}>
-        <img src="/google-g.png" alt="" width={18} height={18} /> Sign in
+        <img src="/google-mark.webp" alt="" width={18} height={18} /> Sign in
       </button>
       {error && <p className="home-account-message home-account-error" role="alert">{error}</p>}
     </>

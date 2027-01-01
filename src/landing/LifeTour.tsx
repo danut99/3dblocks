@@ -1,14 +1,8 @@
 ﻿import { useEffect, useRef } from 'react'
 import { ArrowRight, Check, Sprout } from 'lucide-react'
-import { GatePuzzle } from './FirstGate'
-import type { BlockFields } from './FirstGate'
 import type { Point } from '../world/terrain'
-
-export const lifeSteps = [
-  { block: 'lf_butterflies', title: 'Release butterflies', prompt: 'Snap in the block and watch butterflies flutter over the island.' },
-  { block: 'lf_friends', title: 'Invite friends', prompt: 'Choose how many friends to invite, then snap in the block to see them arrive.' },
-  { block: 'lf_time', title: 'Change the time of day', prompt: 'Choose sunset, night or day in the block. Snap it in and watch the sky change.' },
-] as const
+import { GatePuzzle, type BlockFields } from './FirstGate'
+import { lifeSteps } from './tutorial'
 
 export type LifeTourState = {
   step: 'life'
