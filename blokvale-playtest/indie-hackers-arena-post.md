@@ -119,7 +119,7 @@ I like Make one back. The moment you ve just solved a friend level is a good tim
 
 **Dani’s reply**
 
-Thanks for trying it! It’s good to hear that the toolbox and the prompt were enough to figure out the bridge after one run. And thanks for the exact steps to reproduce the popup issue. I’ll check that flow so you can still close the Python panel after a failed run.
+Thanks for trying it! It’s good to hear that the toolbox and the prompt were enough to figure out the bridge after one run. And thanks for the exact steps to reproduce the popup issue. I’ll check that flow so you can still close the code preview after a failed run.
 
 It’s too early to say what most people do with a shared link. Someone in this thread already built and shared a level, which was fun to see. I’m curious whether people who arrive through a friend’s link will solve it and send one back. Would you want to make one after solving a friend’s level?
 
@@ -166,7 +166,7 @@ Someone in this thread already made and shared a level, which was fun to see. It
 ## What to check from the comments
 
 - [ ] Broken Bridge block-limit checklist (linulo). Run the two-block starter. **Use at most 3 blocks** should be checked while **Finish on the flag** stays unchecked. Repeat with a program above the limit, after adding the bridge, and after resetting the starter.
-- [ ] Python panel after a failed run (Michael Swart). Open the Python view and run the Broken Bridge starter. Check that the **Not quite…** result leaves the `main.py` close button visible and usable with both mouse and keyboard.
+- [ ] Code preview after a failed run (Michael Swart). Open the JavaScript view and run the Broken Bridge starter. Check that the **Not quite…** result leaves the `main.js` close button visible and usable with both mouse and keyboard.
 - [ ] Failure feedback across two boards (Andrew, Vladyslav Kasian). In **Look Before You Leap**, run a program that passes the first board and fails the second. Check that the failed board stays visible and test whether highlighting the failing block and showing its attempted action helps players understand the failure.
 - [ ] Guest sharing and replay (CherryO1, MarginVerge, Vladyslav Kasian, couyaya, haker99). Open a shared challenge while signed out, submit a solve, and replay it from the creator account. Use a valid route different from the creator’s, and check that publishing requires a successful playtest within the chosen block limit.
 - [ ] Make one back and sign-in timing (BAG, Rohit Girhe). Verify the button beside **Send my solve** on a live shared challenge. Test letting guests open the editor and playtest before sign-in. When they choose **Create share link**, check that signing in preserves their board, settings, and completed playtest.

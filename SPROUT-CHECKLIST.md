@@ -306,6 +306,11 @@ Work down the list in priority order unless a task calls for a different focus. 
 
 - [x] **11n. Show JavaScript and keep the program drawer readable on narrow screens.**
   - 1 January 2027 — Switched the preview to `main.js` and updated Space Station lesson copy. Verified line highlighting in desktop Chrome and checked generated loops, conditions, counters, functions and events with test game commands. Moved the loose-block warning outside the workspace and confirmed at 900, 390 and 320 px in Chrome that the full start label and JavaScript button fit and the preview opens and closes. Verify the deployed build after publishing.
+  - 2 January 2027 — Named JavaScript in the Rover brain introduction, corrected the local outreach copy and removed the old Rover brain screenshot and album link from the coding post draft. In local desktop Chrome at 1366 × 768, checked the guest lesson preview and opened and closed `main.js` after mock sign-in. The published community posts still need review and correction through their accounts.
+  - 2 January 2027 — Renamed the internal Space Station course ID to `javascript`. In desktop Chrome at 1366 × 768, selected Space Station on the course map, opened Rover brain with saved lesson progress, and checked the existing Hello, JavaScript lesson URL. The production build passed.
+
+- [x] **11o. Keep the coding workspace steady while dragging blocks.**
+  - 2 January 2027 — Moved the loose-block warning near the bottom of the editor and hid it during drags. In desktop Chrome at 1366 × 768, dragged a Warp block from the Twin Signals toolbox, dropped it loose, and snapped it into the program. Verified that the warning appeared after the loose drop and cleared on snap, and the canvas stayed in place throughout. The production build and first Meadow lesson check passed.
 
 ## First playtest
 
@@ -324,5 +329,32 @@ Work down the list in priority order unless a task calls for a different focus. 
   - 1 January 2027 — Recorded the starter run in desktop Chrome at 1366 × 768 and exported a 12-second square MP4. Decoded the full export and checked the opening, failed attempt and end card for readability and spoilers.
   - 1 January 2027 — Ignored the temporary promo workspace and removed its FFmpeg binary from the unpublished commit. Verified that the cleaned commit pushed to GitHub and that the finished MP4 was still present locally.
   - 1 January 2027 — Removed the rejected promo and its temporary capture tools, including the project-local FFmpeg package. Verified that the MP4 and both scratch directories were gone. A replacement promo remains open.
+
+- [x] **12d. Make a 15-second Wake the Geode TikTok.** Show how the three blocks light both crystals.
+  - 2 January 2027 — Captured the one-block run in desktop Chrome. Exported a 1080 × 1920 MP4 with Blokvale sound effects. Decoded all 300 frames and the audio, confirmed the 10-second runtime, and checked the opening, laser shot, and closing prompt at phone size.
+  - 2 January 2027 — Revised the cut after feedback that the puzzle was hard to follow. Put the goal first, labelled both crystals and the robot, and showed the Fire beam block and Run button before the laser shot. Checked the setup, action and result at phone size with the sound off in the frame review, and decoded all 300 frames and the audio of the revised 10-second export. First-time viewer feedback on the revised cut is pending.
+  - 2 January 2027 — Extended the cut to 15 seconds and showed the full solution after feedback that the previous cut left the steps unclear. Captured a successful three-block run in desktop Chrome. Checked at phone size that the video shows how the blocks connect, highlights each block during its action, and ends with both crystals lit. Decoded all 450 frames and the audio. First-time viewer feedback on this cut is pending.
+
+- [x] **12e. Make a 15-second Three Beams TikTok.** Show a block snapping into the program and the explorer moving around the rock to light the last crystal.
+  - 2 January 2027 — Recorded a block drag and a continuous successful 13-block run in desktop Chrome. Checked the visible movement around the rock and all three lit crystals at phone size. Decoded the full 1080 × 1920 export at 30 FPS with game audio and confirmed the 15-second runtime.
+  - 2 January 2027 — Recaptured the puzzle in the full 16:9 desktop layout. Sped up the block assembly to about 4× and kept the successful run at normal speed with the editor and board visible together. Checked the assembly, the explorer walking around the rock, and the completion card. Decoded all 450 frames and the game audio in the 1280 × 720, 15-second export.
+  - 2 January 2027 — Recaptured the desktop cut with Repeat 2 for Turn left and Repeat 3 for Move forward. Checked both loop bodies and a three-star, 13-block solve in desktop Chrome. Decoded the 15-second widescreen export with the assembly at about 4× and gameplay at normal speed.
+
+- [x] **12f. Make a Twin Signals desktop TikTok.** Show the block assembly and both warps on the way to the flag.
+  - 2 January 2027 — Recorded an eight-block solve in desktop Chrome with Repeat 2 for the steps between pads. Checked both warp effects and the completion card in the export, and decoded all 450 frames and the game audio.
+
+- [x] **12g. Make a Switchyard Relay desktop TikTok.** Show the same program opening gates and bridging gaps across both test maps.
+  - 2 January 2027 — Recorded a 13-block solve on both routes in desktop Chrome. Checked the switch, bridge, map change and completion shots, and decoded all 450 frames and the game audio.
+  - 2 January 2027 — Replaced the gameplay highlights with the complete run after feedback about the explorer jumping between positions. Verified the full 26.92-second gameplay sequence at normal speed and the automatic switch between test maps. Decoded all 1,050 frames and the game audio in the 35-second desktop export.
+
+- [x] **12h. Make an Orchard Switchbacks desktop TikTok.** Show the explorer using the same program to collect apples and reach both flags.
+  - 2 January 2027 — Recorded a six-block solve on both trails in desktop Chrome. Checked the nested conditions, both maps and the completion card, and decoded all 450 frames and the game audio.
+  - 2 January 2027 — Kept the entire 33.78-second run at normal speed, including the automatic transition to the second trail. Verified continuity and decoded all 1,260 frames and the game audio in the 42-second desktop export.
+
+- [x] **12i. Update the Fieldside Sports Club promo URL.** Show `blokvale.com` on the end card.
+  - 2 January 2027 — Replaced the address in the original end-card pill and preserved its fade. Checked the card in desktop Chrome, decoded all 762 frames, and verified that the 25.47-second runtime and audio stream matched the source.
+
+- [x] **12j. Show JavaScript in the Blokvale promo.** Update the code button in the Broken Bridge segment.
+  - 2 January 2027 — Widened the button and changed its label to JavaScript throughout the segment. Checked the editor shot in desktop Chrome and verified the `blokvale.com` end card, all 762 frames, and the original audio stream in the new export.
 
 Give five new desktop players a fresh session and say “Make something on this island yours.” Stay quiet for the first minute. Record the first click, time to the first visible change and whether each player can explain what caused it. Then ask them to find a coding lesson. The next day, check whether they can find their own work again.

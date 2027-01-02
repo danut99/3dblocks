@@ -696,9 +696,9 @@ export default function Playground(props: Props) {
             <Code2 size={14} /> JavaScript
           </button>
         </div>
-        {loose > 0 && !running && <p className="pg-loose">Loose blocks don’t run. Snap them under a start, event or “define” block.</p>}
         <div className="lp-blockly-wrap">
           <div ref={host} className="lp-blockly pg-blockly" />
+          {loose > 0 && !running && <p className="pg-loose">Loose blocks don’t run. Snap them under a start, event or “define” block.</p>}
           <div className="lp-dock" role="toolbar" aria-label="Editor tools">
             {!readOnly && <><button type="button" title="Undo" aria-label="Undo" onClick={() => workspace.current?.undo(false)}><Undo2 size={16} /></button>
               <button type="button" title="Redo" aria-label="Redo" onClick={() => workspace.current?.undo(true)}><Redo2 size={16} /></button><i /></>}

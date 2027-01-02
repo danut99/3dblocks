@@ -8,11 +8,9 @@ I think small movements can make a new idea easier to grasp and more fun to watc
 
 That’s why I wanted the lessons to happen in a 3D world. You can see a turn change which way the explorer is facing and a loop make the same little sequence play out again. I want players to get curious enough to change a block, predict what will happen, and hit **Run** again to find out.
 
-**Coding Foundations** now has 20 lessons across seven worlds. It starts with movement and turns, builds up to loops and decisions, and eventually shows how the blocks you’ve been using translate into Python.
+**Coding Foundations** now has 20 lessons across seven worlds. It starts with movement and turns, builds up to loops and decisions, and eventually shows how the blocks you’ve been using translate into JavaScript.
 
 ![The Coding Foundations course screen, with the first world and its lessons.](https://i.imgur.com/1ElHxqr.png)
-
-[View all eight screenshots on Imgur](https://imgur.com/a/aXYd1z5)
 
 ### What you learn in each of the seven worlds
 
@@ -40,8 +38,6 @@ That’s why I wanted the lessons to happen in a 3D world. You can see a turn ch
 
 ![The Teach a new move lesson shows a named step up instruction and its definition beside a snowy island with gifts.](https://i.imgur.com/HOZ5S4y.png)
 
-**Space Station · Python.** In *Rover brain*, a repeat-until block becomes a Python `while` loop, and a decision becomes `if/else`. You can read the code beside the blocks and the asteroid field it controls.
-
-![The Rover brain lesson shows a block program, its Python translation and the explorer’s route through an asteroid field.](https://i.imgur.com/AP9LTTC.png)
+**Space Station · JavaScript.** In *Rover brain*, a repeat-until block becomes a JavaScript `while` loop, and a decision becomes `if`/`else`. You can read the code beside the blocks and watch the matching line light up as the rover runs.
 
 If you give it a try, I’d love to know **what you thought would happen before you pressed Run, and whether watching the explorer helped you decide what to do next.**
