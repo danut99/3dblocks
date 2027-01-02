@@ -258,7 +258,7 @@ export const courses: Course[] = [
     ],
   },
   {
-    id: 'python', world: 'space', title: 'Blocks → JavaScript', color: '#2c3a6b', learn: 'Real code', emoji: '🚀',
+    id: 'javascript', world: 'space', title: 'Blocks → JavaScript', color: '#2c3a6b', learn: 'Real code', emoji: '🚀',
     summary: 'See how your blocks translate into JavaScript, the language used to make websites interactive.',
     lessons: [
       {
@@ -277,7 +277,7 @@ export const courses: Course[] = [
       },
       {
         id: 'rover', title: 'Rover brain', concept: 'while + if / else',
-        intro: ['“repeat until” becomes a while loop, and “if / else” works just like in blocks.', 'Steer the rover through the asteroid field using its sensors.'],
+        intro: ['In the JavaScript preview, “repeat until” becomes a while loop, and “if / else” works just like in blocks.', 'Steer the rover through the asteroid field using its sensors.'],
         goals: { flag: true }, blocks: ['move', 'turn', 'until', 'ifelse'], conditions: ['path_ahead', 'blocked_ahead'], par: 4, limit: 6,
         hint: 'repeat until at the flag → if path ahead: move, else: turn right.',
         map: parseMap(['.......', '.O.....', '......O', '..OOO..', '..OOO..', '.....F.', '.^.....']),
